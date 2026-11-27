@@ -51,7 +51,7 @@ Current state and what's left: `PROGRESS.md`.
 | `accounts.ts` | `/auth/*` | Username and onboarding rules |
 | `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
 | `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
-| `ingest.ts` | `/ingest/*` (secret) | Health report |
+| `ingest.ts` | `/ingest/*` (secret) | Health report; `/handles` and `/synced` read and write `sync_state` |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
 | `practice.ts` | `/practice/*` (potd, upsolves, goal) | `createUpsolves`, `pickPotd`, `potdBonuses`, reminders |
 | `rivals.ts` | `/me/rival` | `checkRivals` |
@@ -67,14 +67,14 @@ Current state and what's left: `PROGRESS.md`.
 | `settings.ts` | | `getSettings` |
 | `cron.ts` | | `runCron` (per-minute dispatcher), `contestAction`, tick checks, `dispatchWorkflow`, streak and meal pushes |
 | `verify.ts` | | `startVerify` (random problem), `verifyHandle` (Codeforces check, CodeChef dispatch), `finishCcVerify`, `approveHandle` |
-| `cf-queue.ts` | | `runCfQueue`: the only starter of Worker Codeforces calls; `refreshRatings` |
+| `cf-queue.ts` | | `runCfQueue`: the only starter of Worker Codeforces calls; walks handles by minute number, writes `sync_state` once per pass; `refreshRatings` |
 | `cf.ts` | | Codeforces client with the 2 s gap |
 | `records.ts` | | `insertSolves` (points, bonus, history), `finishContest`, `createAttendanceRows` |
 | `push.ts` | | `pushUsers` (preference and per-minute limit; enqueues into `push_queue`), `drainPushQueue` (called from `runCron`) |
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
 
-Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue.
+Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0022` sync state (`sync_state`, `handles.last_seen_submission`).
 
 Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test.ts` runs the real Worker on a throwaway local D1, and adds about 2 minutes to `pnpm -r test`.
 

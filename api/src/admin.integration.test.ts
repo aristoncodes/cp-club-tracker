@@ -175,11 +175,11 @@ describe('admin', { timeout: 120_000 }, () => {
     const due = async () => (await (await fetch(`${BASE}/api/ingest/handles?platform=cc&due=1`, { headers: { 'X-Ingest-Secret': INGEST } })).json()) as string[];
     sql(`INSERT INTO handles (user_id, platform, handle, approved_at, status) VALUES (${ANA}, 'cc', 'ana_cc', 1, 'approved')`);
     expect(await due()).toContain('ana_cc');
-    await ingest('/synced', { platform: 'cc', handles: ['ANA_CC'] });
+    await ingest('/synced', { platform: 'cc' });
     expect(await due()).not.toContain('ana_cc');
-    sql(`UPDATE handles SET synced_at = unixepoch() - 90000 WHERE handle = 'ana_cc'`);
+    sql(`UPDATE sync_state SET pass_started_at = unixepoch() - 90000 WHERE lane = 'cc'`);
     expect(await due()).toContain('ana_cc');
-    await ingest('/synced', { platform: 'cc', handles: ['ana_cc'] });
+    await ingest('/synced', { platform: 'cc' });
     sql(`INSERT INTO solves (user_id, platform, problem_id, solved_at, rp, points) VALUES (${ANA}, 'cc', 'X1', unixepoch() - 3600, 1000, 0)`);
     expect(await due()).toContain('ana_cc');
     sql(`DELETE FROM solves WHERE user_id = ${ANA} AND problem_id = 'X1'; DELETE FROM handles WHERE handle = 'ana_cc'`);

@@ -15,7 +15,7 @@ const CC_TIME_SLACK = 60;
 // A verified handle counts from now on; its history is imported by the backfill job.
 export async function approveHandle(env: Bindings, userId: number, platform: string): Promise<void> {
   const row = await env.DB.prepare(
-    `UPDATE handles SET status = 'approved', approved_at = unixepoch(), synced_at = NULL, verify_problem = NULL, verify_started_at = NULL
+    `UPDATE handles SET status = 'approved', approved_at = unixepoch(), last_seen_submission = NULL, verify_problem = NULL, verify_started_at = NULL
      WHERE user_id = ? AND platform = ? AND status = 'waiting' RETURNING handle`,
   )
     .bind(userId, platform)

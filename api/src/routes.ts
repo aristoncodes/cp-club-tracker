@@ -207,7 +207,7 @@ studentRoutes.put('/me/handles/:platform', async (c) => {
          handle = excluded.handle,
          approved_at = CASE WHEN handle = excluded.handle THEN approved_at END,
          broken = CASE WHEN handle = excluded.handle THEN broken ELSE 0 END,
-         synced_at = CASE WHEN handle = excluded.handle THEN synced_at END,
+         last_seen_submission = CASE WHEN handle = excluded.handle THEN last_seen_submission END,
          history_imported_at = CASE WHEN handle = excluded.handle THEN history_imported_at END,
          verify_problem = CASE WHEN handle = excluded.handle THEN verify_problem END,
          verify_started_at = CASE WHEN handle = excluded.handle THEN verify_started_at END,

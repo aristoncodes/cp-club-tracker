@@ -25,7 +25,7 @@ ingestRoutes.get('/health', async (c) => {
   const stuckAfter = Math.floor(Date.now() / 1000) - STUCK_CONTEST_SECONDS;
   const [cf, platforms, latestContests, stuckContests, brokenHandles, pushErrors, potdPicks] = await db.batch<Record<string, unknown>>([
     db.prepare(
-      `SELECT COUNT(*) AS cfHandles, MIN(COALESCE(h.synced_at, 0)) AS oldestCfSync FROM handles h JOIN users u ON u.id = h.user_id
+      `SELECT COUNT(*) AS cfHandles, (SELECT COALESCE(pass_started_at, 0) FROM sync_state WHERE lane = 'cf') AS oldestCfSync FROM handles h JOIN users u ON u.id = h.user_id
        WHERE h.platform = 'cf' AND h.approved_at IS NOT NULL AND h.broken = 0 AND u.active = 1`,
     ),
     db.prepare(
@@ -161,25 +161,32 @@ ingestRoutes.post('/verify', async (c) => {
   return c.json({ verified: await finishCcVerify(c.env, handle, wrongAnswers) });
 });
 
-// due=1 is the solve sync: members who solved or linked in the last week every run, everyone else once a day.
+// due=1 is the solve sync: members who solved or linked in the last week every run, everyone else when the lane's daily pass is due.
 ingestRoutes.get('/handles', async (c) => {
   const now = Math.floor(Date.now() / 1000);
-  const due = c.req.query('due') === '1';
+  const platform = c.req.query('platform') ?? '';
+  const pass = await c.env.DB.prepare('SELECT pass_started_at AS at FROM sync_state WHERE lane = ?').bind(platform).first<{ at: number | null }>();
+  const everyone = c.req.query('due') !== '1' || (pass?.at ?? 0) < now - DAY;
   const { results } = await c.env.DB.prepare(
     `SELECT h.handle FROM handles h JOIN users u ON u.id = h.user_id
      WHERE h.platform = ?1 AND h.approved_at IS NOT NULL AND h.broken = 0 AND u.active = 1
-       AND (?2 = 0 OR COALESCE(h.synced_at, 0) < ?3 - ${DAY} OR h.approved_at >= ?3 - ${ACTIVE_SECONDS}
-            OR h.user_id IN (SELECT user_id FROM solves WHERE solved_at >= ?3 - ${ACTIVE_SECONDS}))`,
+       AND (?2 = 1 OR h.approved_at >= ?3 - ${ACTIVE_SECONDS}
+            OR EXISTS (SELECT 1 FROM solves s WHERE s.user_id = h.user_id AND s.solved_at >= ?3 - ${ACTIVE_SECONDS}))`,
   )
-    .bind(c.req.query('platform') ?? '', due ? 1 : 0, now)
+    .bind(platform, everyone ? 1 : 0, now)
     .all<{ handle: string }>();
   return c.json(results.map((r) => r.handle));
 });
 
+// One write per run, however many handles it read. A run that read everyone starts the next daily pass; a handle that failed waits for the next one.
 ingestRoutes.post('/synced', async (c) => {
-  const { platform, handles } = await c.req.json<{ platform: string; handles: string[] }>();
-  await c.env.DB.prepare(`UPDATE handles SET synced_at = unixepoch() WHERE platform = ? AND lower(handle) IN (SELECT lower(value) FROM json_each(?))`)
-    .bind(platform, JSON.stringify(handles))
+  const { platform } = await c.req.json<{ platform: string }>();
+  const now = Math.floor(Date.now() / 1000);
+  await c.env.DB.prepare(
+    `INSERT INTO sync_state (lane, pass_started_at, last_run_at) VALUES (?1, ?2, ?2)
+     ON CONFLICT (lane) DO UPDATE SET last_run_at = ?2, pass_started_at = CASE WHEN COALESCE(pass_started_at, 0) < ?2 - ${DAY} THEN ?2 ELSE pass_started_at END`,
+  )
+    .bind(platform, now)
     .run();
   return c.json({ ok: true });
 });

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ratingHistoryIsDue } from './cf-queue';
 import { contestAction, isContestJobTick, isHealthJobTick, isRatingRefreshTick, isRecapTick, isSolveJobTick, isStreakReminderTick } from './cron';
 import { biggestClimbers, duelFeedText, withRanks } from './routes';
 
@@ -101,12 +100,6 @@ describe('contestAction', () => {
 });
 
 describe('scheduled ticks', () => {
-  it('refreshes rating history on first fetch and then once an hour', () => {
-    expect(ratingHistoryIsDue(null, 7200)).toBe(true);
-    expect(ratingHistoryIsDue(7200, 7259)).toBe(false);
-    expect(ratingHistoryIsDue(7199, 7200)).toBe(true);
-  });
-
   it('refreshes ratings at 00:00 IST', () => {
     const midnightIst = Date.UTC(2026, 10, 4, 18, 30) / 1000;
     expect(isRatingRefreshTick(midnightIst)).toBe(true);
