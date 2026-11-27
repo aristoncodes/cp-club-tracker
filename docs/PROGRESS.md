@@ -74,6 +74,7 @@ Last updated: 2026-11-05. `IMPLEMENTATION_PLAN.md` has the full detail of each t
 | Task | Status |
 |---|---|
 | 56. Docs | Consolidated into one `PRD.md` and `DESIGN.md`, plus `ARCHITECTURE.md → Redesign`. Nothing code-tested |
+| 58. Fewer sync writes | Migration `0022`, `sync_state`, `last_seen_submission`. Tested: `sync-writes.test.ts` on local D1 (100 members, 1 idle hour = 46 rows, 8.6 rows per new solve, a day about 8,900 rows); integration test 1c for the daily pass. Not tested: a real Codeforces run, `wrangler tail` on staging, the old data migration on production's copy |
 
 ## Still needed from you
 

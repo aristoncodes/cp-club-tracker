@@ -26,7 +26,9 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
        name = COALESCE(excluded.name, name),
        rating = COALESCE(excluded.rating, rating),
        tags = COALESCE(excluded.tags, tags),
-       url = COALESCE(excluded.url, url)`,
+       url = COALESCE(excluded.url, url)
+     WHERE name IS NOT COALESCE(excluded.name, name) OR rating IS NOT COALESCE(excluded.rating, rating)
+       OR tags IS NOT COALESCE(excluded.tags, tags) OR url IS NOT COALESCE(excluded.url, url)`,
   );
   const insertSolve = db.prepare(
     `INSERT OR IGNORE INTO solves (user_id, platform, problem_id, solved_at, live, rp, points, potd_bonus, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,

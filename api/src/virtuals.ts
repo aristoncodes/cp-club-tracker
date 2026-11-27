@@ -10,13 +10,13 @@ const START_WINDOW = 900;
 const READ_EVERY = 120;
 const END_MARGIN = 120;
 
-type Row = { contestId: number; cfContestId: number; startAt: number; userId: number; handle: string; syncedAt: number | null };
+type Row = { contestId: number; cfContestId: number; startAt: number; userId: number; handle: string; lastSeen: number | null };
 
 // Everyone during the first 15 minutes, to spot who started. After that, only those who did.
 export async function nextVirtualRead(db: D1Database, now: number): Promise<Row | null> {
   return db
     .prepare(
-      `SELECT c.id AS contestId, v.cf_contest_id AS cfContestId, c.start_at AS startAt, h.user_id AS userId, h.handle, h.synced_at AS syncedAt
+      `SELECT c.id AS contestId, v.cf_contest_id AS cfContestId, c.start_at AS startAt, h.user_id AS userId, h.handle, h.last_seen_submission AS lastSeen
        FROM contests c JOIN virtual_contests v ON v.contest_id = c.id
        JOIN handles h ON h.platform = 'cf' AND h.approved_at IS NOT NULL AND h.broken = 0
        JOIN users u ON u.id = h.user_id AND u.active = 1

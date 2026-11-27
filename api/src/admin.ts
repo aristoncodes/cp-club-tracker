@@ -52,7 +52,7 @@ function setHandleStatus(c: Context<AppEnv>, userId: number, platform: string, s
     `UPDATE handles SET
        status = ?1,
        approved_at = CASE WHEN ?1 = 'approved' THEN COALESCE(approved_at, unixepoch()) ELSE NULL END,
-       synced_at = CASE WHEN ?1 = 'approved' AND approved_at IS NULL THEN NULL ELSE synced_at END,
+       last_seen_submission = CASE WHEN ?1 = 'approved' AND approved_at IS NULL THEN NULL ELSE last_seen_submission END,
        reviewed_by = ?2, reviewed_at = unixepoch()
      WHERE user_id = ?3 AND platform = ?4`,
   ).bind(status, c.get('user').id, userId, platform);

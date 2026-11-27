@@ -99,7 +99,8 @@ CREATE TABLE handles (
   handle TEXT NOT NULL,
   approved_at INTEGER,                       -- NULL = not approved; solves before this don't score
   broken INTEGER NOT NULL DEFAULT 0,         -- platform says the handle doesn't exist
-  synced_at INTEGER,                         -- last solve read: the Worker for cf, sync-solves for the rest
+  synced_at INTEGER,                         -- last club-virtual read of this handle (0022); nothing else writes it any more
+  -- last_seen_submission (0022): newest Codeforces submission time seen; NULL = never fetched
   rating INTEGER,                            -- cc/atcoder/leetcode only, shown on profiles (0015); never used for scoring
   PRIMARY KEY (user_id, platform),
   UNIQUE (platform, handle)
@@ -201,7 +202,7 @@ The contest steps make no Codeforces calls. Other Codeforces calls in a run are 
 
    If the window was missed, still create the rows and skip to verify.
 3. **Verify**, for counted contests with `stage < 3` and `now ≥ end_at + 900`: POST to GitHub `actions/workflows/participation.yml/dispatches` with inputs `platform`, `contest`, `alt`, `start` and `end`, and set `stage = 3`. The Action posts to `/ingest/participation`, which marks attendance (handles it lists as present → `present`, everyone else → `absent`), keeps any RSVP reason, sends result pushes (below) and sets `stage = 4`. A contest still at `stage = 3` is dispatched again every hour, up to 24 hours after `end_at + 900`. Codeforces no longer allows filtered `contest.standings` calls, and one call per student doesn't fit the Worker's 50 subrequests, so this runs in `jobs/`.
-4. **Codeforces solves.** Runs last in every minute's cron, inside the Codeforces queue (`api/src/cf-queue.ts`), stopping after 25 handles or 48 s, 2 s apart, oldest `handles.synced_at` first (not-yet-fetched handles come first). So every student refreshes every minute up to 25 students, about every 2 minutes at 50. A handle's first fetch reads its rating and `user.status?handle=…&from=1&count=50`; later fetches read `count=10` and only write submissions from the last fetch minus a 10-minute judging margin, so unchanged handles write nothing but `synced_at`. Keep `verdict = 'OK'`, upsert `problems`, and insert solves with `live = participantType is CONTESTANT or OUT_OF_COMPETITION`.
+4. **Codeforces solves.** Runs last in every minute's cron, inside the Codeforces queue (`api/src/cf-queue.ts`), stopping after 16 handles or 48 s, 2 s apart. The handles are walked in id order, 16 a minute, with the minute number saying where the walk is (no cursor is stored), so 100 members take about 7 minutes a pass and a handle the budget cut off waits for the next pass. A handle's first fetch (`last_seen_submission` NULL) reads its rating and `user.status?handle=…&from=1&count=50`; later fetches read `count=10` and only insert submissions from `last_seen_submission` minus a 10-minute judging margin. `handles` is written only when a newer submission appears; rating history is read on a first fetch and on about one visit in 8, and written only when it changed. Keep `verdict = 'OK'`, upsert `problems`, and insert solves with `live = participantType is CONTESTANT or OUT_OF_COMPETITION`.
    `cf_rating_history` refreshes from `user.rating` once an hour per handle.
 5. **Daily at 18:30 UTC (00:00 IST):** refresh `cf_rating` for all students with one `user.info?handles=…` call.
 6. **Daily at 15:30 UTC (21:00 IST):** streak reminder to users with `notify_streak = 1`, a streak of at least 1 and no solve today.
@@ -250,7 +251,7 @@ Auth: `Authorization: Bearer <session JWT>`. The session is an HS256 JWT with `{
 | GET | /admin/attendance?from&to&platform&batch | admin | `{ contests, students, cells }`; the web builds the CSV |
 | PATCH | /admin/contests/:id | admin | `{ counts }` |
 | GET | /admin/students | admin | Students + handles + approval state |
-| PATCH | /admin/handles/:userId/:platform | admin | `{ approved }`. `true` sets `approved_at` to now if unset; `false` clears it. Approving resets `synced_at`, so the next cron run fetches Codeforces first, and dispatches `backfill.yml` for 6 months of history on any platform |
+| PATCH | /admin/handles/:userId/:platform | admin | `{ approved }`. `true` sets `approved_at` to now if unset; `false` clears it. Approving clears `last_seen_submission`, so the handle's next visit is a first fetch, and dispatches `backfill.yml` for 6 months of history on any platform |
 | PATCH | /admin/users/:id | admin | `{ role?, active?, username? }` |
 | POST | /admin/admins | admin | `{ email }`. Promotes the user, or inserts a `users` row with `role = 'admin'` and an empty name, filled in at first sign-in |
 | GET | /admin/flags | admin | Users with > 30 solves in one IST day in the last 30 days, and handles with `broken = 1` |
@@ -258,8 +259,8 @@ Auth: `Authorization: Bearer <session JWT>`. The session is an HS256 JWT with `{
 | POST | /ingest/ratings | secret | `[{ platform, handle, rating }]` from the nightly `sync-problemset`; sets `handles.rating` |
 | POST | /ingest/solves | secret | `[{ platform, handle, problemId, name?, rating?, tags?, url?, solvedAt, live }]`. The Worker maps handle → user, computes points and inserts with `OR IGNORE` |
 | POST | /ingest/participation | secret | `{ platform, externalId, presentHandles: string[], brokenHandles?: string[] }` |
-| GET | /ingest/handles?platform=&due= | secret | Approved handles for the adapters to fetch. `due=1`: only members with a solve or a newly approved handle in the last 7 days, plus anyone whose `synced_at` is over a day old |
-| POST | /ingest/synced | secret | `{ platform, handles }`: sets `synced_at` for the handles a sync read |
+| GET | /ingest/handles?platform=&due= | secret | Approved handles for the adapters to fetch. `due=1`: only members with a solve or a newly approved handle in the last 7 days, plus everyone when the lane's daily pass is due (`sync_state.pass_started_at` over a day old) |
+| POST | /ingest/synced | secret | `{ platform }`: one `sync_state` write per run: `last_run_at`, and `pass_started_at` if the daily pass was due |
 | POST | /ingest/verify | secret | `{ handle, wrongAnswers: [{ problemCode, at }] }`: approves the waiting CodeChef handle if one is on its `verify_problem` within the window (±60 s, as CodeChef times are to the minute) |
 
 - Ingest routes check `X-Ingest-Secret` against `INGEST_SECRET`.
@@ -273,7 +274,7 @@ Every adapter exports pure functions: `fetchX(...)` for network and `parseX(raw)
 |---|---|---|
 | `sync-contests.ts` | Every 6 hours, dispatched by the Worker | CF `contest.list?gym=false` (future contests only) + CodeChef upcoming contests → apply `countsForAttendance` and parallel-round merge → `/ingest/contests` |
 | `health.ts` | Daily | Fails the run with a list of problems if anything looks wrong |
-| `sync-solves.ts` | Every 5 minutes, dispatched by the Worker; matrix of `cc`, `leetcode`, `atcoder` in parallel | Accepted submissions from the last 48 hours for the platform's due handles (`/ingest/handles?due=1`) → `/ingest/solves`, one post per handle, then `/ingest/synced` with the handles that worked. Codeforces is left to the Worker |
+| `sync-solves.ts` | Every 5 minutes, dispatched by the Worker; matrix of `cc`, `leetcode`, `atcoder` in parallel | Accepted submissions from the last 48 hours for the platform's due handles (`/ingest/handles?due=1`) → `/ingest/solves`, one post per handle, then `/ingest/synced` once. A handle that failed is retried next run if active, otherwise in the next daily pass. Codeforces is left to the Worker |
 | `verify-handle.ts` | `workflow_dispatch` (input `handle`) | CodeChef blocks Cloudflare, so this reads the handle's recent submissions and posts the wrong answers (verdict `wrong answer`) to `/ingest/verify` |
 | `backfill.ts` | `workflow_dispatch` (inputs `platform`, `handle`) | On approval: up to 6 months of accepted submissions → `/ingest/solves`, 50 at a time. Codeforces and AtCoder give full history; CodeChef gives about the last page and LeetCode the last 20 |
 | `participation.ts` | `workflow_dispatch` (inputs `platform`, `contest`, `alt`, `start`, `end`) | **cf:** `contest.status?contestId=…&handle=…` for each handle, and for `alt`; any submission with participantType `CONTESTANT` or `OUT_OF_COMPETITION` → present. A handle Codeforces says doesn't exist is reported in `brokenHandles`. **cc:** each handle's recent submissions; any submission linked to the contest or one of its divisions (`START263`, `START263A`…) with a time inside the contest → present. Any other failure stops the run without posting, so nobody is wrongly marked absent → `/ingest/participation` |
@@ -495,7 +496,7 @@ Before every call, the run picks the most urgent work by reading D1:
 Consequences:
 
 - "Check now" returns straight away and the client polls `GET /duels/:id` every 5 s. A check normally starts within seconds, or up to about 12 s if no run is active.
-- Approving a handle stops calling Codeforces in the request. It already resets `synced_at`, which puts the handle first in the queue.
+- Approving a handle stops calling Codeforces in the request. It already clears `last_seen_submission`, so the handle's next visit is a first fetch.
 - At the 10-duel cap, automatic checks take 20 of the 24 calls, so "check now" has little room and solve sync stops until duels end. A live duel lasts at most 75 minutes. The health check's 30-minute "stalled fetch" alert may fire in that rare case.
 - 10 duels during the first 15 minutes of a virtual won't fit. Duels stay on time and standings can run late.
 
@@ -675,9 +676,11 @@ CREATE TABLE push_queue (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind 
   payload TEXT NOT NULL, not_before INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX push_queue_due ON push_queue (not_before);
 
--- scale (0022, tasks 58-59). The solves (user_id, solved_at) index is solves_by_user_time (0020)
-CREATE TABLE sync_state (lane TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0, pass_started_at INTEGER, last_run_at INTEGER);
+-- fewer sync writes (0022, task 58; built). The solves (user_id, solved_at) index is solves_by_user_time (0020). No cursor column: the Codeforces walk is positioned by the minute number
+CREATE TABLE sync_state (lane TEXT PRIMARY KEY, pass_started_at INTEGER, last_run_at INTEGER);
 ALTER TABLE handles ADD COLUMN last_seen_submission INTEGER;
+
+-- cron slices (0023, task 59)
 CREATE TABLE cron_runs (minute INTEGER PRIMARY KEY, finished_at INTEGER NOT NULL);
 CREATE INDEX solves_scored_time ON solves (solved_at) WHERE points > 0;
 
@@ -691,7 +694,7 @@ CREATE TABLE problem_topics (platform TEXT, problem_id TEXT, topic_id TEXT, esse
 CREATE TABLE bookmarks (user_id INTEGER, platform TEXT, problem_id TEXT, saved_at INTEGER,
   PRIMARY KEY (user_id, platform, problem_id)) WITHOUT ROWID;
 
--- coach (0023). users.role gains 'coach': the CHECK is `role IN ('student','admin')` in 0000_baseline.sql, so rebuild users the way 0013 did (PRAGMA defer_foreign_keys, users_new, copy, drop, rename). users.kind already allows 'coach' (0014)
+-- coach (0024). users.role gains 'coach': the CHECK is `role IN ('student','admin')` in 0000_baseline.sql, so rebuild users the way 0013 did (PRAGMA defer_foreign_keys, users_new, copy, drop, rename). users.kind already allows 'coach' (0014)
 CREATE TABLE groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('all','year','ladder','custom')), rule TEXT, created_by INTEGER);
 CREATE TABLE group_members (group_id INTEGER, user_id INTEGER, PRIMARY KEY (group_id, user_id)) WITHOUT ROWID;
@@ -707,7 +710,7 @@ CREATE TABLE cpladder_syncs (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL
   ok INTEGER, summary TEXT);  -- shown on Coach › Assignments
 ALTER TABLE solves ADD COLUMN assignment_bonus INTEGER NOT NULL DEFAULT 0;  -- already inside points
 
--- judges and the record (0024)
+-- judges and the record (0025)
 CREATE TABLE logged_problems (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, judge TEXT NOT NULL,
   platform TEXT, problem_id TEXT, name TEXT NOT NULL, url TEXT, solved_at INTEGER NOT NULL,
   rating INTEGER, topics TEXT, solution_url TEXT, created_at INTEGER NOT NULL, UNIQUE (user_id, judge, name));
@@ -715,7 +718,7 @@ CREATE INDEX logged_by_user ON logged_problems (user_id, solved_at);
 CREATE UNIQUE INDEX logged_problem_once ON logged_problems (user_id, platform, problem_id) WHERE problem_id IS NOT NULL;
 ALTER TABLE solves ADD COLUMN found TEXT;  -- 'live' | 'sync' | 'daily' | 'history'
 
--- upsolve goals (0025)
+-- upsolve goals (0026)
 CREATE TABLE upsolve_goal_defaults (user_id INTEGER, contest_type TEXT, goal INTEGER NOT NULL,
   PRIMARY KEY (user_id, contest_type)) WITHOUT ROWID;
 CREATE TABLE upsolve_goals (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL, set_at INTEGER NOT NULL,
@@ -779,17 +782,22 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 
 | Writer | Rows/day |
 |---|---|
-| Sync bookkeeping | ~3,100 |
-| Solves | ~900 |
+| Sync bookkeeping | ~1,100 (measured, task 58) |
+| Solves | ~7,700 (900 new solves at 8.6 rows each, index entries included; measured, task 58) |
 | Push queue | ~3,000 |
 | Attendance and upsolves | ~1,400 |
 | Nightly admin jobs and badges | ~1,000 |
 | Assignment sync | ~100 |
 | Daily judges | ~300 |
-| **Total** | **~10,000 of 100,000** |
+| **Total** | **~16,000 of 100,000** |
 
 ### Implementation notes
 
+- **"Last synced" (task 58):** no handle carries a sync time any more, so health reads the lane rows of `sync_state`.
+  - Codeforces: `pass_started_at` and `last_run_at` are set together each time the walk reaches the last handle (once per pass, about every 7 minutes at 100 members). Every handle was therefore visited within the time since the previous pass boundary, and `now - pass_started_at` over 30 minutes means passes are not finishing. `/ingest/health` returns it as `oldestCfSync`.
+  - `cc`, `atcoder`, `leetcode`: `last_run_at` is set by every 5-minute run, and active members are read every run, so "no active member synced in 10 minutes" is `now - last_run_at > 10 min` (task 59 adds the check). `pass_started_at` is when the last daily pass over inactive members ran.
+  - `handles.synced_at` is only the gate for club-virtual reads. `handles.last_seen_submission` is the newest Codeforces submission seen; NULL means a first fetch is due.
+- **Measuring writes (task 58):** `api/src/sync-writes.test.ts` runs the sync on a local D1 seeded with 100 members, adds up `meta.rows_written` (index entries included) over a simulated hour and multiplies by 24, plus 900 new solves a day at the measured cost per solve.
 - **Upsolve goal** is stored as a count of problems in contest page order (sub-problems like D1/D2 are separate positions). The picker shows the problem labels.
 - **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
 - **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes. Rows older than 2 days are pruned.

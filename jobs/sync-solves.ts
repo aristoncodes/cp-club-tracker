@@ -22,17 +22,17 @@ const fetchers: Record<string, (handle: string) => Promise<IngestSolve[]>> = {
 const fetchSolves = platform && fetchers[platform];
 if (!fetchSolves) throw new Error('PLATFORM must be cc, leetcode or atcoder');
 
-// A handle that fails stays due, so the next run tries it again.
-const synced: string[] = [];
+// A handle that fails is retried next run if it is active, otherwise in the next daily pass.
+let synced = 0;
 for (const handle of await getHandles(platform, true)) {
   try {
     const solves = await fetchSolves(handle);
     if (solves.length) await postIngest('/solves', solves);
-    synced.push(handle);
+    synced += 1;
   } catch (err) {
     console.error(`${platform} failed for ${handle}:`, err);
     process.exitCode = 1;
   }
 }
-if (synced.length) await postIngest('/synced', { platform, handles: synced });
-console.log(`${platform}: ${synced.length} handles synced`);
+await postIngest('/synced', { platform });
+console.log(`${platform}: ${synced} handles synced`);
