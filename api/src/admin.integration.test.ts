@@ -1,14 +1,17 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { createECDH, randomBytes } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-// Runs the real Worker on a real local D1 in a throwaway folder. Handles are marked broken so nothing reaches Codeforces, and no push tokens exist.
+// Runs the real Worker on a real local D1 in a throwaway folder. Handles are marked broken so nothing reaches Codeforces. Pushes go to a local stub, never to Expo or a browser.
 const SECRET = 'integration-test-secret';
 const INGEST = 'integration-test-ingest';
 const PORT = 8700 + Math.floor(Math.random() * 90);
+const STUB_PORT = PORT + 100;
 const BASE = `http://127.0.0.1:${PORT}`;
 const DAY = 86400;
 const IST = 19800;
@@ -24,6 +27,11 @@ const OTHER_BATCH = 2025;
 
 let dir: string;
 let worker: ChildProcess;
+let stub: Server;
+const stubRequests = { expo: 0, expoMessages: 0, web: 0 };
+const vapid = createECDH('prime256v1');
+vapid.generateKeys();
+const b64url = (bytes: Buffer) => bytes.toString('base64url');
 
 function wrangler(args: string[]): void {
   execFileSync('pnpm', ['exec', 'wrangler', ...args, '--persist-to', dir], { cwd: process.cwd(), stdio: 'ignore', env: { ...process.env, CI: '1' } });
@@ -90,9 +98,26 @@ beforeAll(async () => {
       (4, 'cf', '904', 'Must Round (Div. 2)', 'u', ${NOW + 2 * 3600}, ${NOW + 4 * 3600}, 1, 0, 'cf', 1);`,
   );
   wrangler(['d1', 'execute', 'cp-tracker', '--local', '--file', seed]);
+  stub = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => (body += chunk));
+    request.on('end', () => {
+      response.setHeader('Content-Type', 'application/json');
+      if (request.url === '/expo') {
+        const messages = JSON.parse(body) as unknown[];
+        stubRequests.expo += 1;
+        stubRequests.expoMessages += messages.length;
+        response.end(JSON.stringify({ data: messages.map(() => ({ status: 'ok' })) }));
+      } else {
+        stubRequests.web += 1;
+        response.statusCode = 201;
+        response.end();
+      }
+    });
+  }).listen(STUB_PORT);
   worker = spawn(
     'pnpm',
-    ['exec', 'wrangler', 'dev', '--local', '--test-scheduled', '--port', String(PORT), '--persist-to', dir, '--var', `SESSION_SECRET:${SECRET}`, '--var', `INGEST_SECRET:${INGEST}`, '--var', 'ADMIN_EMAILS:owner@test.dev', '--var', 'GITHUB_TOKEN:none', '--var', 'GITHUB_REPO:none/none'],
+    ['exec', 'wrangler', 'dev', '--local', '--test-scheduled', '--port', String(PORT), '--persist-to', dir, '--var', `SESSION_SECRET:${SECRET}`, '--var', `INGEST_SECRET:${INGEST}`, '--var', 'ADMIN_EMAILS:owner@test.dev', '--var', 'GITHUB_TOKEN:none', '--var', 'GITHUB_REPO:none/none', '--var', `EXPO_PUSH_URL:http://127.0.0.1:${STUB_PORT}/expo`, '--var', `VAPID_PUBLIC_KEY:${b64url(vapid.getPublicKey())}`, '--var', `VAPID_PRIVATE_KEY:${b64url(vapid.getPrivateKey())}`],
     { cwd: process.cwd(), stdio: 'ignore', detached: true, env: { ...process.env, CI: '1' } },
   );
   await until(async () => {
@@ -106,6 +131,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   if (worker?.pid) process.kill(-worker.pid);
+  stub?.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -370,5 +396,24 @@ describe('admin', { timeout: 120_000 }, () => {
     const engagement = (await call(ADMIN, '/admin/engagement')).json;
     expect(engagement.kpis.members).toBeGreaterThanOrEqual(50);
     expect(engagement.weeks).toHaveLength(10);
+  });
+
+  it('11. a push to 100 devices (60 phones, 40 browsers) arrives within 3 cron runs, with at most 50 requests in each', async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => {
+      const token = i < 60 ? `ExponentPushToken[${i}]` : JSON.stringify({ endpoint: `http://127.0.0.1:${STUB_PORT}/web/${i}`, keys: { p256dh: b64url(createECDH('prime256v1').generateKeys()), auth: b64url(randomBytes(16)) } });
+      return `(${ANA}, '${i < 60 ? 'expo' : 'web'}', '${token}', '{"body":"Hello"}', 0)`;
+    });
+    sql(`INSERT INTO push_queue (user_id, kind, token, payload, not_before) VALUES ${rows.join(',')}`);
+    const queued = () => query<{ n: number }>('SELECT COUNT(*) AS n FROM push_queue')[0].n;
+    const perRun: number[] = [];
+    for (const [run, left] of [25, 10, 0].entries()) {
+      const before = stubRequests.expo + stubRequests.web;
+      await tick(istMinuteAt(14 * 60 + 12 + run));
+      await until(() => queued() === left, `${left} pushes left after run ${run + 1}`);
+      perRun.push(stubRequests.expo + stubRequests.web - before);
+    }
+    expect(stubRequests.expoMessages).toBe(60);
+    expect(stubRequests.web).toBe(40);
+    expect(Math.max(...perRun)).toBeLessThanOrEqual(50);
   });
 });

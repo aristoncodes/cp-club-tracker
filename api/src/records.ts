@@ -3,7 +3,7 @@ import type { IngestSolve } from 'shared/types';
 import type { Bindings } from './auth';
 import { potdBonuses } from './practice';
 import { batchForStudyYear } from 'shared/batch';
-import { pushUsers, sendPushes, type PushMessage } from './push';
+import { pushUsers, type UserPush } from './push';
 
 const LAST_STUDY_YEAR = 4;
 import { getSettings } from './settings';
@@ -114,18 +114,18 @@ export async function finishContest(
 
   const { results } = await db
     .prepare(
-      `SELECT p.token, a.status, a.reason_type AS reasonType
-       FROM attendance a JOIN push_tokens p ON p.user_id = a.user_id JOIN users u ON u.id = a.user_id
-       WHERE a.contest_id = ? AND u.notify_result = 1 AND a.status IN ('present','absent') AND a.manual = 0`,
+      `SELECT a.user_id AS userId, a.status, a.reason_type AS reasonType
+       FROM attendance a
+       WHERE a.contest_id = ? AND a.status IN ('present','absent') AND a.manual = 0`,
     )
     .bind(contest.id)
-    .all<{ token: string; status: string; reasonType: string | null }>();
-  const messages = results.flatMap((r): PushMessage[] => {
-    if (r.status === 'present') return [{ to: r.token, body: `Marked present for ${contest.name}.` }];
+    .all<{ userId: number; status: string; reasonType: string | null }>();
+  const messages = results.flatMap((r): UserPush[] => {
+    if (r.status === 'present') return [{ userId: r.userId, body: `Marked present for ${contest.name}.` }];
     if (r.reasonType) return [];
-    return [{ to: r.token, body: `You missed ${contest.name}. Why?`, data: { contestId: contest.id, screen: 'reason' } }];
+    return [{ userId: r.userId, body: `You missed ${contest.name}. Why?`, data: { contestId: contest.id, screen: 'reason' } }];
   });
-  await sendPushes(env, messages);
+  await pushUsers(env, `result_${contest.id}`, messages, { preference: 'notify_result' });
 
   await db.prepare('UPDATE contests SET stage = 4 WHERE id = ?').bind(contest.id).run();
   await alertAdminsOfMandatoryAbsences(env, contest);

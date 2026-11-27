@@ -16,7 +16,7 @@ export async function sendRecapPush(env: Bindings): Promise<void> {
     env,
     'recap',
     results.map((user) => ({ userId: user.id, title: 'Your week is in', body: `Your Sunday recap is ready, ${user.name.split(' ')[0]}.`, data: { path: '/recap' } })),
-    'notify_recap',
+    { preference: 'notify_recap' },
   );
 }
 

@@ -8,7 +8,7 @@ import type { Bindings } from './auth';
 import { duelHousekeeping } from './duels';
 import { mealAt, mealPush, type Meal } from './meal-pushes';
 import { pickMissingPotd, pickPotd, sendPotdPush, sendUpsolveReminders } from './practice';
-import { sendPushes, type PushMessage } from './push';
+import { drainPushQueue, pushUsers } from './push';
 import { sendRecapPush } from './recap';
 import { checkRivals } from './rivals';
 import { finishVirtual } from './virtuals';
@@ -16,8 +16,12 @@ import { createAttendanceRows, finishContest, trackedMember } from './records';
 import { getSettings } from './settings';
 
 const REMINDER_LEAD = 3600;
-const RSVP_LEAD = 300;
-const VERIFY_DELAY = 900;
+const RSVP_LEAD = 420;
+const RSVP_PUSH_LEAD = 300;
+const VERIFY_DELAY = 1200;
+// Free plan: 50 subrequests per run. Workflow dispatches, contest verifies and the rating refresh above take at most this many.
+const SUBREQUEST_LIMIT = 50;
+const OTHER_SUBREQUESTS = 8;
 const HOUR = 3600;
 const REDISPATCH_FOR = 86400;
 const CRON_TICK = 60;
@@ -73,17 +77,16 @@ export const isProblemsetJobTick = (now: number) => isDailyTick(now, PROBLEMSET_
 export const isSolveJobTick = (now: number) => now % SOLVE_JOB_SECONDS < CRON_TICK;
 export const isContestJobTick = (now: number) => now % CONTEST_JOB_SECONDS < CRON_TICK;
 
-async function participantTokens(db: D1Database, platform: string, preference: 'notify_hour' | 'notify_rsvp', now: number): Promise<string[]> {
+async function participantIds(db: D1Database, platform: string, now: number): Promise<number[]> {
   const { results } = await db
     .prepare(
-      `SELECT p.token FROM push_tokens p
-       JOIN users u ON u.id = p.user_id
-       WHERE u.active = 1 AND u.${preference} = 1 AND ${trackedMember('u', now)} AND COALESCE(u.batch_year, 0) NOT IN (${inExamWeek('excuse', now)})
+      `SELECT u.id FROM users u
+       WHERE ${trackedMember('u', now)} AND COALESCE(u.batch_year, 0) NOT IN (${inExamWeek('excuse', now)})
          AND (?1 = 'other' OR EXISTS (SELECT 1 FROM handles h WHERE h.user_id = u.id AND h.platform = ?1 AND h.approved_at IS NOT NULL))`,
     )
     .bind(platform)
-    .all<{ token: string }>();
-  return results.map((r) => r.token);
+    .all<{ id: number }>();
+  return results.map((r) => r.id);
 }
 
 function setStage(db: D1Database, contest: ContestRow, stage: number): Promise<D1Result> {
@@ -141,27 +144,18 @@ async function advanceContest(env: Bindings, contest: ContestRow, now: number): 
 
   if (action === 'reminder') {
     const startsAt = formatIST(contest.start_at).split(' · ')[1];
-    const tokens = await participantTokens(db, contest.platform, 'notify_hour', now);
-    const messages: PushMessage[] = tokens.map((to) => ({
-      to,
-      body: `${contest.name} starts at ${startsAt} — in 1 hour.`,
-      data: { url: contest.url },
-    }));
-    await sendPushes(env, messages);
+    const ids = await participantIds(db, contest.platform, now);
+    await pushUsers(env, `reminder_${contest.id}`, ids.map((userId) => ({ userId, body: `${contest.name} starts at ${startsAt} — in 1 hour.`, data: { url: contest.url } })), { preference: 'notify_hour' });
     await setStage(db, contest, 1);
     return;
   }
 
   await createAttendanceRows(db, contest).run();
   if (action === 'rsvp') {
-    const tokens = await participantTokens(db, contest.platform, 'notify_rsvp', now);
-    const messages: PushMessage[] = tokens.map((to) => ({
-      to,
-      body: `${contest.name} starts in 5 min. Giving it?`,
-      categoryId: 'rsvp',
-      data: { contestId: contest.id },
-    }));
-    await sendPushes(env, messages);
+    const ids = await participantIds(db, contest.platform, now);
+    const messages = ids.map((userId) => ({ userId, body: `${contest.name} starts in 5 min. Giving it?`, categoryId: 'rsvp', data: { contestId: contest.id } }));
+    // Web gets it now (T-7) because web pushes can lag; phones wait for T-5.
+    await pushUsers(env, `rsvp_${contest.id}`, messages, { preference: 'notify_rsvp', notBefore: contest.start_at - RSVP_PUSH_LEAD, webNotBefore: now });
   }
   await setStage(db, contest, 2);
 }
@@ -171,7 +165,7 @@ export function streakReminderQuery(db: D1Database, now: number): D1PreparedStat
   const dayOf = `(s.solved_at + ${IST_OFFSET}) / ${DAY}`;
   return db
     .prepare(
-      `SELECT p.token FROM push_tokens p JOIN users u ON u.id = p.user_id
+      `SELECT u.id FROM users u
        WHERE u.active = 1 AND u.notify_streak = 1
          AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND ${dayOf} = ?1)
          AND NOT EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND ${dayOf} = ?2)`,
@@ -180,18 +174,15 @@ export function streakReminderQuery(db: D1Database, now: number): D1PreparedStat
 }
 
 async function sendStreakReminders(env: Bindings, now: number): Promise<void> {
-  const { results } = await streakReminderQuery(env.DB, now).all<{ token: string }>();
-  await sendPushes(
-    env,
-    results.map((r) => ({ to: r.token, body: 'One problem today keeps your streak alive.', data: { screen: 'home' } })),
-  );
+  const { results } = await streakReminderQuery(env.DB, now).all<{ id: number }>();
+  await pushUsers(env, 'streak', results.map((r) => ({ userId: r.id, body: 'One problem today keeps your streak alive.', data: { screen: 'home' } })), { preference: 'notify_streak' });
 }
 
 export function mealRecipientsQuery(db: D1Database, now: number): D1PreparedStatement {
   return db
     .prepare(
-      `SELECT p.token, EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND (s.solved_at + ${IST_OFFSET}) / ${DAY} = ?1) AS solvedToday
-       FROM push_tokens p JOIN users u ON u.id = p.user_id
+      `SELECT u.id, EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND (s.solved_at + ${IST_OFFSET}) / ${DAY} = ?1) AS solvedToday
+       FROM users u
        WHERE u.active = 1 AND u.notify_meals = 1`,
     )
     .bind(istDay(now));
@@ -200,20 +191,20 @@ export function mealRecipientsQuery(db: D1Database, now: number): D1PreparedStat
 // The 9 PM streak reminder and Sunday's recap replace dinner's line for the people they go to, so nobody gets both.
 async function sendMealPushes(env: Bindings, meal: Meal, now: number, settings: Settings): Promise<void> {
   const today = istDay(now);
-  const { results } = await mealRecipientsQuery(env.DB, now).all<{ token: string; solvedToday: number }>();
+  const { results } = await mealRecipientsQuery(env.DB, now).all<{ id: number; solvedToday: number }>();
   const peers = await env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM solves s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (s.solved_at + ${IST_OFFSET}) / ${DAY} = ?`)
     .bind(today)
     .first<{ n: number }>();
-  const streak = isStreakReminderTick(now, settings.streak_push_minute) ? (await streakReminderQuery(env.DB, now).all<{ token: string }>()).results.map((r) => r.token) : [];
+  const streak = isStreakReminderTick(now, settings.streak_push_minute) ? (await streakReminderQuery(env.DB, now).all<{ id: number }>()).results.map((r) => r.id) : [];
   if (isRecapTick(now, settings.recap_push_minute)) {
-    const recap = await env.DB.prepare('SELECT p.token FROM push_tokens p JOIN users u ON u.id = p.user_id WHERE u.active = 1 AND u.notify_recap = 1').all<{ token: string }>();
-    streak.push(...recap.results.map((r) => r.token));
+    const recap = await env.DB.prepare('SELECT id FROM users WHERE active = 1 AND notify_recap = 1').all<{ id: number }>();
+    streak.push(...recap.results.map((r) => r.id));
   }
-  await sendPushes(
+  await pushUsers(
     env,
-    results
-      .filter((r) => !streak.includes(r.token))
-      .map((r) => ({ to: r.token, ...mealPush(meal, today, !!r.solvedToday, peers?.n ?? 0), data: { screen: 'home' } })),
+    'meal',
+    results.filter((r) => !streak.includes(r.id)).map((r) => ({ userId: r.id, ...mealPush(meal, today, !!r.solvedToday, peers?.n ?? 0), data: { screen: 'home' } })),
+    { preference: 'notify_meals' },
   );
 }
 
@@ -225,9 +216,9 @@ async function sendMandatoryReminders(env: Bindings, settings: Settings, now: nu
     .bind(now, settings.mandatory_reminder_hours)
     .all<{ id: number; platform: string; name: string; url: string; startAt: number }>();
   for (const contest of claimed.results) {
-    const tokens = await participantTokens(env.DB, contest.platform, 'notify_hour', now);
+    const ids = await participantIds(env.DB, contest.platform, now);
     const at = formatIST(contest.startAt).split(' · ')[1];
-    await sendPushes(env, tokens.map((to) => ({ to, title: 'Must attend', body: `${contest.name} starts at ${at}. This one is mandatory.`, data: { url: contest.url } })));
+    await pushUsers(env, `mandatory_${contest.id}`, ids.map((userId) => ({ userId, body: `Must attend: ${contest.name} starts at ${at}`, data: { url: contest.url } })), { preference: 'notify_hour' });
   }
 }
 
@@ -273,8 +264,12 @@ export async function runCron(env: Bindings, now: number): Promise<void> {
     await attempt('rating refresh', () => refreshRatings(env));
     await attempt('problem of the day', () => pickPotd(env.DB, istDay(now), now));
   }
+  let pushCalls = 0;
+  await attempt('push queue', async () => {
+    pushCalls = await drainPushQueue(env);
+  });
   // The nightly admin jobs get these minutes to themselves, so the two costs don't add up. Solve sync catches up next minute.
   if (isNightlyJobMinute(now)) return;
   // Last, because it runs for most of a minute and shouldn't delay anything above.
-  await attempt('codeforces queue', () => runCfQueue(env, now));
+  await attempt('codeforces queue', () => runCfQueue(env, now, SUBREQUEST_LIMIT - OTHER_SUBREQUESTS - pushCalls));
 }

@@ -82,7 +82,7 @@ export async function sendUpsolveReminders(env: Bindings, now: number): Promise<
         body: `From ${contest.name}. One today?`,
         data: { path: '/practice' },
       })),
-      'notify_practice',
+      { preference: 'notify_practice' },
     );
   }
 }
@@ -136,7 +136,7 @@ export async function sendPotdPush(env: Bindings, now: number): Promise<void> {
       if (!bands.has(band)) return [];
       return [{ userId: member.id, title: 'Problem of the day', body: `Problem of the day is up. A ${potdRating(band)} for your band.`, data: { path: '/practice' } }];
     }),
-    'notify_practice',
+    { preference: 'notify_practice' },
   );
 }
 

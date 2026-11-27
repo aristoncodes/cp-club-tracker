@@ -69,7 +69,7 @@ async function award(env: Bindings, userId: number, ids: BadgeId[], silent: bool
   const fresh = inserted.flatMap((result) => result.results.map((row) => row.badge));
   if (silent || !fresh.length) return;
   const first = BADGES.find((badge) => badge.id === fresh[0])!;
-  await pushUsers(env, 'badge', [{ userId, title: 'New badge', body: fresh.length > 1 ? `${first.name} and ${fresh.length - 1} more.` : `${first.name}. ${first.how}.`, data: { path: '/badges' } }], 'notify_badges');
+  await pushUsers(env, 'badge', [{ userId, title: 'New badge', body: fresh.length > 1 ? `${first.name} and ${fresh.length - 1} more.` : `${first.name}. ${first.how}.`, data: { path: '/badges' } }], { preference: 'notify_badges' });
 }
 
 export async function checkBadges(env: Bindings, userIds: number[]): Promise<void> {

@@ -5,7 +5,7 @@ import { biggestClimbers, duelFeedText, withRanks } from './routes';
 
 const START = 2_000_000_000;
 const END = START + 7200;
-const VERIFY = END + 900;
+const VERIFY = END + 1200;
 const contest = (overrides = {}) => ({
   id: 1,
   platform: 'cf',
@@ -49,21 +49,21 @@ describe('contestAction', () => {
     expect(contestAction(contest(), START - 3601)).toBeNull();
   });
 
-  it('reminds from T-60 until T-5', () => {
+  it('reminds from T-60 until T-7', () => {
     expect(contestAction(contest(), START - 3600)).toBe('reminder');
-    expect(contestAction(contest(), START - 301)).toBe('reminder');
+    expect(contestAction(contest(), START - 421)).toBe('reminder');
   });
 
   it('does not remind twice', () => {
     expect(contestAction(contest({ stage: 1 }), START - 3600)).toBeNull();
   });
 
-  it('sends the rsvp from T-5 until the start', () => {
-    expect(contestAction(contest({ stage: 1 }), START - 300)).toBe('rsvp');
+  it('queues the rsvp from T-7 until the start', () => {
+    expect(contestAction(contest({ stage: 1 }), START - 420)).toBe('rsvp');
     expect(contestAction(contest({ stage: 1 }), START - 1)).toBe('rsvp');
   });
 
-  it('skips the reminder for a contest first seen inside T-5', () => {
+  it('skips the reminder for a contest first seen inside T-7', () => {
     expect(contestAction(contest({ stage: 0 }), START - 60)).toBe('rsvp');
   });
 
@@ -72,7 +72,7 @@ describe('contestAction', () => {
     expect(contestAction(contest({ stage: 1 }), START + 60)).toBe('catchup');
   });
 
-  it('waits after the rsvp until 15 minutes past the end', () => {
+  it('waits after the rsvp until 20 minutes past the end', () => {
     expect(contestAction(contest({ stage: 2 }), START - 60)).toBeNull();
     expect(contestAction(contest({ stage: 2 }), VERIFY - 1)).toBeNull();
     expect(contestAction(contest({ stage: 2 }), VERIFY)).toBe('verify');

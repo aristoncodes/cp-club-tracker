@@ -17,6 +17,7 @@ export type Bindings = {
   GITHUB_REPO: string;
   VAPID_PUBLIC_KEY: string;
   VAPID_PRIVATE_KEY: string;
+  EXPO_PUSH_URL?: string;
 };
 
 export type User = {

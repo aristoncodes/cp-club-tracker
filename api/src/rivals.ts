@@ -73,6 +73,6 @@ export async function checkRivals(env: Bindings, now: number): Promise<void> {
     env,
     'rival',
     passed.map((row) => ({ userId: row.id, title: 'Your rival passed you', body: `@${row.username ?? row.name} is ahead this week. Time to answer.`, data: { path: '/' } })),
-    'notify_rival',
+    { preference: 'notify_rival' },
   );
 }

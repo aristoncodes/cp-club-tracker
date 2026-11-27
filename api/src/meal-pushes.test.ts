@@ -25,20 +25,19 @@ describe('meal pushes', () => {
     }
   });
 
-  it('gives no solver the same line twice in 10 days', () => {
-    const lines = Array.from({ length: 10 }, (_, day) => (['lunch', 'snacks', 'dinner'] as const).map((meal) => mealPush(meal, 20000 + day, true, 9).title)).flat();
-    expect(new Set(lines).size).toBe(30);
+  it('gives no solver the same line twice in 9 days', () => {
+    const lines = Array.from({ length: 9 }, (_, day) => (['breakfast', 'lunch', 'snacks', 'dinner'] as const).map((meal) => mealPush(meal, 20000 + day, true, 9).title)).flat();
+    expect(new Set(lines).size).toBe(36);
   });
 
-  it('congratulates solvers, but not at breakfast', () => {
-    expect(SOLVED_LINES.map(([title]) => title)).toContain(mealPush('lunch', 20000, true, 0).title);
-    expect(MEAL_LINES.breakfast.map(([title]) => title)).toContain(mealPush('breakfast', 20000, true, 0).title);
+  it('congratulates solvers at every meal', () => {
+    for (const meal of ['breakfast', 'lunch', 'snacks', 'dinner'] as const) expect(SOLVED_LINES.map(([title]) => title)).toContain(mealPush(meal, 20000, true, 0).title);
   });
 
   it('mentions peers only to non-solvers, and only when at least 2 have solved', () => {
     expect(mealPush('lunch', 20000, false, 6).body).toContain('6 clubmates already have.');
     expect(mealPush('lunch', 20000, false, 1).body).not.toContain('clubmates already have');
     expect(mealPush('lunch', 20000, true, 6).body).not.toContain('clubmates already have');
-    expect(mealPush('breakfast', 20000, false, 6).body).not.toContain('clubmates already have');
+    expect(mealPush('breakfast', 20000, false, 6).body).toContain('6 clubmates already have.');
   });
 });

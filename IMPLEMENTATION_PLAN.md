@@ -142,7 +142,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md �
 
 56. [x] **Docs.** One `PRD.md` and `DESIGN.md`, `ARCHITECTURE.md → Redesign`, references updated.
     - Done when: no doc points at a removed file, and nothing in the docs contradicts `PRD.md`.
-57. [ ] **Push queue** (PRD 15). `push_queue`, `drainPushQueue`, every push through it, `VERIFY_DELAY` 20 min, T−3h and breakfast copy changes.
+57. [x] **Push queue** (PRD 15). `push_queue`, `drainPushQueue`, every push through it, `VERIFY_DELAY` 20 min, T−3h and breakfast copy changes.
     - Done when: a push to 100 test subscriptions (60 Expo, 40 web) reaches all within 3 cron runs, with no run over 50 subrequests.
 58. [ ] **Fewer sync writes** (PRD 15). `sync_state` per lane, `handles` written only on a new submission.
     - Done when: a simulated day for 100 members writes under 10,000 rows.

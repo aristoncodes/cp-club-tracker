@@ -58,7 +58,8 @@ async function syncCfHandle(env: Bindings, row: CfHandleRow, now: number): Promi
 
 // The only caller of Codeforces in the Worker, so the 2 s gap in cf.ts really is a gap.
 // Before every call it looks again for urgent work: duels first, then virtuals, and solve sync gets what's left.
-export async function runCfQueue(env: Bindings, now: number): Promise<void> {
+// `maxCalls` keeps the whole cron run under the Worker's subrequest limit; a duel check reads both players (2 calls) and a handle sync makes up to 3.
+export async function runCfQueue(env: Bindings, now: number, maxCalls: number): Promise<void> {
   const startedAt = Date.now();
   const { results } = await env.DB.prepare(
     `SELECT h.user_id AS userId, h.handle, h.synced_at AS syncedAt FROM handles h JOIN users u ON u.id = h.user_id
@@ -69,18 +70,24 @@ export async function runCfQueue(env: Bindings, now: number): Promise<void> {
     .all<CfHandleRow>();
   const readDuel = (contestId: string, handle: string) => fetchContestStatus(contestId, handle, DUEL_READ_SUBMISSIONS);
   let next = 0;
-  while (Date.now() - startedAt <= QUEUE_BUDGET_MS) {
+  let calls = 0;
+  while (Date.now() - startedAt <= QUEUE_BUDGET_MS && calls + 3 <= maxCalls) {
     const duels = await checkNextDuel(env, readDuel);
-    if (duels === 'checked') continue;
+    if (duels === 'checked') {
+      calls += 2;
+      continue;
+    }
     const virtual = await nextVirtualRead(env.DB, Math.floor(Date.now() / 1000));
     if (virtual) {
       const submissions = await syncCfHandle(env, virtual, Math.floor(Date.now() / 1000));
       await recordVirtual(env.DB, virtual, submissions);
+      calls += 3;
       continue;
     }
     const row = results[next++];
     if (row) {
       await syncCfHandle(env, row, now);
+      calls += 3;
       continue;
     }
     if (duels === 'none') return;
