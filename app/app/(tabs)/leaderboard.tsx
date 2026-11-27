@@ -1,11 +1,12 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { batchForStudyYear, memberLabel, STUDY_YEARS, type MemberKind } from 'shared/batch';
 import { solvesText } from 'shared/time';
 import { api, type Me } from '../../lib/api';
+import { BadgesPanel } from '../../lib/badges-panel';
 import { FeedPanel } from '../../lib/feed-panel';
-import { Avatar, AvatarButton, common, initials, Rating } from '../../lib/ui';
+import { Avatar, AvatarButton, common, initials, Rating, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Period = 'day' | 'week' | 'month' | 'season';
@@ -26,7 +27,8 @@ const TABS: { id: Period; label: string; empty: string }[] = [
   { id: 'week', label: 'Week', empty: 'No solves this week yet. One problem gets you on the board.' },
   { id: 'month', label: 'Month', empty: 'No solves this month yet. One problem gets you on the board.' },
 ];
-const VIEWS = [{ id: 'rankings', label: 'Rankings' }, { id: 'feed', label: 'Feed' }] as const;
+type Section = 'rankings' | 'feed' | 'badges';
+const SECTIONS: { id: Section; label: string }[] = [{ id: 'rankings', label: 'Rankings' }, { id: 'feed', label: 'Feed' }, { id: 'badges', label: 'Badges' }];
 const PODIUM_ORDER = [
   { index: 1, color: theme.pink, height: 84 },
   { index: 0, color: theme.lime, height: 112 },
@@ -59,7 +61,11 @@ function Podium({ rows }: { rows: Row[] }) {
 }
 
 export default function Leaderboard() {
-  const [view, setView] = useState<'rankings' | 'feed'>('rankings');
+  const params = useLocalSearchParams<{ section?: Section }>();
+  const [view, setView] = useState<Section>(params.section ?? 'rankings');
+  useEffect(() => {
+    if (params.section) setView(params.section);
+  }, [params.section]);
   const [season, setSeason] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>('week');
   const [batch, setBatch] = useState(0);
@@ -100,14 +106,9 @@ export default function Leaderboard() {
         <Text style={styles.title}>Board</Text>
         {me ? <AvatarButton userId={me.user.id} name={me.user.name} /> : null}
       </View>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {VIEWS.map((option) => (
-          <Pressable key={option.id} accessibilityRole="tab" accessibilityState={{ selected: view === option.id }} style={[styles.tab, view === option.id && styles.tabActive]} onPress={() => setView(option.id)}>
-            <Text style={[styles.tabText, view === option.id && styles.tabTextActive]}>{option.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SectionTabs tabs={SECTIONS} value={view} onChange={setView} />
       {view === 'feed' ? <FeedPanel /> : null}
+      {view === 'badges' ? <BadgesPanel /> : null}
       {view === 'rankings' ? <>
       <View style={styles.tabs} accessibilityRole="tablist">
         {(season ? [...TABS, { id: 'season' as const, label: 'Season', empty: 'No solves this season yet. One problem gets you on the board.' }] : TABS).map((tab) => {

@@ -6,6 +6,7 @@ Last updated: 2026-11-05. `IMPLEMENTATION_PLAN.md` has the full detail of each t
 
 ## Redesign
 
+- Task 61, app tabs: Home · Learn · Practice · Compete · Board with section tabs built; push `path` routing accepts old and new web paths. Checked: `pnpm -r typecheck`, `pnpm -r test` and `expo export --platform android` (bundle builds). Not run on a device or emulator, and no real push tapped.
 - Task 57, push queue: `push_queue` (migration `0021`) and `drainPushQueue` (3 Expo requests of 100 and 15 web pushes per run) are built, and every push goes through them. Tested on local D1 with a local stub: 100 queued pushes (60 Expo, 40 web, real encryption) arrived in 3 cron runs with at most 16 requests in a run, and the batching and retry rules have unit tests. Not tested: real Expo or browser delivery, and real CPU on Cloudflare.
 
 ## Admin redesign

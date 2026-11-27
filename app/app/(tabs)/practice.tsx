@@ -1,12 +1,21 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
 import { problemLetter } from 'shared/upsolve';
 import { api, type Goal, type Me, type Potd, type Upsolve } from '../../lib/api';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
-import { Button, common, RatingChip } from '../../lib/ui';
+import { Button, common, RatingChip, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
+
+type Section = 'assignments' | 'daily' | 'upsolves' | 'saved';
+
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: 'assignments', label: 'Assignments' },
+  { id: 'daily', label: 'Daily' },
+  { id: 'upsolves', label: 'Upsolves' },
+  { id: 'saved', label: 'Saved' },
+];
 
 function timeLeft(until: number): string {
   const left = Math.max(0, until - Math.floor(Date.now() / 1000));
@@ -68,6 +77,11 @@ function GoalEditor({ data, onChange }: { data: Goal; onChange: () => void }) {
 }
 
 export default function Practice() {
+  const params = useLocalSearchParams<{ section?: Section }>();
+  const [section, setSection] = useState<Section>(params.section ?? 'daily');
+  useEffect(() => {
+    if (params.section) setSection(params.section);
+  }, [params.section]);
   const [potd, setPotd] = useState<Potd | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [upsolves, setUpsolves] = useState<Upsolve[]>([]);
@@ -107,7 +121,19 @@ export default function Practice() {
   return (
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}>
       <Text style={common.title}>Practice</Text>
+      <SectionTabs tabs={SECTIONS} value={section} onChange={setSection} />
       {error ? <Text style={common.error}>{error}</Text> : null}
+      {section === 'assignments' ? (
+        <View style={common.card}>
+          <Text style={common.muted}>No assignments right now. Your coach adds them on CP Ladder.</Text>
+        </View>
+      ) : null}
+      {section === 'saved' ? (
+        <View style={common.card}>
+          <Text style={common.muted}>Problems you bookmarked from Learn, to come back to.</Text>
+        </View>
+      ) : null}
+      {section === 'daily' ? <>
       {potd ? <PotdCard data={potd} onChange={load} /> : null}
       {potd?.problem ? (
         <View style={common.card}>
@@ -126,6 +152,8 @@ export default function Practice() {
         </View>
       ) : null}
       {goal ? <GoalEditor key={String(goal.goal?.target)} data={goal} onChange={load} /> : null}
+      </> : null}
+      {section === 'upsolves' ? (
       <View style={common.card}>
         <View style={common.between}>
           <Text style={common.heading}>Upsolve</Text>
@@ -149,7 +177,8 @@ export default function Practice() {
           );
         })}
       </View>
-      {weakTags.length ? (
+      ) : null}
+      {section === 'daily' && weakTags.length ? (
         <View style={common.card}>
           <Text style={common.heading}>Train a weak topic</Text>
           <View style={styles.tags}>

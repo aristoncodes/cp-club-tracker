@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ratingColor } from 'shared/rating-color';
 import { REASONS } from 'shared/reasons';
 import { formatIST } from 'shared/time';
@@ -68,6 +68,18 @@ export function AvatarButton({ userId, name }: { userId: number; name: string })
     <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/profile')}>
       <Avatar userId={userId} name={name} size={44} />
     </Pressable>
+  );
+}
+
+export function SectionTabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sectionScroll} contentContainerStyle={styles.sectionTrack} accessibilityRole="tablist">
+      {tabs.map((tab) => (
+        <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: value === tab.id }} style={[styles.sectionTab, value === tab.id && styles.sectionTabOn]} onPress={() => onChange(tab.id)}>
+          <Text style={[styles.sectionText, value === tab.id && styles.sectionTextOn]}>{tab.label}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -203,6 +215,12 @@ const styles = StyleSheet.create({
   buttonText: { fontFamily: theme.font.bold, fontSize: 15 },
   avatar: { alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: theme.ink, fontFamily: theme.font.bold },
+  sectionScroll: { flexGrow: 0 },
+  sectionTrack: { gap: 4, padding: 4, borderRadius: 999, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.card },
+  sectionTab: { minHeight: 44, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
+  sectionTabOn: { backgroundColor: theme.lime },
+  sectionText: { color: theme.muted, fontFamily: theme.font.bold, fontSize: 14 },
+  sectionTextOn: { color: theme.ink },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 38, paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.sun },
   streakText: { color: theme.ink, fontFamily: theme.font.monoHeavy, fontSize: 14 },
   bell: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.line, backgroundColor: theme.card },

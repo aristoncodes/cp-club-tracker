@@ -2,14 +2,14 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { duelName, duelOutcome, formatClock, type DuelHub } from 'shared/duel';
-import { api, type Me } from '../../lib/api';
-import { InviteCard } from '../../lib/duel-cards';
-import { AvatarButton, Button, common } from '../../lib/ui';
-import { theme } from '../../theme';
+import { api, type Me } from './api';
+import { InviteCard } from './duel-cards';
+import { Button, common } from './ui';
+import { theme } from '../theme';
 
 const OUTCOME_FILL = { W: theme.lime, L: theme.pink, D: theme.card2 };
 
-export default function Duels() {
+export function DuelsPanel() {
   const [hub, setHub] = useState<DuelHub | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -38,10 +38,6 @@ export default function Duels() {
   const openDuel = (id: number) => router.push({ pathname: '/duel/[id]', params: { id: String(id) } });
   return (
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}>
-      <View style={common.between}>
-        <Text style={common.title}>Duels</Text>
-        {me ? <AvatarButton userId={me.user.id} name={me.user.name} /> : null}
-      </View>
       {error ? <Text style={common.error}>{error}</Text> : null}
       {hub && me ? (
         <>
@@ -116,7 +112,7 @@ export default function Duels() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: theme.gutter, paddingTop: 56, gap: 14 },
+  page: { gap: 14, paddingBottom: 12 },
   hero: { gap: 12, padding: 18, borderRadius: 22, backgroundColor: theme.violet },
   heroLabel: { color: theme.violetSoft, fontFamily: theme.font.bold, fontSize: 10, letterSpacing: 0.8 },
   heroRating: { color: theme.white, fontFamily: theme.font.monoHeavy, fontSize: 48, letterSpacing: -1.4 },
