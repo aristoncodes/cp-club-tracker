@@ -2,27 +2,18 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RSVP_REASONS } from 'shared/reasons';
 import { solvePoints } from 'shared/scoring';
-import { formatIST, IST_OFFSET, timeAgo, weekStrip } from 'shared/time';
+import { formatIST, IST_OFFSET, weekStrip } from 'shared/time';
 import { api, type Announcement, type Contest, type Rival } from '../api';
 import type { DuelHub } from 'shared/duel';
 import { InviteCard } from './duels';
-import { GoalRing, PotdCard, type Goal, type Potd, type Upsolve } from './practice';
-import { Avatar, Button, Card, ContestRow, ErrorText, inputClass, PinnedAnnouncement, platformLabel, ProgressBar, Rating, RatingChip, useLoad, useMe } from '../ui';
+import type { Potd, Upsolve } from './practice';
+import { Avatar, Banner, Button, Card, ErrorText, inputClass, PinnedAnnouncement, platformLabel, ProgressBar, RatingChip, useLoad, useMe } from '../ui';
 
-type Standing = { userId: number; name: string; rank: number; points: number; solves: number; cfRating: number | null };
-type Solve = { kind: string; userId: number; name: string; platform: string; problemId: string; problemName: string | null; tags: string[]; rp: number; solvedAt: number };
-type Profile = {
-  stats: { weekPoints: number; weekSolves: number };
-  attendance?: { total: number; present: number };
-  heatmap: { day: number; count: number }[];
-  today: number;
-};
-type Challenge = { solved: number; mine: number; target: number; minRating: number };
+type Standing = { userId: number; name: string; username: string | null; rank: number; points: number; solves: number; cfRating: number | null };
+type Profile = { heatmap: { day: number; count: number }[]; today: number };
 
 const HINT_RATING = 1500;
 const DOTS = ['bg-lime', 'bg-pink', 'bg-sun', 'bg-sky'];
-const COMING_UP = 4;
-const FEED_ITEMS = 3;
 const round = (points: number) => Math.round(points * 10) / 10;
 
 function greeting(): string {
@@ -149,15 +140,20 @@ function RivalCard({ data }: { data: Extract<Rival, { me: unknown }> }) {
   );
 }
 
-function StatTile({ label, value, detail, accent, children }: { label: string; value?: string | number; detail: string; accent?: boolean; children?: React.ReactNode }) {
+function Row({ mark, markClass, title, detail, children }: { mark: React.ReactNode; markClass: string; title: React.ReactNode; detail: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card>
-      <p className="label">{label}</p>
-      {children ?? <p className={`num text-[32px] tracking-[-0.03em] ${accent ? 'text-lime' : ''}`}>{value}</p>}
-      <p className="text-xs text-muted">{detail}</p>
-    </Card>
+    <div className="flex items-center gap-3 rounded-[14px] bg-ink p-3">
+      <span className={`num flex size-8 shrink-0 items-center justify-center rounded-[10px] font-extrabold ${markClass}`}>{mark}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-bold">{title}</p>
+        <p className="truncate text-xs text-muted">{detail}</p>
+      </div>
+      {children}
+    </div>
   );
 }
+
+const rowAction = 'lift inline-flex h-10 shrink-0 items-center rounded-full border-2 border-line px-4 font-bold';
 
 export function Home() {
   const { me } = useMe();
@@ -165,13 +161,10 @@ export function Home() {
   const contests = useLoad(() => api<Contest[]>('/contests/upcoming'), []);
   const board = useLoad(() => api<Standing[]>('/leaderboard?period=week'), []);
   const profile = useLoad(() => api<Profile>(`/users/${me.user.id}`), [me.user.id]);
-  const challenge = useLoad(() => api<Challenge>('/challenge'), []);
-  const feed = useLoad(() => api<Solve[]>('/feed'), []);
   const inbox = useLoad(() => api<{ pinned: Announcement | null }>('/announcements'), []);
   const potd = useLoad(() => api<Potd>('/practice/potd'), []);
   const rival = useLoad(() => api<Rival>('/me/rival'), []);
   const duels = useLoad(() => api<DuelHub>('/duels'), []);
-  const goal = useLoad(() => api<Goal>('/practice/goal'), []);
   const upsolves = useLoad(() => api<Upsolve[]>('/practice/upsolves'), []);
 
   const rows = board.data ?? [];
@@ -180,137 +173,86 @@ export function Home() {
   const above = rows[index - 1];
   const strip = profile.data ? weekStrip(profile.data.heatmap, profile.data.today) : [];
   const solvedToday = strip.length > 0 && strip.every((day) => day.state !== 'today');
-  const attendance = profile.data?.attendance;
   const next = contests.data?.[0];
   const upsolvesLeft = upsolves.data?.filter((row) => !row.done) ?? [];
+  const problem = potd.data && 'band' in potd.data ? potd.data : null;
+  const waiting = me.handles.some((h) => !h.approved);
+  const showContest = next && next.canRsvp !== 0 && !next.rsvp;
+  const loading = !contests.data || !potd.data || !upsolves.data;
 
   return (
     <div className="flex flex-col gap-5">
       <div>
         <p className="text-muted">{formatIST(now).split(' · ')[0]}</p>
-        <h1 className="display text-5xl leading-tight tracking-[-0.035em]">{greeting()}, {me.user.name.split(' ')[0]}.</h1>
+        <h1 className="display text-[40px] leading-tight tracking-[-0.035em] sm:text-5xl">{greeting()}, {me.user.name.split(' ')[0]}.</h1>
         <p className="text-muted">
-          {mine ? <>You're <span className="num text-lime">#{mine.rank}</span> this week</> : "You're not on the board yet this week"}
+          {mine ? <><span className="num text-lime">#{mine.rank}</span> this week</> : 'Not on the board yet this week'}
           {' · '}
-          {me.streak ? <><span className="num text-sun">{me.streak}</span>-day streak</> : 'no streak yet'}
+          {me.streak ? <><span className="num text-sun">{me.streak}</span>-day streak{solvedToday ? '' : ', solve one today to keep it'}</> : 'no streak yet, solve one today to start it'}
         </p>
       </div>
+      {me.pendingReasons.length > 0 && (
+        <Banner title={`You missed ${me.pendingReasons[0].name}`} helper="Tell the coordinators why so it isn't left blank." action="Add reason" to={`/reason/${me.pendingReasons[0].id}`} />
+      )}
       {inbox.data?.pinned && <PinnedAnnouncement item={inbox.data.pinned} />}
       <div className="grid items-start gap-5 min-[900px]:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-4">
-          {potd.data && <PotdCard data={potd.data} onChange={potd.reload} />}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Link to="/practice/daily" className="lift block">
-              <Card className="flex h-full items-center gap-3">
-                <GoalRing done={goal.data?.done ?? 0} target={goal.data?.goal?.target ?? 0} size={64} />
-                <div>
-                  <p className="display text-lg">Weekly goal</p>
-                  <p className="text-xs text-muted">{goal.data?.goal ? <><span className="num">{goal.data.goal.target}</span> at <span className="num">{goal.data.goal.minRating}+</span></> : goal.data?.locked ? 'Back on Monday' : 'Set one for this week'}</p>
-                </div>
-              </Card>
-            </Link>
-            <Link to="/practice/upsolves" className="lift block">
-              <Card className="flex h-full items-center gap-3">
-                <span className="num flex size-14 shrink-0 items-center justify-center rounded-[14px] bg-pink text-2xl text-ink">{upsolvesLeft.length}</span>
-                <div className="min-w-0">
-                  <p className="display text-lg">{upsolvesLeft.length === 1 ? 'Upsolve' : 'Upsolves'} left</p>
-                  <p className="truncate text-xs text-muted">{upsolvesLeft[0]?.contestName ?? 'All clear for now.'}</p>
-                </div>
-              </Card>
-            </Link>
-          </div>
-          {next ? <NextContest contest={next} onChange={contests.reload} /> : contests.data && <Card><p className="text-muted">No contests coming up yet. Check back soon.</p></Card>}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatTile label="Points this week" value={round(profile.data?.stats.weekPoints ?? 0)} detail={mine ? `#${mine.rank} in club` : 'Not ranked yet'} accent />
-            <StatTile label="Solves this week" value={profile.data?.stats.weekSolves ?? 0} detail="Scored this week" />
-            <StatTile label="Attendance" value={attendance?.total ? `${Math.round((attendance.present / attendance.total) * 100)}%` : '—'} detail={attendance ? `${attendance.present}/${attendance.total} contests` : ''} />
-            <StatTile label="CF rating" detail="Codeforces">
-              <p className="text-[32px] tracking-[-0.03em]"><Rating value={me.user.cfRating} /></p>
-            </StatTile>
-          </div>
-          <Card>
-            <h2 className="display mb-2 text-lg">Coming up</h2>
-            {contests.data?.length === 0 && <p className="text-muted">Nothing scheduled yet.</p>}
-            <div className="flex flex-col divide-y divide-line">
-              {contests.data?.slice(0, COMING_UP).map((contest) => <ContestRow key={contest.id} contest={contest} />)}
-            </div>
-            <Link to="/compete" className="mt-2 inline-block font-bold text-lime hover:underline">All contests →</Link>
+          {showContest && <NextContest contest={next} onChange={contests.reload} />}
+          <Card className="flex flex-col gap-2">
+            <h2 className="display mb-1 text-lg">Today</h2>
+            {loading && <div className="h-14 rounded-[14px] bg-card-2" />}
+            {problem && (
+              <Row mark={problem.solvedAt ? '✓' : 'P'} markClass={problem.solvedAt ? 'bg-lime text-ink' : 'bg-card-2 text-muted'} title={<span className={problem.solvedAt ? 'text-muted line-through' : ''}>{problem.problem.name}</span>} detail="Problem of the day">
+                <RatingChip value={problem.problem.rating} />
+                {problem.solvedAt ? <span className="shrink-0 font-bold text-lime">Done</span> : <a href={problem.problem.url} target="_blank" rel="noreferrer" className={rowAction}>Solve</a>}
+              </Row>
+            )}
+            {upsolvesLeft.length > 0 && (
+              <Row mark={upsolvesLeft.length} markClass="bg-pink text-ink" title={`${upsolvesLeft.length === 1 ? 'Upsolve' : 'Upsolves'} left`} detail={upsolvesLeft[0].contestName}>
+                <Link to="/practice/upsolves" className={rowAction}>Open</Link>
+              </Row>
+            )}
+            {next && !showContest && (
+              <Row mark="C" markClass="bg-violet text-white" title={next.name} detail={formatIST(next.startAt)}>
+                <Link to="/compete" className={rowAction}>{next.rsvp === 'yes' ? 'Going' : next.rsvp === 'no' ? "Can't make it" : 'Open'}</Link>
+              </Row>
+            )}
+            {!loading && !problem && upsolvesLeft.length === 0 && !next && <p className="text-muted">Nothing due today.</p>}
           </Card>
-        </div>
-        <aside className="flex flex-col gap-3">
-          {rival.data && 'me' in rival.data && <RivalCard data={rival.data} />}
-          {duels.data?.invites.map((duel) => <InviteCard key={duel.id} duel={duel} myId={me.user.id} now={duels.data!.now} onChange={duels.reload} />)}
-          {duels.data && (
-            <Link to="/compete/duels" className="lift block">
-              <Card className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="label">Duel rating</p>
-                  <p className="num text-[32px] tracking-[-0.03em]">{duels.data.me.rating}</p>
+          <Card className="flex flex-col gap-3">
+            <h2 className="display text-lg">This week</h2>
+            <div className="grid grid-cols-3 gap-3">
+              {([['Points', round(mine?.points ?? 0), 'text-lime'], ['Solves', mine?.solves ?? 0, ''], ['Streak', me.streak, 'text-sun']] as const).map(([label, value, color]) => (
+                <div key={label}>
+                  <p className="label">{label}</p>
+                  <p className={`num text-[32px] tracking-[-0.03em] ${color}`}>{value}</p>
                 </div>
-                <span className="font-bold text-lime">Duels →</span>
-              </Card>
-            </Link>
-          )}
-          <Link to="/leaderboard" className="lift block">
-            <Card className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <h2 className="display text-lg">Chasing</h2>
-                <span className="font-bold text-lime">Leaderboard →</span>
-              </div>
+              ))}
+            </div>
+            <Link to="/leaderboard" className="flex flex-col gap-2">
               <p className="text-muted">
                 {!mine
                   ? 'One solve this week gets you on the board.'
                   : above
-                    ? <><b className="text-text">{above.name.split(' ')[0]}</b> is <span className="num text-text">{round(above.points - mine.points)}</span> pts ahead. One {HINT_RATING} problem is worth about <span className="num text-lime">{solvePoints(HINT_RATING, mine.cfRating, false)}</span>.</>
+                    ? <><span className="num text-text">{round(above.points - mine.points)}</span> pts behind <span className="handle text-text">@{above.username ?? above.name.split(' ')[0]}</span> for <span className="num text-text">#{above.rank}</span> →</>
                     : "You're at the top this week. Nobody's ahead of you."}
               </p>
               {mine && above && <ProgressBar percent={(mine.points / above.points) * 100} color="bg-lime" />}
-            </Card>
-          </Link>
-          <Card className="flex flex-col gap-3">
-            <h2 className="display text-lg">Streak</h2>
-            <div className="grid grid-cols-7 gap-1.5">
-              {strip.map((day, i) => (
-                <div key={i} className="flex flex-col items-center gap-1">
-                  <span
-                    aria-label={day.state === 'done' ? 'Solved' : day.state === 'today' ? 'Today' : 'No solve'}
-                    className={`flex aspect-square w-full items-center justify-center rounded-[10px] font-bold ${day.state === 'done' ? 'bg-sun text-ink' : day.state === 'today' ? 'border-2 border-dashed border-sun text-sun' : 'bg-card-2'}`}
-                  >
-                    {day.state === 'done' ? '✓' : day.state === 'today' ? '·' : ''}
-                  </span>
-                  <span className="text-[11px] font-bold text-muted">{day.label}</span>
-                </div>
-              ))}
-            </div>
-            <p className="text-muted">
-              {solvedToday ? <>Solved today. Streak is at <span className="num text-sun">{me.streak}</span>.</> : <>Solve one problem today to make it <span className="num text-sun">{me.streak + 1}</span>.</>}
-            </p>
+              {mine && above && <span className="num w-fit rounded-full bg-card-2 px-3 py-1 text-xs text-muted">One {HINT_RATING} problem ≈ +{solvePoints(HINT_RATING, mine.cfRating, false)}</span>}
+            </Link>
           </Card>
-          {challenge.data && (
-            <Card className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <h2 className="display text-lg">Weekly challenge</h2>
-                <span className="num text-pink">{challenge.data.solved}/{challenge.data.target}</span>
-              </div>
-              <p className="text-muted">Club solves {challenge.data.target} problems rated {challenge.data.minRating}+ by Sunday. You've added <span className="num text-text">{challenge.data.mine}</span>.</p>
-              <ProgressBar percent={(challenge.data.solved / challenge.data.target) * 100} color="bg-pink" height={12} />
-            </Card>
+        </div>
+        <aside className="flex flex-col gap-3">
+          {waiting && (
+            <Banner
+              title="Waiting for approval"
+              helper={me.user.role === 'admin' ? 'Approve your handles under Admin. Solves score from then on.' : 'A coordinator checks each handle. Solves score from then on.'}
+              action="See handles"
+              to="/settings"
+            />
           )}
-          <Card className="flex flex-col gap-3">
-            <h2 className="display flex items-center gap-2 text-lg"><i aria-hidden className="size-2 rounded-full bg-lime" />Live feed</h2>
-            {feed.data?.length === 0 && <p className="text-muted">Nothing yet. The first solve shows up here.</p>}
-            {feed.data?.filter((item) => item.kind === 'solve').slice(0, FEED_ITEMS).map((solve) => (
-              <div key={`${solve.userId}-${solve.platform}-${solve.problemId}`} className="flex items-start gap-2">
-                <Avatar userId={solve.userId} name={solve.name} size={32} />
-                <div className="min-w-0 flex-1">
-                  <p><Link to={`/u/${solve.userId}`} className="font-bold hover:underline">{solve.name.split(' ')[0]}</Link> solved {solve.problemName ?? solve.problemId} on {platformLabel(solve.platform)}</p>
-                  <p className="text-xs text-muted">{[...solve.tags.slice(0, 2), timeAgo(solve.solvedAt, now)].join(' · ')}</p>
-                </div>
-                <RatingChip value={solve.rp} />
-              </div>
-            ))}
-            <Link to="/leaderboard/feed" className="font-bold text-lime hover:underline">See all →</Link>
-          </Card>
+          {rival.data && 'me' in rival.data && <RivalCard data={rival.data} />}
+          {duels.data?.invites.map((duel) => <InviteCard key={duel.id} duel={duel} myId={me.user.id} now={duels.data!.now} onChange={duels.reload} />)}
         </aside>
       </div>
     </div>
