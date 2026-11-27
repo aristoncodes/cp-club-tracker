@@ -134,6 +134,19 @@ export function Logo({ compact }: { compact?: boolean }) {
   );
 }
 
+export function Banner({ title, helper, action, to }: { title: string; helper: string; action: string; to: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sun-line bg-sun-tint p-3">
+      <span aria-hidden className="display flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-sun text-lg text-ink">!</span>
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="font-bold text-sun-text">{title}</p>
+        <p className="text-xs text-sun-text">{helper}</p>
+      </div>
+      <Link to={to} className="lift inline-flex h-10 items-center rounded-full bg-sun px-4 font-extrabold text-ink">{action}</Link>
+    </div>
+  );
+}
+
 export function Eyebrow({ children }: { children: ReactNode }) {
   return <span className="inline-block rounded-full bg-violet-tint px-3 py-1 text-xs font-bold text-violet-soft">{children}</span>;
 }

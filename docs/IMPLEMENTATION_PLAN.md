@@ -155,7 +155,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: every page opens from the nav in at most 2 clicks, every old URL lands on its new page, and every page works at 375 px and desktop.
 61. [x] **App tabs** (PRD 6).
     - Done when: the app has the five tabs from `DESIGN.md`, every old screen is reachable in at most 2 taps, and push routing still opens the right screen.
-62. [ ] **Home** (PRD 7).
+62. [x] **Home** (PRD 7).
     - Done when: Home shows the right cards on local D1 for: no handles yet, a pending reason, an open assignment, and nothing due.
 
 ### Phase G â€” Learn (blocked until the coach chooses A or B)

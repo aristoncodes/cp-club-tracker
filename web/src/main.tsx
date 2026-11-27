@@ -28,20 +28,7 @@ import { RecapPage } from './pages/recap';
 import { Settings } from './pages/settings';
 import { Signup } from './pages/signup';
 import { VirtualStandings, Virtuals } from './pages/virtual';
-import { Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type SectionTab, type ShellContext } from './ui';
-
-function Banner({ title, helper, action, to }: { title: string; helper: string; action: string; to: string }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sun-line bg-sun-tint p-3">
-      <span aria-hidden className="display flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-sun text-lg text-ink">!</span>
-      <div className="min-w-0 flex-1 basis-48">
-        <p className="font-bold text-sun-text">{title}</p>
-        <p className="text-xs text-sun-text">{helper}</p>
-      </div>
-      <Link to={to} className="lift inline-flex h-10 items-center rounded-full bg-sun px-4 font-extrabold text-ink">{action}</Link>
-    </div>
-  );
-}
+import { Banner, Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type SectionTab, type ShellContext } from './ui';
 
 function Shell() {
   const { pathname } = useLocation();
@@ -52,22 +39,12 @@ function Shell() {
   if (!me) return null;
   if (me.user.onboardingStep !== 'done') return <Navigate to="/signup" replace />;
 
-  const waiting = me.handles.some((h) => !h.approved);
-
   return (
     <div className="pb-20 sm:pb-10">
       <WebNav me={me} reload={reload} />
       {me.newBadges[0] && <Celebration id={me.newBadges[0]} onDone={() => api('/badges/seen', 'POST').finally(reload)} />}
       <main className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-6 sm:px-6">
-        {waiting && pathname === '/' && (
-          <Banner
-            title="Waiting for approval"
-            helper={me.user.role === 'admin' ? 'Approve your handles under Admin. Solves score from then on.' : 'A coordinator checks each handle. Solves score from then on.'}
-            action="See handles"
-            to="/settings"
-          />
-        )}
-        {me.pendingReasons.length > 0 && !pathname.startsWith('/reason') && (
+        {me.pendingReasons.length > 0 && pathname !== '/' && !pathname.startsWith('/reason') && (
           <Banner
             title={`You missed ${me.pendingReasons[0].name}`}
             helper="Tell the coordinators why so it isn't left blank."

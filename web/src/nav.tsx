@@ -4,11 +4,11 @@ import { api, signOut, type Announcement, type Me } from './api';
 import { Avatar, Flame, InboxList, Logo } from './ui';
 
 const SECTIONS = [
-  { to: '/', label: 'Home', short: 'Home' },
-  { to: '/learn', label: 'Learn', short: 'Learn' },
-  { to: '/practice', label: 'Practice', short: 'Practice' },
-  { to: '/compete', label: 'Compete', short: 'Compete' },
-  { to: '/leaderboard', label: 'Leaderboard', short: 'Board' },
+  { to: '/', label: 'Home', short: 'Home', icon: <path d="m3 11 9-8 9 8M5 10v10h14V10" /> },
+  { to: '/learn', label: 'Learn', short: 'Learn', icon: <path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .500 9 2 2-1.500 5-2 9-2V4c-4 0-7 .500-9 2zM12 6v14" /> },
+  { to: '/practice', label: 'Practice', short: 'Practice', icon: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></> },
+  { to: '/compete', label: 'Compete', short: 'Compete', icon: <path d="m4 4 10 10M20 4 10 14M3 17l4 4M21 17l-4 4M14 14l2 2M10 14l-2 2" /> },
+  { to: '/leaderboard', label: 'Leaderboard', short: 'Board', icon: <path d="M5 21V10M12 21V4M19 21v-8" /> },
 ];
 
 type Person = { id: number; name: string; username: string | null };
@@ -189,6 +189,12 @@ function AvatarMenu({ me }: { me: Me }) {
 }
 
 export function WebNav({ me, reload }: { me: Me; reload: () => void }) {
+  const [rank, setRank] = useState<number | null>(null);
+  useEffect(() => {
+    api<{ userId: number; rank: number }[]>('/leaderboard?period=week')
+      .then((rows) => setRank(rows.find((row) => row.userId === me.user.id)?.rank ?? null))
+      .catch(() => setRank(null));
+  }, [me.user.id]);
   return (
     <>
       <header className="border-b border-line">
@@ -196,7 +202,7 @@ export function WebNav({ me, reload }: { me: Me; reload: () => void }) {
           <Link to="/" aria-label="OOPS.Grind home"><Logo compact /></Link>
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
             {SECTIONS.map((link) => (
-              <NavLink key={link.to} to={link.to} end={link.to === '/'} className={({ isActive }) => `lift flex min-h-10 items-center rounded-full px-4 font-bold ${isActive ? 'bg-lime text-ink' : 'text-muted hover:text-text'}`}>{link.label}</NavLink>
+              <NavLink key={link.to} to={link.to} end={link.to === '/'} className={({ isActive }) => `lift flex min-h-10 items-center gap-2 rounded-full px-4 font-bold ${isActive ? 'bg-lime text-ink' : 'text-muted hover:text-text'}`}>{link.label}{link.to === '/leaderboard' && rank && <span className="num rounded-full bg-card-2 px-2 text-xs text-text">#{rank}</span>}</NavLink>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2">
@@ -211,7 +217,10 @@ export function WebNav({ me, reload }: { me: Me; reload: () => void }) {
       </header>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-card sm:hidden">
         {SECTIONS.map((link) => (
-          <NavLink key={link.to} to={link.to} end={link.to === '/'} className={({ isActive }) => `flex min-h-12 items-center justify-center px-1 text-xs font-bold ${isActive ? 'text-lime' : 'text-muted'}`}>{link.short}</NavLink>
+          <NavLink key={link.to} to={link.to} end={link.to === '/'} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-xs font-bold ${isActive ? 'text-lime' : 'text-muted'}`}>
+            <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{link.icon}</svg>
+            {link.short}
+          </NavLink>
         ))}
       </nav>
     </>
