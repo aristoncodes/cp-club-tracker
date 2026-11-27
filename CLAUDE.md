@@ -1,12 +1,12 @@
 # CLAUDE.md — How to work on OOPS.Grind
 
-Read `CODEMAP.md` first. It says where the code is and which doc sections a task needs; read those sections, not every doc in full.
+Read `docs/CODEMAP.md` first. It says where the code is and which doc sections a task needs; read those sections, not every doc in full.
 
-- Attendance, scoring or who can see what: read `PRD.md` in full. If the docs don't answer it, stop and ask.
-- Redesign work: read `PRD.md → Decisions` (§17) and `ARCHITECTURE.md → Redesign` before that feature's section.
-- Starting a task from the plan: read its entry in `IMPLEMENTATION_PLAN.md` and its checks in `TESTING.md`.
+- Attendance, scoring or who can see what: read `docs/PRD.md` in full. If the docs don't answer it, stop and ask.
+- Redesign work: read `docs/PRD.md → Decisions` (§17) and `docs/ARCHITECTURE.md → Redesign` before that feature's section.
+- Starting a task from the plan: read its entry in `docs/IMPLEMENTATION_PLAN.md` and its checks in `docs/TESTING.md`.
 
-Don't read whole code files when a section will do. When a file, route group or table is added, removed or changes job, update `CODEMAP.md` in the same commit.
+Don't read whole code files when a section will do. When a file, route group or table is added, removed or changes job, update `docs/CODEMAP.md` in the same commit.
 
 ## Prime rule: the least code that works
 
@@ -14,14 +14,14 @@ Don't read whole code files when a section will do. When a file, route group or 
 - **No dead code.** No commented-out code, unused exports, unused dependencies, placeholder functions or leftover TODO stubs. When you replace something, delete the old version.
 - **No unnecessary files.** Don't create a file for a function used in one place. No barrel `index.ts` re-export files. No per-folder READMEs. No config files the tooling doesn't require. A new file must be a natural unit (a route group, a platform adapter, a screen) or hold code used in 2+ places.
 - Duplicate twice before abstracting; abstract on the third use.
-- Use only the dependencies listed in `ARCHITECTURE.md → Dependencies`. Ask before adding anything else.
+- Use only the dependencies listed in `docs/ARCHITECTURE.md → Dependencies`. Ask before adding anything else.
 - Not allowed: ORM, global state library, UI component library, logging framework, error-tracking SDK, i18n, feature-flag system, monorepo build tool beyond pnpm workspaces.
 - Prefer platform features: D1 prepared statements, `fetch`, React state, Tailwind classes, Expo modules.
 
 ## Workflow
 
-- Follow `IMPLEMENTATION_PLAN.md` one task at a time. Before coding, restate the task's "Done when" and list the files you'll touch.
-- After each task: `pnpm -r typecheck`, `pnpm -r test`, the task's manual check from `TESTING.md`. Then tick the box in `IMPLEMENTATION_PLAN.md` and commit as `<area>: <what>` (e.g. `api: rsvp endpoint`).
+- Follow `docs/IMPLEMENTATION_PLAN.md` one task at a time. Before coding, restate the task's "Done when" and list the files you'll touch.
+- After each task: `pnpm -r typecheck`, `pnpm -r test`, the task's manual check from `docs/TESTING.md`. Then tick the box in `docs/IMPLEMENTATION_PLAN.md` and commit as `<area>: <what>` (e.g. `api: rsvp endpoint`).
 - Docs are the source of truth. If a decision changes, update the doc in the same commit, so code and docs never disagree.
 - If the docs don't answer a question about attendance rules, scoring or what users see, stop and ask. Don't guess.
 - **Every admin write goes through the audit helper** (`adminWrite`), so there's no write path without a log row.
@@ -56,7 +56,7 @@ pnpm --filter jobs sync-contests | sync-solves | sync-problemset | backfill | pa
 
 ## Repo layout
 
-Don't add top-level folders.
+Don't add top-level folders. All docs except this file and `README.md` live in `docs/`.
 
 ```
 shared/   scoring, contest rules, time helpers, shared types (pure TS, no deps)
@@ -64,5 +64,6 @@ api/      Cloudflare Worker: HTTP API + cron dispatcher, migrations/, wrangler.t
 web/      Vite + React + Tailwind website, deployed as a static-assets Cloudflare Worker
 app/      Expo (React Native) Android app
 jobs/     Node scripts run by GitHub Actions: platform adapters + ingest
+docs/     PRD, DESIGN, ARCHITECTURE, CODEMAP, IMPLEMENTATION_PLAN, TESTING, PROGRESS, SETUP
 .github/workflows/   schedules for jobs/
 ```
