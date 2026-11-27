@@ -306,7 +306,7 @@ Every adapter exports pure functions: `fetchX(...)` for network and `parseX(raw)
 
 ## Add-ons
 
-Rules are in `PRD.md` (§9–§11) and screens in `DESIGN.md`. This section is the design for them. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production.
+Rules are in `PRD.md` (§9–§11) and screens in `DESIGN.md`. This section is the design for them. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
 
 ### New files
 
@@ -667,7 +667,7 @@ Contest pushes, POTD and upsolve reminders leave out members in an active exam w
 
 ## Redesign
 
-Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production.
+Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
 
 ```sql
 -- push queue (0021, task 57). push_errors already exists (0003) and is reused
@@ -675,15 +675,17 @@ CREATE TABLE push_queue (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind 
   payload TEXT NOT NULL, not_before INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX push_queue_due ON push_queue (not_before);
 
--- scale (0022, tasks 58-59). The solves (user_id, solved_at) index is solves_by_user_time (0020)
+-- sync state (0022, task 58). The solves (user_id, solved_at) index is solves_by_user_time (0020)
 CREATE TABLE sync_state (lane TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0, pass_started_at INTEGER, last_run_at INTEGER);
 ALTER TABLE handles ADD COLUMN last_seen_submission INTEGER;
+
+-- cron runs (0023, task 59)
 CREATE TABLE cron_runs (minute INTEGER PRIMARY KEY, finished_at INTEGER NOT NULL);
 CREATE INDEX solves_scored_time ON solves (solved_at) WHERE points > 0;
 
--- learn (next free number when task 63 is unblocked)
+-- learn (0027, tasks 63-66)
 ALTER TABLE problems ADD COLUMN est_rating INTEGER;
-ALTER TABLE problems ADD COLUMN confidence TEXT;      -- 'official' | 'high' | 'low'
+ALTER TABLE problems ADD COLUMN confidence TEXT;      -- 'official' | 'high' | 'medium' | 'low' (CP Ladder rs/rc)
 ALTER TABLE problems ADD COLUMN stars INTEGER;
 ALTER TABLE problems ADD COLUMN ladder INTEGER;
 CREATE TABLE problem_topics (platform TEXT, problem_id TEXT, topic_id TEXT, essential INTEGER NOT NULL DEFAULT 0,
@@ -691,11 +693,13 @@ CREATE TABLE problem_topics (platform TEXT, problem_id TEXT, topic_id TEXT, esse
 CREATE TABLE bookmarks (user_id INTEGER, platform TEXT, problem_id TEXT, saved_at INTEGER,
   PRIMARY KEY (user_id, platform, problem_id)) WITHOUT ROWID;
 
--- coach (0023). users.role gains 'coach': the CHECK is `role IN ('student','admin')` in 0000_baseline.sql, so rebuild users the way 0013 did (PRAGMA defer_foreign_keys, users_new, copy, drop, rename). users.kind already allows 'coach' (0014)
+-- coach (0024, tasks 67-68). users.role gains 'coach': the CHECK is `role IN ('student','admin')` in 0000_baseline.sql, so rebuild users the way 0013 did (PRAGMA defer_foreign_keys, users_new, copy, drop, rename). users.kind already allows 'coach' (0014)
 CREATE TABLE groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('all','year','ladder','custom')), rule TEXT, created_by INTEGER);
 CREATE TABLE group_members (group_id INTEGER, user_id INTEGER, PRIMARY KEY (group_id, user_id)) WITHOUT ROWID;
 CREATE TABLE group_handles (group_id INTEGER, cf_handle TEXT, PRIMARY KEY (group_id, cf_handle)) WITHOUT ROWID;
+
+-- assignments (0028, tasks 69-72). The coach's CP Ladder username is the `cpladder_owner` setting
 CREATE TABLE assignments (id INTEGER PRIMARY KEY, source TEXT NOT NULL DEFAULT 'cpladder', external_id TEXT NOT NULL,
   title TEXT NOT NULL, topic_id TEXT, group_id INTEGER NOT NULL, due_at INTEGER NOT NULL, bonus INTEGER NOT NULL,
   arrived_at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, flagged TEXT, sent_at INTEGER,
@@ -706,7 +710,7 @@ CREATE TABLE cpladder_syncs (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL
   ok INTEGER, summary TEXT);  -- shown on Coach › Assignments
 ALTER TABLE solves ADD COLUMN assignment_bonus INTEGER NOT NULL DEFAULT 0;  -- already inside points
 
--- judges and the record (0024)
+-- judges and the record (0025, tasks 76-81)
 CREATE TABLE logged_problems (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, judge TEXT NOT NULL,
   platform TEXT, problem_id TEXT, name TEXT NOT NULL, url TEXT, solved_at INTEGER NOT NULL,
   rating INTEGER, topics TEXT, solution_url TEXT, created_at INTEGER NOT NULL, UNIQUE (user_id, judge, name));
@@ -714,7 +718,7 @@ CREATE INDEX logged_by_user ON logged_problems (user_id, solved_at);
 CREATE UNIQUE INDEX logged_problem_once ON logged_problems (user_id, platform, problem_id) WHERE problem_id IS NOT NULL;
 ALTER TABLE solves ADD COLUMN found TEXT;  -- 'live' | 'sync' | 'daily' | 'history'
 
--- upsolve goals (0025)
+-- upsolve goals (0026, tasks 82-84)
 CREATE TABLE upsolve_goal_defaults (user_id INTEGER, contest_type TEXT, goal INTEGER NOT NULL,
   PRIMARY KEY (user_id, contest_type)) WITHOUT ROWID;
 CREATE TABLE upsolve_goals (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL, set_at INTEGER NOT NULL,
