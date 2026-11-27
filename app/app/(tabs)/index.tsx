@@ -271,7 +271,7 @@ export default function Home() {
           <GoalRing done={goal?.done ?? 0} target={goal?.goal?.target ?? 0} />
           <Text style={styles.statLabel}>{goal?.goal ? `${goal.goal.target} at ${goal.goal.minRating}+` : 'Set a goal'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" style={[styles.card, styles.flexOne]} onPress={() => router.push('/practice')}>
+        <Pressable accessibilityRole="button" style={[styles.card, styles.flexOne]} onPress={() => router.push({ pathname: '/practice', params: { section: 'upsolves' } })}>
           <View style={styles.upsolveTile}><Text style={styles.upsolveCount}>{upsolvesLeft.length}</Text></View>
           <Text style={styles.statLabel} numberOfLines={2}>{upsolvesLeft.length ? `Upsolves left from ${upsolvesLeft[0].contestName}` : 'No upsolves left'}</Text>
         </Pressable>

@@ -11,6 +11,26 @@ import { handleRsvpAction, isRsvpAction, setupNotifications } from '../lib/push'
 import { UpdatePrompts } from '../lib/update-card';
 import { theme } from '../theme';
 
+const SECTION_PATHS: Record<string, [string, string]> = {
+  '/feed': ['/leaderboard', 'feed'],
+  '/leaderboard/feed': ['/leaderboard', 'feed'],
+  '/badges': ['/leaderboard', 'badges'],
+  '/leaderboard/badges': ['/leaderboard', 'badges'],
+  '/contests': ['/compete', 'contests'],
+  '/duels': ['/compete', 'duels'],
+  '/compete/duels': ['/compete', 'duels'],
+  '/compete/virtuals': ['/compete', 'virtuals'],
+  '/practice/daily': ['/practice', 'daily'],
+  '/practice/upsolves': ['/practice', 'upsolves'],
+  '/practice/saved': ['/practice', 'saved'],
+};
+
+function pushPath(path: string): void {
+  const section = SECTION_PATHS[path];
+  if (section) router.push({ pathname: section[0], params: { section: section[1] } } as Href);
+  else router.push(path.replace(/^\/compete(?=\/(duel|virtual)\/)/, '') as Href);
+}
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
@@ -44,7 +64,7 @@ export default function RootLayout() {
     if (screen === 'reason') {
       router.push({ pathname: '/reason', params: { contestId: String(contestId), rsvp: rsvp ? '1' : '' } });
     } else if (typeof path === 'string') {
-      router.push(path as Href);
+      pushPath(path);
     } else if (typeof url === 'string') {
       Linking.openURL(url);
     }

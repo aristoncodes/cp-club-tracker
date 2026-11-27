@@ -71,6 +71,7 @@ Last updated: 2026-11-05. `IMPLEMENTATION_PLAN.md` has the full detail of each t
 |---|---|
 | 56. Docs | Consolidated into one `PRD.md` and `DESIGN.md`, plus `ARCHITECTURE.md → Redesign`. Nothing code-tested |
 | 57. Push queue | `push_queue` (`0021`) and `drainPushQueue` (3 Expo requests of 100 and 15 web pushes per run); every push goes through them, and the Codeforces queue gets the run's leftover subrequest budget. Tested on local D1 with a stub: 100 pushes (60 Expo, 40 web, real encryption) arrived in 3 runs, at most 16 requests a run. Not tested: real Expo or browser delivery, real CPU on Cloudflare |
+| 61. App tabs | Home · Learn · Practice · Compete · Board with section tabs; push `path` routing accepts old and new web paths. Practice opens on Daily until assignments exist (task 71). Checked: typecheck, tests, `expo export --platform android`. Not run on a device, no real push tapped |
 | 74. Judge helpers and scoring | `shared/judges.ts` (`JUDGES`, `normaliseProblemLink`, `mapVjudge`) and daily-judge scoring in `problemRp`, with unit tests. Nothing uses them yet |
 
 ## Still needed from you
