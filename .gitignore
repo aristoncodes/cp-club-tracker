@@ -6,3 +6,4 @@ dist/
 .expo/
 worker-configuration.d.ts
 .env.*
+.claude/worktrees/

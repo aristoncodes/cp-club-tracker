@@ -194,7 +194,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
 
 ### Phase I â€” Judges and the record
 
-74. [ ] **Shared judge helpers and scoring** (PRD 11.1). `shared/judges.ts`, `problemRp` with CP Ladder estimates, unrated daily-judge problems score 0.
+74. [x] **Shared judge helpers and scoring** (PRD 11.1). `shared/judges.ts`, `problemRp` with CP Ladder estimates, unrated daily-judge problems score 0.
     - Done when: `normaliseProblemLink`, `mapVjudge` and the scoring cases pass in tests.
 75. [ ] **SPOJ adapter.**
     - Done when: the parser returns the solved list from a fixture in `jobs/fixtures/` and the adapter keeps to 1 request/s.

@@ -4,10 +4,6 @@ Last updated: 2026-11-05. `IMPLEMENTATION_PLAN.md` has the full detail of each t
 
 **Where it stands:** the redesign, one-page sign-up, per-minute fetch, meal-time pushes and daily health check are built. Website, API and app updates are deployed from `main`; the APK download link serves the newest release. Still to check on a real phone: push arrival, RSVP buttons with the app closed, and sign-up.
 
-## Redesign
-
-- Task 57, push queue: `push_queue` (migration `0021`) and `drainPushQueue` (3 Expo requests of 100 and 15 web pushes per run) are built, and every push goes through them. Tested on local D1 with a local stub: 100 queued pushes (60 Expo, 40 web, real encryption) arrived in 3 cron runs with at most 16 requests in a run, and the batching and retry rules have unit tests. Not tested: real Expo or browser delivery, and real CPU on Cloudflare.
-
 ## Admin redesign
 
 **Live for testing since 2026-11-06:** migration `0013` applied, Worker and website deployed, over-the-air update 1.3.0 published. Not announced to the club. `cp-tracker-staging` stays on Cloudflare for measuring, with made-up data and no cron.
@@ -74,6 +70,8 @@ Last updated: 2026-11-05. `IMPLEMENTATION_PLAN.md` has the full detail of each t
 | Task | Status |
 |---|---|
 | 56. Docs | Consolidated into one `PRD.md` and `DESIGN.md`, plus `ARCHITECTURE.md → Redesign`. Nothing code-tested |
+| 57. Push queue | `push_queue` (`0021`) and `drainPushQueue` (3 Expo requests of 100 and 15 web pushes per run); every push goes through them, and the Codeforces queue gets the run's leftover subrequest budget. Tested on local D1 with a stub: 100 pushes (60 Expo, 40 web, real encryption) arrived in 3 runs, at most 16 requests a run. Not tested: real Expo or browser delivery, real CPU on Cloudflare |
+| 74. Judge helpers and scoring | `shared/judges.ts` (`JUDGES`, `normaliseProblemLink`, `mapVjudge`) and daily-judge scoring in `problemRp`, with unit tests. Nothing uses them yet |
 
 ## Still needed from you
 
