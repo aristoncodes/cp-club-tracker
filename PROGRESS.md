@@ -65,6 +65,12 @@ Last updated: 2026-11-05. `IMPLEMENTATION_PLAN.md` has the full detail of each t
 | 32. Streak reminder, notification switches | Written. Targeting checked on local D1; no real push sent |
 | 33. Final check | Not done: needs production and a real phone |
 
+## Redesign (tasks 56–85)
+
+| Task | Status |
+|---|---|
+| 56. Docs | Consolidated into one `PRD.md` and `DESIGN.md`, plus `ARCHITECTURE.md → Redesign`. Nothing code-tested |
+
 ## Still needed from you
 
 - [ ] Approve the production migration

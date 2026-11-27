@@ -54,7 +54,7 @@ Run all of them with `pnpm -r test`. Tests sit next to the code as `*.test.ts`.
 ### add-ons
 
 - **`upsolveTarget`**
-  - Every row and column of the `PRD_ADDONS.md` table: Div. 4, Div. 3, Div. 2, Educational, Div. 1 + 2, Global and Starters.
+  - Every row and column of the `PRD.md → 9.4` table: Div. 4, Div. 3, Div. 2, Educational, Div. 1 + 2, Global and Starters.
   - Boundary ratings: 1199/1200, 1299/1300, 1399/1400, 1599/1600, 1899/1900, 2099/2100.
   - An unrated member counts as under 1200.
   - Sub-problems D1/D2 count separately.
@@ -105,6 +105,17 @@ These run in `api/src/admin.integration.test.ts`, which starts the real Worker o
 
 **Migration `0013`:** run it on a copy of production's data with rows in `attendance`, `upsolves` and the virtual tables. Row counts must match, `PRAGMA foreign_key_check` must be empty, and an insert with an unknown contest must still fail.
 
+### redesign
+
+- **`shared/upsolve.ts`:** `goalFor` (contest goal, else default, else fallback table, clamped to 1…n), `goalHit` and `suggestRaise` (3 of the last 4 hit, goal below n).
+- **`shared/judges.ts`:** `normaliseProblemLink` for each judge's link forms and for unknown links; `mapVjudge` for each remote judge.
+- **Adapters:** each parser (`cses`, `spoj`, `vjudge`, `uva`, `cpladder`) on a fixture in `jobs/fixtures/`.
+- **`/ingest/assignments`** (integration): new, changed, gone and unmatched.
+- **Assignment bonus window:** a solve after arrival and before the deadline gets the bonus; an older solve ticks the problem off with no bonus.
+- **Logged problems:** 0 points; a duplicate is refused; owner only; a synced solve deletes the logged row; a manual assignment problem is ticked off; the 30 a day limit.
+- **Upsolve goal lock:** 409 after the contest starts.
+- **Push queue:** 100 Expo rows per request; the web cap per run; retry, then drop after 3 tries; dead tokens removed.
+
 ## Manual checks per task
 
 Set up local data first:
@@ -139,6 +150,36 @@ curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"
 | Club virtual | Start a real virtual with a test handle; it shows within 2 minutes of a submission, and a handle that didn't start doesn't |
 | Queue | `wrangler tail` for a full day shows no Codeforces "Call limit exceeded" |
 | Digest | Admin → Digest figures match the Attendance and Students pages for the same week |
+| 56. Docs | `grep -rE "PRD_(ADDONS\|ADMIN\|REDESIGN\|NEW)\|DESIGN_(ADDONS\|ADMIN\|REDESIGN\|NEW)"` finds only the "replaces" sentences in `PRD.md` and `DESIGN.md` |
+| 57. Push queue | Queue 100 test subscriptions (60 Expo, 40 web); all arrive within 3 cron runs and `wrangler tail` shows no run over 50 subrequests |
+| 58. Fewer sync writes | Simulate a day for 100 members on local D1; total rows written stay under 10,000 |
+| 59. Cron slices, health | `wrangler tail` on staging with 100 made-up members for 2 hours shows no `exceededCpu`; push each health threshold on local D1 and see its warning |
+| 60. Web navigation | Open every page from the nav in at most 2 clicks; every old URL redirects; check 375 px and desktop; publish a new version and see "New version · Refresh" |
+| 61. App tabs | On a phone, every old screen is reachable in at most 2 taps and a tapped push opens the right screen |
+| 62. Home | Local accounts with no handles, a pending reason, an open assignment and nothing due each show the right cards |
+| 63. Learn import | Run the import twice; the second run writes 0 rows; spot-check 10 problems against CP Ladder |
+| 64. Ladders, topics | For a seeded member, ladder progress and topic done marks match a hand count |
+| 65. Problems, Saved | Each filter narrows to a hand-counted set; save a problem and see it in Saved |
+| 66. Map | Done, in progress and not started marks match a hand count for 5 topics |
+| 67. Coach role | Sign in as a coach: only coach pages and the right Members and Attendance rows open; other admin pages return 403 |
+| 68. Groups | Change a test member's year and rating; next day they are in the matching groups |
+| 69. Assignment sync | Run the job on the saved fixture twice; the second run changes nothing; a removed assignment disappears from a member's Practice |
+| 70. Coach › Assignments | Sync now works once and returns 429 inside 10 minutes; editing group, deadline and bonus is in the audit log |
+| 71. Member assignments | Solve a problem after arrival (+3) and tick off an older one (no bonus); the new-assignment push reaches only the group |
+| 72. Assignment progress | The grid matches a hand count; Nudge reaches only members who haven't started, once a day |
+| 73. Contest designer | Pick for a group with known solves at each "already solved by" level; schedule a set and find it in Compete › Virtuals |
+| 74. Judge helpers | Paste a link from each judge into a test script and get the right judge and problem; an unrated daily-judge solve scores 0 |
+| 75. SPOJ | Run the adapter on a real handle; counts match the SPOJ profile |
+| 76. VJudge, UVa | Run both on real handles; counts match the sites, and VJudge problems map to their real judge |
+| 77. CSES | Run on a real user with the CSES account; the solved count matches the user's CSES statistics |
+| 78. Daily judges | Run the job on staging with one handle per judge; solves arrive with `found: 'daily'`, one site at a time at 1 request/s |
+| 79. Problems solved | For a member with solves on 5 judges and 2 logged problems, every counter, filter and the CSV match a hand count |
+| 80. Log a problem | On web and app, log a problem by link and by hand; a duplicate, a future date and the 31st in a day are refused |
+| 81. App Problems solved | On a phone, the screen and the profile row show the same numbers as the web tab |
+| 82. Goal functions | Run `pnpm --filter shared test`; the migration applies on a populated local D1 |
+| 83. Goals API | Queues for a member with a contest goal, a default only, and neither match the PRD table; a goal change after the start returns 409; + Add works |
+| 84. Upsolves screens | Set a contest goal and defaults on web and app; "Past your goal", + Add and "Goals hit X of Y" show real data |
+| 85. Final check | Run the whole of `TESTING.md`; 375 px and desktop with no console errors; a real CP Ladder sync and daily-judges run on staging; a full day of `wrangler tail` with no `exceededCpu` |
 
 ## Before onboarding the club
 

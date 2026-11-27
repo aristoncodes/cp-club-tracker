@@ -7,14 +7,15 @@ Read this first, then open only what the task needs. Update it in the same commi
 | Task touches | Read |
 |---|---|
 | Attendance, scoring or who can see what | `PRD.md` in full; `ARCHITECTURE.md → Scoring` |
-| An add-on's rules | `PRD_ADDONS.md`: **Decisions**, then that feature's section |
-| Duel results | `PRD_ADDONS.md → Phase C`, all of it |
-| Schema | `ARCHITECTURE.md → Data model` and `Add-ons → Schema`; `api/migrations/` is the truth |
-| Endpoints | `ARCHITECTURE.md → API` and `Add-ons → API additions` |
-| Cron, pushes or Codeforces calls | `ARCHITECTURE.md → Worker cron`, `Add-ons → Codeforces call queue`, `Add-ons → Worker cron additions` |
-| How a screen looks | `DESIGN.md`: Tokens, then its component and screen. Add-ons: `DESIGN_ADDONS.md` |
+| Redesign work (Learn, Coach, judges, upsolve goals, scale) | `PRD.md → Decisions` (§17), then that feature's section; `ARCHITECTURE.md → Redesign` |
+| Practice, Compete or Leaderboard rules | `PRD.md` §9, §10 or §11 |
+| Duel results | `PRD.md → 10.2`, all of it |
+| Schema | `ARCHITECTURE.md → Data model`, `Add-ons → Schema` and `Redesign → Migrations`; `api/migrations/` is the truth |
+| Endpoints | `ARCHITECTURE.md → API`, `Add-ons → API additions` and `Redesign → API additions` |
+| Cron, pushes or Codeforces calls | `ARCHITECTURE.md → Worker cron`, `Add-ons → Codeforces call queue`, `Add-ons → Worker cron additions`, `Redesign → Implementation notes` |
+| How a screen looks | `DESIGN.md`: Tokens (§2), Components (§6), then its screen |
 | Testing a change | The matching section of `TESTING.md` |
-| Admin pages | `PRD_ADMIN.md` (Decisions, then that page), `DESIGN_ADMIN.md`, `ARCHITECTURE.md → Admin redesign` |
+| Admin pages | `PRD.md` §14, `DESIGN.md` §13, `ARCHITECTURE.md → Admin redesign` |
 | Releasing | `SETUP.md → Releasing the add-ons` |
 
 Current state and what's left: `PROGRESS.md`.

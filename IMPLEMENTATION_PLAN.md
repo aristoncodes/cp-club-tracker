@@ -71,7 +71,7 @@ Build in this order. Each task ends with its "Done when" verified (see `TESTING.
 
 ## Add-ons
 
-Rules are in `PRD_ADDONS.md`, looks in `DESIGN_ADDONS.md` and the design in `ARCHITECTURE.md → Add-ons`. One task at a time: state its "Done when" and files, build, run `pnpm -r typecheck` and `pnpm -r test`, give the manual check, tick and commit, then wait. Ask before every deploy, production migration, over-the-air update or APK build.
+Rules are in `PRD.md` (§9–§11), looks in `DESIGN.md` and the design in `ARCHITECTURE.md → Add-ons`. One task at a time: state its "Done when" and files, build, run `pnpm -r typecheck` and `pnpm -r test`, give the manual check, tick and commit, then wait. Ask before every deploy, production migration, over-the-air update or APK build.
 
 ### Phase A — Quick wins
 
@@ -86,7 +86,7 @@ Rules are in `PRD_ADDONS.md`, looks in `DESIGN_ADDONS.md` and the design in `ARC
 38. [ ] **Problem of the day.** `sync-problemset`, history import, picks, reveal, bonus, streak, Practice and Home cards, "Your band today", 08:00 push.
     - Done when: at 00:00 IST each band gets a fresh unsolved problem. Solving without revealing adds normal points + 5; revealing first and then solving adds normal points + 2.
 39. [ ] **Navigation.** App tabs, Feed under Board, web nav and bell, phone-width bottom tabs, push routing.
-    - Done when: both clients match `DESIGN_ADDONS.md → Navigation changes`, and the Feed tab file is gone.
+    - Done when: both clients match `DESIGN.md` (navigation), and the Feed tab file is gone.
 
 ### Phase B — Habits
 
@@ -119,20 +119,112 @@ Rules are in `PRD_ADDONS.md`, looks in `DESIGN_ADDONS.md` and the design in `ARC
 
 ## Admin redesign
 
-Rules are in `PRD_ADMIN.md`, looks in `DESIGN_ADMIN.md` and the design in `ARCHITECTURE.md → Admin redesign`.
+Rules are in `PRD.md` §14, looks in `DESIGN.md` §13 and the design in `ARCHITECTURE.md → Admin redesign`.
 
 50. [x] **Docs and schema.**
     - Done when: migration `0013` passes on a populated copy of production's data.
 51. [ ] **Shell and existing pages.** Layout, audit helper, Students & handles, Admins & audit log, mounted Announcements and Digest.
     - Done when: every old admin action works in the new shell and is logged, and only approved handles count anywhere.
 52. [ ] **Run the club.** Overview, Members, At-risk, Attendance, Exam weeks, Contests, Sessions.
-    - Done when: each page's "Done when" in `PRD_ADMIN.md` holds.
+    - Done when: each page's "Done when" in `PRD.md` §14 holds.
 53. [ ] **Engagement.** `stats_daily`, Engagement, Fairness, Seasons.
     - Done when: each page's "Done when" holds.
 54. [x] **Reports and Rules.**
     - Done when: a Rules change applies the next day without a deploy, and Reports prints to A4 and exports CSV.
 55. [ ] **Tests.** `TESTING.md → admin`.
     - Done when: all 10 pass, including the CPU measurement.
+
+## Redesign
+
+Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md → Redesign`. One task at a time, as in Add-ons. Ask before every deploy, production migration, over-the-air update or APK build.
+
+### Phase E — Docs and scale
+
+56. [x] **Docs.** One `PRD.md` and `DESIGN.md`, `ARCHITECTURE.md → Redesign`, references updated.
+    - Done when: no doc points at a removed file, and nothing in the docs contradicts `PRD.md`.
+57. [ ] **Push queue** (PRD 15). `push_queue`, `drainPushQueue`, every push through it, `VERIFY_DELAY` 20 min, T−3h and breakfast copy changes.
+    - Done when: a push to 100 test subscriptions (60 Expo, 40 web) reaches all within 3 cron runs, with no run over 50 subrequests.
+58. [ ] **Fewer sync writes** (PRD 15). `sync_state` per lane, `handles` written only on a new submission.
+    - Done when: a simulated day for 100 members writes under 10,000 rows.
+59. [ ] **Cron slices and health checks** (PRD 15). One heavy job per minute, `cron_runs`, `jobs/health.ts` checks.
+    - Done when: `wrangler tail` on staging with 100 made-up members shows no `exceededCpu` over 2 hours, and each check fires at its threshold on local D1.
+
+### Phase F — Five sections
+
+60. [ ] **Web navigation and URL map** (PRD 6, `DESIGN.md` §5). Five sections, old URLs redirect, "New version · Refresh" toast, new tokens.
+    - Done when: every page opens from the nav in at most 2 clicks, every old URL lands on its new page, and every page works at 375 px and desktop.
+61. [ ] **App tabs** (PRD 6).
+    - Done when: the app has the five tabs from `DESIGN.md`, every old screen is reachable in at most 2 taps, and push routing still opens the right screen.
+62. [ ] **Home** (PRD 7).
+    - Done when: Home shows the right cards on local D1 for: no handles yet, a pending reason, an open assignment, and nothing due.
+
+### Phase G — Learn (blocked until the coach chooses A or B)
+
+63. [ ] **Content import** (PRD 8.1). Spike first, report what CP Ladder provides, wait.
+    - Blocked: coach picks Option A or B.
+    - Done when: topics, graph and resources are static JSON, problems are in D1, and a re-import with no changes writes nothing.
+64. [ ] **Ladders and topic pages** (PRD 8.2).
+    - Blocked: coach picks Option A or B.
+    - Done when: for a member with known solves on local D1, ladder progress and topic done marks match a hand count.
+65. [ ] **Problems and Saved** (PRD 8.2, 9.5).
+    - Blocked: coach picks Option A or B.
+    - Done when: Problems filters match a hand count and a bookmark shows in Saved.
+66. [ ] **Map** (PRD 8.2).
+    - Blocked: coach picks Option A or B.
+    - Done when: topics show done, in progress and not started marks matching a hand count, and selecting one shows what it needs and leads to.
+
+### Phase H — Coach tools
+
+67. [ ] **Coach role** (PRD 3, 14). Rebuild `users` for the `coach` role, coach visibility, `/admin/coach/*` access.
+    - Done when: a coach reaches only the coach pages and the Members and Attendance of members in a group targeted by a non-hidden assignment, and every coach write is in the audit log.
+68. [ ] **Groups** (PRD 14.15).
+    - Done when: a member who moves up a year or crosses a ladder's rating is in the right group the next day without anyone editing it.
+69. [ ] **CP Ladder assignment sync, backend** (PRD 9.1). Spike first: save a real response as a fixture, report, wait.
+    - Done when: with the fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and unmatched users are listed.
+70. [ ] **Admin › Coach › Assignments** (PRD 14.16).
+    - Blocked: task 69 spike.
+    - Done when: sync status, Sync now (429 within 10 min), editable group, deadline and bonus, and "Needs a look" work on local D1.
+71. [ ] **Member assignment views, pushes and bonus** (PRD 9.1).
+    - Blocked: task 69 spike.
+    - Done when: a solve made after arrival gets +3, an older solve ticks off without a bonus, and the new-assignment and reminder pushes reach only the right members.
+72. [ ] **Assignment progress and nudge** (PRD 14.17).
+    - Done when: the grid matches a hand count, and a nudge reaches only members who haven't started.
+73. [ ] **Contest designer** (PRD 14.18).
+    - Done when: every pick respects the "already solved by" setting for a group with known solves, and a scheduled set shows in Compete › Virtuals.
+
+### Phase I — Judges and the record
+
+74. [ ] **Shared judge helpers and scoring** (PRD 11.1). `shared/judges.ts`, `problemRp` with CP Ladder estimates, unrated daily-judge problems score 0.
+    - Done when: `normaliseProblemLink`, `mapVjudge` and the scoring cases pass in tests.
+75. [ ] **SPOJ adapter.**
+    - Done when: the parser returns the solved list from a fixture in `jobs/fixtures/` and the adapter keeps to 1 request/s.
+76. [ ] **VJudge and UVa adapters.** Spike VJudge first (it may sit behind Cloudflare or a login); report before building.
+    - Done when: both parsers return the solved lists from fixtures, VJudge problems map to their real judge, and UVa solves carry dates.
+77. [ ] **CSES adapter.** Spike first: confirm a signed-in account can read another user's statistics, report, wait.
+    - Blocked: CSES credentials.
+    - Done when: the parser returns the solved list from a fixture, and a signed-in run reads a real user's solves.
+78. [ ] **Daily judges job and Settings handles** (PRD 5, 12.4). `jobs/daily-judges.ts`, workflow, Worker dispatch, handle linking and approval for CSES, SPOJ, VJudge and UVa.
+    - Done when: a run over approved handles posts solves with `found: 'daily'`, one site at a time at 1 request/s, and a CSES link is cut down to its user number.
+79. [ ] **Problems solved: API, web tab, CSV** (PRD 12.2).
+    - Done when: for a member with solves on 5 judges and 2 logged problems on local D1, every count matches a hand count, filters narrow correctly, and the CSV has every filtered row.
+80. [ ] **Log a problem** (PRD 12.3), on web and app.
+    - Done when: each logging rule holds over HTTP on local D1.
+81. [ ] **App Problems solved screen and profile row** (PRD 12.2).
+    - Done when: the app screen shows the same counts and rows as the web tab for the same member.
+
+### Phase J — Own upsolve goals
+
+82. [ ] **Shared goal functions and migration** (PRD 9.4), with tests first.
+    - Done when: `goalFor`, `goalHit` and `suggestRaise` pass their tests and the migration applies on a populated local D1.
+83. [ ] **Goals API and queue building** (PRD 9.4). Includes the CodeChef Starters top-20% fallback.
+    - Done when: for a verified Codeforces round on local D1, a member with a contest goal, one with only a default, and one with neither each get the right queue; a goal change after the start is refused; + Add works.
+84. [ ] **Upsolves screens on web and app** (PRD 9.4).
+    - Done when: the goal picker, default-goals editor, "Past your goal" with + Add, and the goal record show real data on both clients.
+
+### Wrap-up
+
+85. [ ] **Final check.**
+    - Done when: everything in `TESTING.md` passes, every page works at 375 px and desktop with no console errors, a real CP Ladder sync and a real daily-judges run work on staging, and `wrangler tail` shows no `exceededCpu` over a full day.
 
 ## Later (don't build until asked)
 

@@ -306,7 +306,7 @@ Every adapter exports pure functions: `fetchX(...)` for network and `parseX(raw)
 
 ## Add-ons
 
-Rules are in `PRD_ADDONS.md` and screens in `DESIGN_ADDONS.md`. This section is the design for them. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production.
+Rules are in `PRD.md` (§9–§11) and screens in `DESIGN.md`. This section is the design for them. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production.
 
 ### New files
 
@@ -586,7 +586,7 @@ Picks run in the Worker, not an Action, because GitHub's timing is unreliable an
 
 ## Admin redesign
 
-Rules are in `PRD_ADMIN.md` and looks in `DESIGN_ADMIN.md`. No new dependencies. Admin is web only.
+Rules are in `PRD.md` (§14) and looks in `DESIGN.md` (§13). No new dependencies. Admin is web only.
 
 ### Schema (`api/migrations/0013_admin.sql`)
 
@@ -664,3 +664,141 @@ Member routes added: `POST /contests/:id/took-part`, `GET /seasons/current`, `GE
 Contest pushes, POTD and upsolve reminders leave out members in an active exam week.
 
 **Staying under the CPU limit:** each job is `INSERT … SELECT` run inside D1, so the Worker parses almost no rows. Jobs run in separate minutes, and those minutes skip the Codeforces queue so the costs don't add up. Anything needing JS takes a slice of members per minute, as the badge sweep does. Test 10 measures `cpuTime` on a separate free staging Worker seeded with 50 members and 90 days of solves, because local runs don't enforce the limit.
+
+## Redesign
+
+Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production.
+
+```sql
+-- scale (0021). push_errors already exists (0003) and is reused; the solves (user_id, solved_at) index is solves_by_user_time (0020)
+CREATE TABLE sync_state (lane TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0, pass_started_at INTEGER, last_run_at INTEGER);
+ALTER TABLE handles ADD COLUMN last_seen_submission INTEGER;
+CREATE TABLE push_queue (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('expo','web')),
+  payload TEXT NOT NULL, not_before INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX push_queue_due ON push_queue (not_before);
+CREATE TABLE cron_runs (minute INTEGER PRIMARY KEY, finished_at INTEGER NOT NULL);
+CREATE INDEX solves_scored_time ON solves (solved_at) WHERE points > 0;
+
+-- learn (next free number when task 63 is unblocked)
+ALTER TABLE problems ADD COLUMN est_rating INTEGER;
+ALTER TABLE problems ADD COLUMN confidence TEXT;      -- 'official' | 'high' | 'low'
+ALTER TABLE problems ADD COLUMN stars INTEGER;
+ALTER TABLE problems ADD COLUMN ladder INTEGER;
+CREATE TABLE problem_topics (platform TEXT, problem_id TEXT, topic_id TEXT, essential INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (platform, problem_id, topic_id)) WITHOUT ROWID;
+CREATE TABLE bookmarks (user_id INTEGER, platform TEXT, problem_id TEXT, saved_at INTEGER,
+  PRIMARY KEY (user_id, platform, problem_id)) WITHOUT ROWID;
+
+-- coach (0022). users.role gains 'coach': the CHECK is `role IN ('student','admin')` in 0000_baseline.sql, so rebuild users the way 0013 did (PRAGMA defer_foreign_keys, users_new, copy, drop, rename). users.kind already allows 'coach' (0014)
+CREATE TABLE groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('all','year','ladder','custom')), rule TEXT, created_by INTEGER);
+CREATE TABLE group_members (group_id INTEGER, user_id INTEGER, PRIMARY KEY (group_id, user_id)) WITHOUT ROWID;
+CREATE TABLE group_handles (group_id INTEGER, cf_handle TEXT, PRIMARY KEY (group_id, cf_handle)) WITHOUT ROWID;
+CREATE TABLE assignments (id INTEGER PRIMARY KEY, source TEXT NOT NULL DEFAULT 'cpladder', external_id TEXT NOT NULL,
+  title TEXT NOT NULL, topic_id TEXT, group_id INTEGER NOT NULL, due_at INTEGER NOT NULL, bonus INTEGER NOT NULL,
+  arrived_at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, flagged TEXT, sent_at INTEGER,
+  reminders_sent INTEGER NOT NULL DEFAULT 0, last_nudge_at INTEGER, UNIQUE (source, external_id));
+CREATE TABLE assignment_problems (assignment_id INTEGER, platform TEXT, problem_id TEXT, position INTEGER,
+  manual INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (assignment_id, platform, problem_id)) WITHOUT ROWID;
+CREATE TABLE cpladder_users (cpladder_id TEXT PRIMARY KEY, cf_handle TEXT, user_id INTEGER);
+CREATE TABLE cpladder_syncs (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER,
+  ok INTEGER, summary TEXT);  -- shown on Coach › Assignments
+ALTER TABLE solves ADD COLUMN assignment_bonus INTEGER NOT NULL DEFAULT 0;  -- already inside points
+
+-- judges and the record (0023)
+CREATE TABLE logged_problems (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, judge TEXT NOT NULL,
+  platform TEXT, problem_id TEXT, name TEXT NOT NULL, url TEXT, solved_at INTEGER NOT NULL,
+  rating INTEGER, topics TEXT, solution_url TEXT, created_at INTEGER NOT NULL, UNIQUE (user_id, judge, name));
+CREATE INDEX logged_by_user ON logged_problems (user_id, solved_at);
+CREATE UNIQUE INDEX logged_problem_once ON logged_problems (user_id, platform, problem_id) WHERE problem_id IS NOT NULL;
+ALTER TABLE solves ADD COLUMN found TEXT;  -- 'live' | 'sync' | 'daily' | 'history'
+
+-- upsolve goals (0024)
+CREATE TABLE upsolve_goal_defaults (user_id INTEGER, contest_type TEXT, goal INTEGER NOT NULL,
+  PRIMARY KEY (user_id, contest_type)) WITHOUT ROWID;
+CREATE TABLE upsolve_goals (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL, set_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, contest_id)) WITHOUT ROWID;
+ALTER TABLE upsolves ADD COLUMN added INTEGER NOT NULL DEFAULT 0;  -- 1 = added past the goal
+CREATE TABLE upsolve_results (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL,
+  solved_in_contest INTEGER NOT NULL, PRIMARY KEY (user_id, contest_id)) WITHOUT ROWID;
+```
+
+### Shared functions (tests first)
+- `shared/upsolve.ts` (exists; gains):
+  - `goalFor(type, n, rating, contestGoal?, defaultGoal?)` returns the contest goal ?? the default ?? `upsolveTarget(...)`, clamped to 1…n;
+  - `upsolveItems` takes the goal;
+  - `goalHit(goal, solvedInContest)`;
+  - `suggestRaise(results)`.
+- `shared/judges.ts` (new): judge ids, display codes and colours, `normaliseProblemLink(url)` → `{ judge, platform?, problemId?, name? }`, `mapVjudge(oj, id)`.
+- `shared/scoring.ts`: `problemRp` accepts CP Ladder's estimate; unrated daily-judge problems score 0.
+
+### Jobs
+
+| Script | When | Does |
+|---|---|---|
+| `jobs/sync-cpladder.ts` | 06:00 IST via the Worker, retried hourly until 12:00 on failure, plus Sync now | CP Ladder assignments → `/ingest/assignments` |
+| `jobs/daily-judges.ts` | Daily after 03:00 IST via the Worker | CSES (signed in), SPOJ, VJudge, UVa for approved handles, one site at a time at 1 request/s → `/ingest/solves` with `found: 'daily'` |
+| `jobs/sync-learn.ts` | Weekly, plus `workflow_dispatch` | CP Ladder content → static JSON in `web/public/learn/` (via a PR) and problems → `/ingest/learn` |
+
+Workflows: `.github/workflows/{sync-cpladder,daily-judges,sync-learn}.yml`. The Worker dispatches them with the existing `dispatchWorkflow` in `api/src/cron.ts`. Adapters: `jobs/adapters/{cses,spoj,vjudge,uva,cpladder}.ts`, each tested on a fixture in `jobs/fixtures/`.
+
+**New secrets** (names only): `CSES_USER`, `CSES_PASSWORD` (GitHub Actions); `CPLADDER_TOKEN` (only if the coach provides one); `CF_API_TOKEN` (GitHub Actions, for health).
+
+**Readers:**
+- **SPOJ:** `spoj.com/users/<handle>/`, "List of solved classical problems" (no dates).
+- **CSES:** `cses.fi/problemset/user/<id>/` while signed in.
+- **VJudge:** the solved list per remote judge.
+- **UVa:** uHunt `/api/uname2uid/<name>`, then `/api/subs-user/<uid>` (with dates).
+
+### API additions
+
+Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn/*`, bookmarks), `api/src/solved.ts` (`/users/:id/solved`, `/me/solved.csv`, `/me/logged`). Upsolve-goal and member assignment routes go in the existing `api/src/practice.ts`.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/learn/ladders`, `/learn/problems?…` | student | Filtered in SQL, 30 per page |
+| PUT, DELETE | `/me/bookmarks/:platform/:problemId` | student | |
+| GET | `/practice/assignments` | student | Open and past, with progress |
+| GET | `/users/:id/solved?platform=&q=&rating=&topic=&sort=&page=` | student | Union of `solves` and `logged_problems`, 25 per page |
+| GET | `/me/solved.csv?…` | student | Own list only |
+| POST, PATCH, DELETE | `/me/logged(/:id)` | student | Rules in 12.3 |
+| GET, PUT | `/me/upsolve-goals` | student | Defaults per type |
+| PUT | `/contests/:id/upsolve-goal` | student | 409 after the start |
+| POST | `/practice/upsolves/:contestId/:problemId/add` | student | Past-goal problem into the queue |
+| GET, POST, PATCH | `/admin/coach/groups` | admin, coach | |
+| GET, PATCH | `/admin/coach/assignments(/:id)` | admin, coach | Group, deadline, bonus only |
+| POST | `/admin/coach/assignments/sync` | admin, coach | Dispatches the job; 429 within 10 min |
+| POST | `/admin/coach/assignments/:id/nudge` | admin, coach | Once a day |
+| POST | `/admin/coach/cpladder-users/:id/match` | admin, coach | |
+| POST | `/admin/coach/contest-designer/pick` | admin, coach | Never writes |
+| POST | `/ingest/assignments`, `/ingest/learn` | secret | Writes only changed rows |
+
+### D1 write budget at 100 members
+
+| Writer | Rows/day |
+|---|---|
+| Sync bookkeeping | ~3,100 |
+| Solves | ~900 |
+| Push queue | ~3,000 |
+| Attendance and upsolves | ~1,400 |
+| Nightly admin jobs and badges | ~1,000 |
+| Assignment sync | ~100 |
+| Daily judges | ~300 |
+| **Total** | **~10,000 of 100,000** |
+
+### Implementation notes
+
+- **Upsolve goal** is stored as a count of problems in contest page order (sub-problems like D1/D2 are separate positions). The picker shows the problem labels.
+- **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
+- **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes. Rows older than 2 days are pruned.
+- **Club virtual standings** read Codeforces only. A designed set's standings use one `user.status` call per participant through `cf-queue.ts` (2 s gap).
+- **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment.
+- **Daily-judge solves** score 0 until the problem has an official rating or an imported CP Ladder estimate.
+- **Live-behaviour changes** the PRD and DESIGN require (code changes inside the listed task):
+  - Result pushes about 20 minutes after the end instead of 15 (`VERIFY_DELAY`, task 57).
+  - Mandatory T−3h copy "Must attend: … starts at 8:05 PM" (57).
+  - Breakfast also gets the "already solved" and "N clubmates" lines (57).
+  - Every push goes through the queue, contest pushes included, with the per-minute limit applying to all types (57).
+  - Web "New version · Refresh" toast, Inter 800, and the `faint`, `info-tint` and `info` tokens (60).
+  - Ratings converted to one scale on the profile, if not already built (79).
+  - The CodeChef Starters top-20% fallback is actually applied (83).

@@ -3,7 +3,7 @@
 Read `CODEMAP.md` first. It says where the code is and which doc sections a task needs; read those sections, not every doc in full.
 
 - Attendance, scoring or who can see what: read `PRD.md` in full. If the docs don't answer it, stop and ask.
-- Add-ons: read `PRD_ADDONS.md → Decisions` before that feature's section.
+- Redesign work: read `PRD.md → Decisions` (§17) and `ARCHITECTURE.md → Redesign` before that feature's section.
 - Starting a task from the plan: read its entry in `IMPLEMENTATION_PLAN.md` and its checks in `TESTING.md`.
 
 Don't read whole code files when a section will do. When a file, route group or table is added, removed or changes job, update `CODEMAP.md` in the same commit.
@@ -32,12 +32,12 @@ Don't read whole code files when a section will do. When a file, route group or 
 
 - TypeScript `strict` everywhere, ES modules, named exports, `type` over `interface`.
 - **Time:** store unix seconds UTC as `INTEGER`. Convert to IST (Asia/Kolkata, UTC+05:30, no DST) only for display and for day/week/month boundaries, using `shared/time.ts`.
-- **Platform ids:** `cf`, `cc`, `atcoder`, `leetcode`. Use these strings everywhere.
+- **Platform ids:** `cf`, `cc`, `atcoder`, `leetcode`, `cses`, `spoj`, `vjudge`, `uva`. Use these strings everywhere. Logged problems use the judge name, not a platform id.
 - **SQL:** the schema lives only in `api/migrations/`, and changes are new migration files. Queries sit next to the code that uses them.
 - **Naming:** files kebab-case, React components PascalCase, functions camelCase.
 - **Errors:** the API returns `{ error: string }` with a correct HTTP status and never leaks stack traces. A failed external fetch is retried on the next scheduled run, never in a loop.
 - **Secrets** go only in `wrangler secret`, GitHub Actions secrets or a gitignored `.env`. Never commit them.
-- **Rate limits:** Codeforces at most 1 request per 2 s. CodeChef at most 1 request per 7 s: faster gets a Cloudflare block. Other scrapers at most 1 request/s per site. All with a descriptive User-Agent.
+- **Rate limits:** Codeforces at most 1 request per 2 s. CodeChef at most 1 request per 7 s: faster gets a Cloudflare block. Other scrapers at most 1 request/s per site. CSES, SPOJ, VJudge, uHunt (UVa) and CP Ladder: at most 1 request/s each, one site at a time in `daily-judges`. All with a descriptive User-Agent.
 - **Cloudflare free plan:** 10 ms CPU and 50 subrequests per Worker invocation. Network waits don't count, but JSON parsing does. Keep Worker jobs small; heavy fetching and parsing belongs in `jobs/`, which runs on GitHub Actions.
 
 ## Commands
