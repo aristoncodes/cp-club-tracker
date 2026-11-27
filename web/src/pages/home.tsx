@@ -200,7 +200,7 @@ export function Home() {
         <div className="flex min-w-0 flex-col gap-4">
           {potd.data && <PotdCard data={potd.data} onChange={potd.reload} />}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Link to="/practice" className="lift block">
+            <Link to="/practice/daily" className="lift block">
               <Card className="flex h-full items-center gap-3">
                 <GoalRing done={goal.data?.done ?? 0} target={goal.data?.goal?.target ?? 0} size={64} />
                 <div>
@@ -209,7 +209,7 @@ export function Home() {
                 </div>
               </Card>
             </Link>
-            <Link to="/practice" className="lift block">
+            <Link to="/practice/upsolves" className="lift block">
               <Card className="flex h-full items-center gap-3">
                 <span className="num flex size-14 shrink-0 items-center justify-center rounded-[14px] bg-pink text-2xl text-ink">{upsolvesLeft.length}</span>
                 <div className="min-w-0">
@@ -234,14 +234,14 @@ export function Home() {
             <div className="flex flex-col divide-y divide-line">
               {contests.data?.slice(0, COMING_UP).map((contest) => <ContestRow key={contest.id} contest={contest} />)}
             </div>
-            <Link to="/contests" className="mt-2 inline-block font-bold text-lime hover:underline">All contests →</Link>
+            <Link to="/compete" className="mt-2 inline-block font-bold text-lime hover:underline">All contests →</Link>
           </Card>
         </div>
         <aside className="flex flex-col gap-3">
           {rival.data && 'me' in rival.data && <RivalCard data={rival.data} />}
           {duels.data?.invites.map((duel) => <InviteCard key={duel.id} duel={duel} myId={me.user.id} now={duels.data!.now} onChange={duels.reload} />)}
           {duels.data && (
-            <Link to="/duels" className="lift block">
+            <Link to="/compete/duels" className="lift block">
               <Card className="flex items-center justify-between gap-2">
                 <div>
                   <p className="label">Duel rating</p>
@@ -309,7 +309,7 @@ export function Home() {
                 <RatingChip value={solve.rp} />
               </div>
             ))}
-            <Link to="/feed" className="font-bold text-lime hover:underline">See all →</Link>
+            <Link to="/leaderboard/feed" className="font-bold text-lime hover:underline">See all →</Link>
           </Card>
         </aside>
       </div>

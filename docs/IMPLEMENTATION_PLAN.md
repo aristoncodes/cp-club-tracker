@@ -151,7 +151,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md �
 
 ### Phase F — Five sections
 
-60. [ ] **Web navigation and URL map** (PRD 6, `DESIGN.md` §5). Five sections, old URLs redirect, "New version · Refresh" toast, new tokens.
+60. [x] **Web navigation and URL map** (PRD 6, `DESIGN.md` §5). Five sections, old URLs redirect, "New version · Refresh" toast, new tokens.
     - Done when: every page opens from the nav in at most 2 clicks, every old URL lands on its new page, and every page works at 375 px and desktop.
 61. [x] **App tabs** (PRD 6).
     - Done when: the app has the five tabs from `DESIGN.md`, every old screen is reachable in at most 2 taps, and push routing still opens the right screen.

@@ -52,13 +52,12 @@ export function Feed() {
   const now = Date.now() / 1000;
   return (
     <div className="flex max-w-[800px] flex-col gap-4">
-      <h1 className="display text-[52px] leading-none tracking-[-0.035em]">Feed</h1>
       {error && <ErrorText>{error}</ErrorText>}
       {items?.length === 0 && <Card><p className="text-muted">No solves yet. Be the first on the board.</p></Card>}
       {!!items?.length && (
         <Card className="flex flex-col gap-4">
           {items.map((item) => item.kind === 'duel' ? (
-            <Link key={`duel-${item.id}`} to={`/duel/${item.id}`} className="flex items-center gap-3 hover:underline">
+            <Link key={`duel-${item.id}`} to={`/compete/duel/${item.id}`} className="flex items-center gap-3 hover:underline">
               <span className="num flex size-9 shrink-0 items-center justify-center rounded-full bg-pink text-xs text-ink">VS</span>
               <div className="min-w-0 flex-1">
                 <p>{item.text}</p>

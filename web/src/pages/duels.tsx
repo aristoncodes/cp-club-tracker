@@ -19,7 +19,7 @@ export function InviteCard({ duel, myId, now, onChange }: { duel: DuelView; myId
     setError('');
     try {
       await api(`/duels/${duel.id}/${action}`, 'POST');
-      if (action === 'accept') navigate(`/duel/${duel.id}`);
+      if (action === 'accept') navigate(`/compete/duel/${duel.id}`);
       else onChange();
     } catch (err) {
       setError((err as Error).message);
@@ -154,7 +154,7 @@ export function Duels() {
               <Card className="flex flex-col gap-2">
                 <h2 className="display text-lg">Live now</h2>
                 {data.live.map((duel) => (
-                  <Link key={duel.id} to={`/duel/${duel.id}`} className="flex min-h-11 items-center justify-between gap-2 hover:underline">
+                  <Link key={duel.id} to={`/compete/duel/${duel.id}`} className="flex min-h-11 items-center justify-between gap-2 hover:underline">
                     <span className="handle truncate text-xs">{duelName(duel.challengerUsername, duel.challengerName)} vs {duelName(duel.opponentUsername, duel.opponentName)}</span>
                     {duel.status === 'queued' ? <span className="text-xs text-muted">Starting soon</span> : <span className="num text-xs text-lime">{duel.ratingMin}–{duel.ratingMax}</span>}
                   </Link>
@@ -170,7 +170,7 @@ export function Duels() {
                   const mineFirst = duel.challengerId === me.user.id;
                   const delta = (mineFirst ? duel.challengerDelta : duel.opponentDelta) ?? 0;
                   return (
-                    <Link key={duel.id} to={`/duel/${duel.id}`} className="flex min-h-11 items-center gap-2">
+                    <Link key={duel.id} to={`/compete/duel/${duel.id}`} className="flex min-h-11 items-center gap-2">
                       <span className={`num flex size-8 shrink-0 items-center justify-center rounded-[10px] ${OUTCOME_FILL[outcome]}`}>{outcome}</span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate">vs <span className="handle text-xs">{mineFirst ? duelName(duel.opponentUsername, duel.opponentName) : duelName(duel.challengerUsername, duel.challengerName)}</span></p>
@@ -196,7 +196,7 @@ export function Duels() {
             </div>
           </div>
           <aside className={showForm ? '' : 'max-[899px]:hidden'}>
-            <NewDuel initialRandom={random} onSent={(id) => navigate(`/duel/${id}`)} />
+            <NewDuel initialRandom={random} onSent={(id) => navigate(`/compete/duel/${id}`)} />
           </aside>
         </div>
       )}

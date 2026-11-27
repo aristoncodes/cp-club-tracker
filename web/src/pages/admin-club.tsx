@@ -367,7 +367,7 @@ export function Attendance() {
         }
       />
       {error && <ErrorText>{error}</ErrorText>}
-      {data?.examWeek && <p className="rounded-2xl bg-[#13263A] p-3 font-bold text-[#7DD3FC]">Exam week: {data.examWeek.name}, until {formatIST(data.examWeek.toAt).split(' · ')[0]}.</p>}
+      {data?.examWeek && <p className="rounded-2xl bg-info-tint p-3 font-bold text-info">Exam week: {data.examWeek.name}, until {formatIST(data.examWeek.toAt).split(' · ')[0]}.</p>}
       {data && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <div className="rounded-[20px] bg-lime p-5 text-ink">
@@ -502,7 +502,7 @@ export function ExamWeeks() {
           {([['excuse', 'Excuse contests automatically'], ['mute', 'Mute POTD and upsolve reminders'], ['hide', 'Hide from at-risk during it and for 3 days after']] as const).map(([key, label]) => (
             <div key={key} className="flex items-center justify-between gap-3"><span className="font-bold">{label}</span><AToggle label={label} on={form[key]} onChange={(on) => setForm({ ...form, [key]: on })} /></div>
           ))}
-          {preview && <p className="rounded-2xl bg-[#13263A] p-3 font-bold text-[#7DD3FC]">Affects <span className="num">{preview.contests}</span> contests × <span className="num">{preview.members}</span> members = <span className="num">{preview.entries}</span> entries excused</p>}
+          {preview && <p className="rounded-2xl bg-info-tint p-3 font-bold text-info">Affects <span className="num">{preview.contests}</span> contests × <span className="num">{preview.members}</span> members = <span className="num">{preview.entries}</span> entries excused</p>}
           {act.error && <ErrorText>{act.error}</ErrorText>}
           <div className="flex gap-2">
             <AButton disabled={!ready || act.busy} onClick={save}>{form.id ? 'Save' : 'Create exam week'}</AButton>
@@ -515,7 +515,7 @@ export function ExamWeeks() {
           {data?.map((w) => {
             const state = now < w.fromAt ? 'Scheduled' : now > w.toAt ? 'Done' : 'Active';
             return (
-              <section key={w.id} className={`flex flex-col gap-2 rounded-[20px] border bg-card p-5 ${state === 'Active' ? 'border-[#7DD3FC]' : 'border-line'}`}>
+              <section key={w.id} className={`flex flex-col gap-2 rounded-[20px] border bg-card p-5 ${state === 'Active' ? 'border-info' : 'border-line'}`}>
                 <p className="flex flex-wrap items-center gap-2 font-bold">{w.name}<Chip tone={state === 'Active' ? 'info' : state === 'Scheduled' ? 'admin' : 'plain'}>{state}</Chip></p>
                 <p className="text-xs text-muted">{formatIST(w.fromAt).split(' · ')[0]} – {formatIST(w.toAt).split(' · ')[0]} · {w.batches.map((b) => studyYearLabel(b, now)).join(', ')} · <span className="num">{w.excused}</span> excused</p>
                 <div className="flex flex-wrap gap-2">

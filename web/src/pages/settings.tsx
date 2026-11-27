@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { isTracked, MEMBER_CHOICES, memberChoice, memberFromChoice } from 'shared/batch';
-import { api, setSession, type Me } from '../api';
+import { api, signOut, type Me } from '../api';
 import { Avatar, Button, Card, ErrorText, inputClass, Pill, PLATFORMS, Toggle, useMe } from '../ui';
 
 const TILE_COLORS: Record<string, string> = { cf: 'bg-cf-blue', cc: 'bg-orange', atcoder: 'bg-text', leetcode: 'bg-sun' };
@@ -355,10 +355,7 @@ export function Settings() {
         </div>
         <Button
           variant="danger"
-          onClick={() => {
-            setSession(null);
-            window.location.assign('/login');
-          }}
+          onClick={signOut}
         >
           Sign out
         </Button>

@@ -196,23 +196,28 @@ function UpsolveList({ rows }: { rows: Upsolve[] }) {
   );
 }
 
-export function Practice() {
+export function Assignments() {
+  return (
+    <Card>
+      <p className="text-muted">No assignments right now. Your coach adds them on CP Ladder.</p>
+    </Card>
+  );
+}
+
+export function Daily() {
   const { me } = useMe();
   const potd = useLoad(() => api<Potd>('/practice/potd'), []);
-  const upsolves = useLoad(() => api<Upsolve[]>('/practice/upsolves'), []);
   const goal = useLoad(() => api<Goal>('/practice/goal'), []);
   const profile = useLoad(() => api<{ weakTags: { tag: string }[] }>(`/users/${me.user.id}`), [me.user.id]);
-  const error = potd.error || upsolves.error || goal.error;
-  const left = upsolves.data?.filter((row) => !row.done).length ?? 0;
+  const error = potd.error || goal.error;
 
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="display text-[52px] leading-none tracking-[-0.035em]">Practice</h1>
+    <div className="flex flex-col gap-4">
       {error && <ErrorText>{error}</ErrorText>}
-      {potd.data && (
-        <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
-          <PotdCard data={potd.data} onChange={potd.reload} large />
-          {potd.data.problem && (
+      <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
+        {potd.data && <PotdCard data={potd.data} onChange={potd.reload} large />}
+        <aside className="flex flex-col gap-3">
+          {potd.data?.problem && (
             <Card className="flex flex-col gap-3">
               <h2 className="display text-lg">Your band today</h2>
               {potd.data.members.map((member) => (
@@ -224,17 +229,6 @@ export function Practice() {
               ))}
             </Card>
           )}
-        </div>
-      )}
-      <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
-        <Card className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="display text-lg">Upsolve</h2>
-            {left > 0 && <span className="text-xs font-bold text-muted"><span className="num text-pink">{left}</span> left</span>}
-          </div>
-          {upsolves.data && <UpsolveList rows={upsolves.data} />}
-        </Card>
-        <aside className="flex flex-col gap-3">
           {goal.data && <GoalCard key={String(goal.data.goal?.target)} data={goal.data} onChange={goal.reload} />}
           {profile.data && profile.data.weakTags.length > 0 && (
             <Card className="flex flex-col gap-2">
@@ -249,5 +243,29 @@ export function Practice() {
         </aside>
       </div>
     </div>
+  );
+}
+
+export function Upsolves() {
+  const upsolves = useLoad(() => api<Upsolve[]>('/practice/upsolves'), []);
+  const left = upsolves.data?.filter((row) => !row.done).length ?? 0;
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="display text-lg">Upsolve</h2>
+        {left > 0 && <span className="text-xs font-bold text-muted"><span className="num text-pink">{left}</span> left</span>}
+      </div>
+      {upsolves.error && <ErrorText>{upsolves.error}</ErrorText>}
+      {upsolves.data && <UpsolveList rows={upsolves.data} />}
+    </Card>
+  );
+}
+
+export function Saved() {
+  return (
+    <Card>
+      <p className="text-muted">Nothing saved yet. Problems you bookmarked from Learn, to come back to, show up here.</p>
+    </Card>
   );
 }

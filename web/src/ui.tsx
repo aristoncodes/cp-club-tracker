@@ -1,5 +1,5 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
+import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom';
 import { studyYearLabel } from 'shared/batch';
 import { ratingColor } from 'shared/rating-color';
 import { REASONS } from 'shared/reasons';
@@ -61,6 +61,33 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   );
 }
 
+export type SectionTab = { to: string; label: string; end?: boolean };
+
+// A page header with the section's tabs as links; nested pages render below it.
+export function SectionLayout({ title, tabs }: { title: string; tabs: SectionTab[] }) {
+  const context = useOutletContext<ShellContext>();
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="display text-[40px] leading-none tracking-[-0.035em] sm:text-[52px]">{title}</h1>
+        <nav aria-label={`${title} sections`} className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-card p-1">
+          {tabs.map((tab) => (
+            <NavLink
+              key={tab.to}
+              to={tab.to}
+              end={tab.end}
+              className={({ isActive }) => `flex min-h-11 shrink-0 items-center rounded-full px-4 font-bold sm:px-5 ${isActive ? 'bg-lime text-ink' : 'text-muted hover:text-text'}`}
+            >
+              {tab.label}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
+      <Outlet context={context} />
+    </div>
+  );
+}
+
 export function Rating({ value, children }: { value: number | null; children?: ReactNode }) {
   return (
     <span className="handle" style={{ color: ratingColor(value ?? 0) }}>
@@ -96,11 +123,11 @@ export function Avatar({ userId, name, size = 36 }: { userId: number; name: stri
   );
 }
 
-export function Logo() {
+export function Logo({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2">
       <img src="/icon-192.png" alt="" className="size-[34px] -rotate-6 rounded-[10px]" />
-      <span className="display text-xl">
+      <span className={`display text-xl ${compact ? 'max-[480px]:hidden' : ''}`}>
         OOPS<span className="text-lime">.</span>Grind
       </span>
     </span>
@@ -258,7 +285,7 @@ export function CellMark({ status, reasonType }: { status: string | null | undef
   const base = 'num flex size-6 shrink-0 items-center justify-center rounded-[7px] text-xs text-ink';
   if (!status) return <span className={`${base} bg-card-2`} />;
   if (status === 'present') return <span className={`${base} bg-lime`}>✓</span>;
-  if (status === 'excused') return <span className="num flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-[#13263A] text-xs text-[#7DD3FC]">X</span>;
+  if (status === 'excused') return <span className="num flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-info-tint text-xs text-info">X</span>;
   if (!reasonType) return <span className="num flex size-6 shrink-0 items-center justify-center rounded-[7px] border-2 border-dashed border-sun text-xs text-sun">?</span>;
   return <span className={`${base} bg-pink`}>{REASONS.find((r) => r.id === reasonType)?.letter ?? 'O'}</span>;
 }

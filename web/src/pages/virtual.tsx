@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatClock } from 'shared/duel';
+import { formatIST } from 'shared/time';
 import type { VirtualCell } from 'shared/virtual';
-import { api } from '../api';
+import { api, type Contest } from '../api';
 import { Avatar, Card, ErrorText, ProgressBar, useLoad, useMe } from '../ui';
 
 type Standings = {
@@ -30,6 +31,25 @@ function Cell({ cell }: { cell?: VirtualCell }) {
   }
   if (cell?.wrong) return <span className={`${base} bg-pink-tint text-pink-text`}>−{cell.wrong}</span>;
   return <span className={`${base} bg-card-2`} />;
+}
+
+export function Virtuals() {
+  const { data, error } = useLoad(() => api<(Contest & { startedCount: number })[]>('/virtuals'), []);
+  return (
+    <Card>
+      <h2 className="display mb-2 text-lg">Club virtuals</h2>
+      {error && <ErrorText>{error}</ErrorText>}
+      {data?.length === 0 && <p className="text-muted">No club virtuals yet. Coordinators schedule them here.</p>}
+      <div className="flex flex-col gap-1">
+        {data?.map((item) => (
+          <Link key={item.id} to={`/compete/virtual/${item.id}`} className="flex min-h-11 items-center justify-between gap-3 hover:underline">
+            <span className="min-w-0"><span className="block truncate font-bold">{item.name}</span><span className="text-xs text-muted">{formatIST(item.startAt)}</span></span>
+            <span className="shrink-0 text-xs text-muted"><span className="num text-text">{item.startedCount}</span> took part</span>
+          </Link>
+        ))}
+      </div>
+    </Card>
+  );
 }
 
 export function VirtualStandings() {

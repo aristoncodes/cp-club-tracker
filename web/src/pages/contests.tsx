@@ -6,11 +6,10 @@ import { api, type Contest, type PastContest } from '../api';
 import { Button, Card, CellMark, ContestRow, ErrorText, Pill, PlatformCode, Tabs, useLoad, VirtualTag } from '../ui';
 
 type Virtual = Contest & { counts: number; startedCount: number };
-type View = 'upcoming' | 'virtuals' | 'past';
+type View = 'upcoming' | 'past';
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'upcoming', label: 'Upcoming' },
-  { id: 'virtuals', label: 'Club virtuals' },
   { id: 'past', label: 'Past' },
 ];
 
@@ -27,7 +26,7 @@ function VirtualFeature({ virtual, onChange }: { virtual: Virtual; onChange: () 
         <Button onClick={() => api(`/contests/${virtual.id}/rsvp`, 'POST', { going: true }).then(onChange).catch((err: Error) => setError(err.message))}>I'm in</Button>
       )}
       {!started && virtual.rsvp === 'yes' && <p className="rounded-full bg-lime px-5 py-2 text-center font-extrabold text-ink">You're in. Good luck!</p>}
-      <Link to={`/virtual/${virtual.id}`} className="lift flex h-11 items-center justify-center rounded-full border-2 border-violet-soft font-bold">{started ? 'Standings' : 'Preview standings'}</Link>
+      <Link to={`/compete/virtual/${virtual.id}`} className="lift flex h-11 items-center justify-center rounded-full border-2 border-violet-soft font-bold">{started ? 'Standings' : 'Preview standings'}</Link>
       {error && <p className="rounded-2xl bg-ink p-3"><ErrorText>{error}</ErrorText></p>}
     </section>
   );
@@ -49,10 +48,7 @@ export function Contests() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="display text-[52px] leading-none tracking-[-0.035em]">Contests</h1>
-        <Tabs tabs={VIEWS} value={view} onChange={setView} />
-      </div>
+      <Tabs tabs={VIEWS} value={view} onChange={setView} />
       {(upcoming.error || past.error || virtuals.error) && <ErrorText>{upcoming.error || past.error || virtuals.error}</ErrorText>}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -62,20 +58,6 @@ export function Contests() {
               {upcoming.data?.length === 0 && <p className="text-muted">No contests coming up yet. Check back soon.</p>}
               <div className="flex flex-col divide-y divide-line">
                 {upcoming.data?.map((contest) => <ContestRow key={contest.id} contest={contest} />)}
-              </div>
-            </Card>
-          )}
-          {view === 'virtuals' && (
-            <Card>
-              <h2 className="display mb-2 text-lg">Club virtuals</h2>
-              {virtuals.data?.length === 0 && <p className="text-muted">No club virtuals yet. Coordinators schedule them here.</p>}
-              <div className="flex flex-col gap-1">
-                {virtuals.data?.map((item) => (
-                  <Link key={item.id} to={`/virtual/${item.id}`} className="flex min-h-11 items-center justify-between gap-3 hover:underline">
-                    <span className="min-w-0"><span className="block truncate font-bold">{item.name}</span><span className="text-xs text-muted">{formatIST(item.startAt)}</span></span>
-                    <span className="shrink-0 text-xs text-muted"><span className="num text-text">{item.startedCount}</span> took part</span>
-                  </Link>
-                ))}
               </div>
             </Card>
           )}

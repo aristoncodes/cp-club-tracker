@@ -45,7 +45,7 @@ function Result({ duel, myId }: { duel: DuelDetail; myId: number }) {
       </div>
       <div className="flex gap-2">
         {duel.isPlayer && <Button onClick={rematch}>Rematch</Button>}
-        <Link to="/duels" className="lift inline-flex h-11 items-center rounded-full border-2 border-line px-5 font-bold">Back</Link>
+        <Link to="/compete/duels" className="lift inline-flex h-11 items-center rounded-full border-2 border-line px-5 font-bold">Back</Link>
       </div>
       {error && <ErrorText>{error}</ErrorText>}
     </div>
@@ -91,7 +91,7 @@ export function Duel() {
   if (duelFinished(duel.status)) return <div className={wrapper}><Result duel={duel} myId={me.user.id} /></div>;
   if (duel.status === 'invited') return <div className={wrapper}><InviteCard duel={duel} myId={me.user.id} now={now} onChange={reload} /></div>;
   if (duel.status === 'queued') return <div className={wrapper}><h1 className="display text-5xl">Starting soon</h1><p className="text-muted">The club has 10 duels running. Yours starts as soon as a slot opens.</p></div>;
-  if (!duelLive(duel.status)) return <div className={wrapper}><h1 className="display text-5xl">This invite has ended</h1><Link to="/duels" className="font-bold text-lime">Back to duels</Link></div>;
+  if (!duelLive(duel.status)) return <div className={wrapper}><h1 className="display text-5xl">This invite has ended</h1><Link to="/compete/duels" className="font-bold text-lime">Back to duels</Link></div>;
 
   const waiting = duel.players.challenger?.state === 'testing' ? challenger : opponent;
   const cooling = duel.lastCheckAt !== null && now - duel.lastCheckAt < COOLDOWN;

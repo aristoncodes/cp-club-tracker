@@ -181,8 +181,8 @@ export function Leaderboard() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col items-start gap-2">
           <Eyebrow>Who's grinding</Eyebrow>
-          <h1 className="display text-[52px] leading-none tracking-[-0.035em]">{tab.title}</h1>
-          <Link to="/feed" className="font-bold text-lime hover:underline sm:hidden">See the feed →</Link>
+          <h2 className="display text-[32px] leading-none tracking-[-0.03em] sm:text-[40px]">{tab.title}</h2>
+          <Link to="/leaderboard/feed" className="font-bold text-lime hover:underline sm:hidden">See the feed →</Link>
           <p className="text-muted">
             {periodLine(period, season.data)} · <span className="num">{list.length}</span> on the board · <span className="num">{totalSolves}</span> {totalSolves === 1 ? 'solve' : 'solves'}
           </p>

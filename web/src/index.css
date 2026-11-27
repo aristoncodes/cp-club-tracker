@@ -8,6 +8,7 @@
   --line: #2c2c3a;
   --text: #f4f4f7;
   --muted: #9a9aae;
+  --faint: #6e6e80;
   --violet: #8b5cf6;
   --violet-deep: #4c1d95;
   --violet-tint: #2a1f4d;
@@ -27,6 +28,8 @@
   --sun-tint: #2a2111;
   --sun-line: #5c4613;
   --sun-text: #ffe58a;
+  --info-tint: #13263a;
+  --info: #7dd3fc;
   --sky: #4cc9f0;
   --orange: #fb923c;
   --lilac: #a78bfa;
@@ -42,6 +45,7 @@
   --color-line: var(--line);
   --color-text: var(--text);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-violet: var(--violet);
   --color-violet-deep: var(--violet-deep);
   --color-violet-tint: var(--violet-tint);
@@ -61,6 +65,8 @@
   --color-sun-tint: var(--sun-tint);
   --color-sun-line: var(--sun-line);
   --color-sun-text: var(--sun-text);
+  --color-info-tint: var(--info-tint);
+  --color-info: var(--info);
   --color-sky: var(--sky);
   --color-orange: var(--orange);
   --color-lilac: var(--lilac);

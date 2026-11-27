@@ -254,7 +254,7 @@ export function Profile() {
       {own && <CoordinatorNote />}
       {own && <PointNotices />}
       <div className="flex gap-4">
-        <Link to={own ? '/badges' : `/badges?user=${profile.id}`} className="font-bold text-lime hover:underline">Badges →</Link>
+        <Link to={own ? '/leaderboard/badges' : `/leaderboard/badges?user=${profile.id}`} className="font-bold text-lime hover:underline">Badges →</Link>
         {own && <Link to="/recap" className="font-bold text-lime hover:underline">This week's recap →</Link>}
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">

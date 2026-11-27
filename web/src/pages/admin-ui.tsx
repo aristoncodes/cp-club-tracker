@@ -12,7 +12,7 @@ const CHIPS = {
   ok: 'bg-lime-tint text-lime',
   wait: 'bg-sun-tint text-sun',
   problem: 'bg-pink-tint text-pink-soft',
-  info: 'bg-[#13263A] text-[#7DD3FC]',
+  info: 'bg-info-tint text-info',
   admin: 'bg-violet-tint text-violet-soft',
   plain: 'bg-card-2 text-text',
 };
@@ -128,7 +128,7 @@ export function useAct(onDone?: () => void) {
 export const fieldClass = 'h-11 w-full rounded-2xl border border-line bg-ink px-4 text-text outline-none focus:border-lime';
 
 const PLATFORM_CHIPS: Record<string, [string, string]> = {
-  cf: ['bg-[#13263A] text-[#60A5FA]', 'Codeforces'],
+  cf: ['bg-info-tint text-[#60A5FA]', 'Codeforces'],
   cc: ['bg-[#2A1A0E] text-orange', 'CodeChef'],
   leetcode: ['bg-sun-tint text-sun', 'LeetCode'],
   atcoder: ['bg-card-2 text-white', 'AtCoder'],

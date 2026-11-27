@@ -48,7 +48,6 @@ export function Badges() {
   return (
     <div className="flex flex-col gap-4">
       <Link to={user ? `/u/${user}` : '/profile'} className="font-bold text-lime hover:underline">← Back to profile</Link>
-      <h1 className="display text-[52px] leading-none tracking-[-0.035em]">Badges</h1>
       <p className="text-muted"><span className="num text-text">{earned}</span> of <span className="num text-text">{BADGES.length}</span> earned{closest ? ` · closest next: ${BADGES.find((b) => b.id === closest.id)!.name}` : ''}</p>
       {error && <ErrorText>{error}</ErrorText>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">

@@ -103,6 +103,11 @@ export function getSession(): string | null {
   }
 }
 
+export function signOut(): void {
+  setSession(null);
+  window.location.assign('/login');
+}
+
 export function setSession(token: string | null): void {
   try {
     if (token) localStorage.setItem(SESSION_KEY, token);
@@ -120,8 +125,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   });
   const json = await response.json();
   if (response.status === 401 && getSession()) {
-    setSession(null);
-    window.location.assign('/login');
+    signOut();
   }
   if (!response.ok) throw new Error(json.error ?? 'Something went wrong');
   return json;

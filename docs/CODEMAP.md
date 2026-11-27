@@ -49,7 +49,7 @@ Current state and what's left: `PROGRESS.md`.
 | `index.ts` | `/health`, `/app-version`, mounts everything | Exports `fetch` and `scheduled` |
 | `auth.ts` | | `requireUser`, `requireAdmin`, `USER_COLUMNS`, `Bindings` |
 | `accounts.ts` | `/auth/*` | Username and onboarding rules |
-| `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
+| `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
 | `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
 | `ingest.ts` | `/ingest/*` (secret) | Health report |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
@@ -94,10 +94,12 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 
 ## web/src/ (Vite + React + Tailwind)
 
-- `main.tsx`: routes, `Shell` (nav, banners, celebration), `BellMenu`, `RefreshToast`, `/announcements`.
-- `ui.tsx`: shared pieces (`Button`, `Card`, `Tabs`, `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
-- `api.ts`: `api()` and shared types. `index.css`: tokens.
-- `pages/`: `home`, `leaderboard`, `practice` (also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual`, `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
+- `main.tsx`: routes (five sections and old-URL `Redirect`s), `Shell`, `RefreshToast`, `/announcements`.
+- `nav.tsx`: `WebNav` (section pills, member search with `/`, bell, streak, avatar menu, bottom tabs under 640 px).
+- `ui.tsx`: shared pieces (`Button`, `Card`, `Tabs`, `SectionLayout` (header + link tabs for a section), `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
+- `api.ts`: `api()`, `signOut()` and shared types. `index.css`: tokens.
+- URLs: `/learn`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
+- `pages/`: `home`, `learn`, `leaderboard`, `practice` (Assignments, Daily, Upsolves, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
 
 ## app/ (Expo; pushed screens use the same paths as web where possible)
 

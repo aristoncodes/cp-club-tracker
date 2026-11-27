@@ -15,6 +15,7 @@ const MEMBER_KINDS = ['student', 'coach', 'alumni'];
 const REASON_TYPES = ['exams', 'travel', 'illness', 'clash', 'forgot', 'other'];
 const PERIODS = ['day', 'week', 'month', 'season'];
 const FEED_SIZE = 30;
+const SEARCH_SIZE = 8;
 const HEATMAP_DAYS = 183;
 const TOP_TAGS = 6;
 const WEAK_TAGS = 2;
@@ -469,6 +470,17 @@ studentRoutes.get('/challenge', async (c) => {
     .bind(periodStart('week', Math.floor(Date.now() / 1000)), CHALLENGE_MIN_RATING, c.get('user').id)
     .first<{ solved: number; mine: number }>();
   return c.json({ solved: row?.solved ?? 0, mine: row?.mine ?? 0, target: CHALLENGE_TARGET, minRating: CHALLENGE_MIN_RATING });
+});
+
+studentRoutes.get('/search', async (c) => {
+  const q = (c.req.query('q') ?? '').trim().toLowerCase();
+  if (!q) return c.json([]);
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, name, username FROM users WHERE active = 1 AND (instr(lower(name), ?1) > 0 OR instr(lower(username), ?1) > 0) ORDER BY name LIMIT ${SEARCH_SIZE}`,
+  )
+    .bind(q)
+    .all();
+  return c.json(results);
 });
 
 studentRoutes.get('/feed', async (c) => {

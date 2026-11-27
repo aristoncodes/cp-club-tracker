@@ -54,7 +54,7 @@ function Sidebar({ me, counts, onNavigate }: { me: Me; counts: Counts | null; on
       <nav aria-label="Admin" className="flex flex-1 flex-col gap-4">
         {GROUPS.map((group) => (
           <div key={group.title} className="flex flex-col gap-0.5">
-            <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.08em] text-[#6E6E80] uppercase">{group.title}</p>
+            <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.08em] text-faint uppercase">{group.title}</p>
             {group.items.map((item) => {
               const count = item.count && counts ? counts[item.count] : 0;
               return (

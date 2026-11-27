@@ -84,7 +84,7 @@ function AnnouncementsSection() {
           ))}
           <button role="radio" aria-checked={audience === 'admins'} className={chip(audience === 'admins')} onClick={() => setAudience('admins')}>Admins</button>
         </div>
-        <input className={inputClass} placeholder="Link (optional): a URL, or a page like /contests" aria-label="Link" value={link} onChange={(e) => setLink(e.target.value)} />
+        <input className={inputClass} placeholder="Link (optional): a URL, or a page like /compete" aria-label="Link" value={link} onChange={(e) => setLink(e.target.value)} />
         <div className="flex flex-wrap gap-1.5">
           <button className={chip(!schedule)} onClick={() => setSchedule(false)}>Send now</button>
           <button className={chip(schedule)} onClick={() => setSchedule(true)}>Schedule</button>

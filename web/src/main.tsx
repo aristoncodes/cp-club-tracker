@@ -1,8 +1,9 @@
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { StrictMode, useEffect, useRef, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { api, getSession, type Announcement, type Me } from './api';
+import { WebNav } from './nav';
 import './index.css';
 import { AdminLayout } from './pages/admin';
 import { Attendance as AdminAttendance, AtRisk, Contests as AdminContests, ExamWeeks, Overview, Sessions } from './pages/admin-club';
@@ -18,15 +19,16 @@ import { Duels } from './pages/duels';
 import { Feed } from './pages/feed';
 import { Home } from './pages/home';
 import { Leaderboard } from './pages/leaderboard';
+import { Learn } from './pages/learn';
 import { Login } from './pages/login';
-import { Practice } from './pages/practice';
+import { Assignments, Daily, Saved, Upsolves } from './pages/practice';
 import { Profile } from './pages/profile';
 import { Reason } from './pages/reason';
 import { RecapPage } from './pages/recap';
 import { Settings } from './pages/settings';
 import { Signup } from './pages/signup';
-import { VirtualStandings } from './pages/virtual';
-import { Avatar, Button, ErrorText, Flame, InboxList, Logo, useLoad, type ShellContext } from './ui';
+import { VirtualStandings, Virtuals } from './pages/virtual';
+import { Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type SectionTab, type ShellContext } from './ui';
 
 function Banner({ title, helper, action, to }: { title: string; helper: string; action: string; to: string }) {
   return (
@@ -41,46 +43,6 @@ function Banner({ title, helper, action, to }: { title: string; helper: string; 
   );
 }
 
-function BellMenu({ unread, onSeen }: { unread: number; onSeen: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<Announcement[] | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
-
-  async function toggle() {
-    setOpen(!open);
-    if (open) return;
-    const inbox = await api<{ items: Announcement[] }>('/announcements');
-    setItems(inbox.items);
-    if (unread) {
-      await api('/announcements/seen', 'POST');
-      onSeen();
-    }
-  }
-
-  return (
-    <div ref={box} className="relative">
-      <button aria-label={unread ? `Announcements, ${unread} unread` : 'Announcements'} aria-expanded={open} onClick={toggle} className="lift relative flex size-10 cursor-pointer items-center justify-center rounded-full border border-line bg-card">
-        <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.300 21a2 2 0 0 0 3.400 0" /></svg>
-        {unread > 0 && <i className="absolute top-2 right-2 size-2 rounded-full bg-pink" />}
-      </button>
-      {open && (
-        <div className="absolute right-0 z-30 mt-2 max-h-[70vh] w-[380px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-[20px] border border-line bg-card">
-          {items && <InboxList items={items} />}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Shell() {
   const { pathname } = useLocation();
   const { data: me, error, reload } = useLoad(() => api<Me>('/me'), [pathname]);
@@ -90,49 +52,11 @@ function Shell() {
   if (!me) return null;
   if (me.user.onboardingStep !== 'done') return <Navigate to="/signup" replace />;
 
-  const links = [
-    { to: '/', label: 'Home' },
-    { to: '/leaderboard', label: 'Leaderboard' },
-    { to: '/practice', label: 'Practice' },
-    { to: '/duels', label: 'Duels' },
-    { to: '/contests', label: 'Contests' },
-    { to: '/feed', label: 'Feed' },
-    ...(me.user.role === 'admin' ? [{ to: '/admin', label: 'Admin' }] : []),
-  ];
-  const bottomLinks = [
-    { to: '/', label: 'Home' },
-    { to: '/leaderboard', label: 'Board' },
-    { to: '/practice', label: 'Practice' },
-    { to: '/duels', label: 'Duels' },
-    { to: '/contests', label: 'Contests' },
-  ];
-  const pillClass = ({ isActive }: { isActive: boolean }) =>
-    `lift flex min-h-10 items-center rounded-full px-4 font-bold ${isActive ? 'bg-text text-ink' : 'text-muted hover:text-text'}`;
-  const bottomClass = ({ isActive }: { isActive: boolean }) =>
-    `flex min-h-12 items-center justify-center px-1 text-xs font-bold ${isActive ? 'text-lime' : 'text-muted'}`;
   const waiting = me.handles.some((h) => !h.approved);
 
   return (
     <div className="pb-20 sm:pb-10">
-      <header className="border-b border-line">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
-          <Link to="/" aria-label="OOPS.Grind home"><Logo /></Link>
-          <nav className="hidden flex-wrap items-center gap-1 sm:flex">
-            {links.map((link) => (
-              <NavLink key={link.to} to={link.to} end className={pillClass}>{link.label}</NavLink>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <BellMenu unread={me.unreadAnnouncements} onSeen={reload} />
-            <span className="flex h-9 items-center gap-1 rounded-full bg-sun px-3 text-ink" aria-label={`Solve streak: ${me.streak} days`}>
-              <Flame /><span className="num">{me.streak}</span>
-            </span>
-            <Link to="/profile" aria-label="Your profile" className={`rounded-full ${pathname === '/profile' ? 'outline-2 outline-offset-2 outline-lime' : ''}`}>
-              <Avatar userId={me.user.id} name={me.user.name} size={44} />
-            </Link>
-          </div>
-        </div>
-      </header>
+      <WebNav me={me} reload={reload} />
       {me.newBadges[0] && <Celebration id={me.newBadges[0]} onDone={() => api('/badges/seen', 'POST').finally(reload)} />}
       <main className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-6 sm:px-6">
         {waiting && pathname === '/' && (
@@ -160,11 +84,6 @@ function Shell() {
         </div>
         <Link to="/download" className="font-bold hover:text-text">Get the app</Link>
       </footer>
-      <nav className="fixed inset-x-0 bottom-0 grid auto-cols-fr grid-flow-col border-t border-line bg-card sm:hidden">
-        {bottomLinks.map((link) => (
-          <NavLink key={link.to} to={link.to} end className={bottomClass}>{link.label}</NavLink>
-        ))}
-      </nav>
     </div>
   );
 }
@@ -195,6 +114,30 @@ function NotFound() {
   );
 }
 
+const PRACTICE_TABS: SectionTab[] = [
+  { to: '/practice', label: 'Assignments', end: true },
+  { to: '/practice/daily', label: 'Daily' },
+  { to: '/practice/upsolves', label: 'Upsolves' },
+  { to: '/practice/saved', label: 'Saved' },
+];
+const COMPETE_TABS: SectionTab[] = [
+  { to: '/compete', label: 'Contests', end: true },
+  { to: '/compete/duels', label: 'Duels' },
+  { to: '/compete/virtuals', label: 'Virtuals' },
+];
+const LEADERBOARD_TABS: SectionTab[] = [
+  { to: '/leaderboard', label: 'Rankings', end: true },
+  { to: '/leaderboard/feed', label: 'Feed' },
+  { to: '/leaderboard/badges', label: 'Badges' },
+];
+
+// Old links and pushes still point at the pre-sections paths.
+function Redirect({ to }: { to: string }) {
+  const params = useParams();
+  const { search } = useLocation();
+  return <Navigate replace to={to.replace(/:(\w+)/g, (_, key: string) => params[key] ?? '') + search} />;
+}
+
 const RELEASE_CHECK_MS = 5 * 60_000;
 const RELEASE_SCRIPT = /\/assets\/[^"]+\.js/;
 
@@ -221,7 +164,8 @@ function RefreshToast() {
   if (!ready) return null;
   return (
     <div role="status" className="fixed right-4 bottom-20 z-20 flex items-center gap-3 rounded-2xl border border-line bg-card p-3 sm:bottom-4">
-      <span className="font-bold">New version available</span>
+      <span className="font-bold">New version</span>
+      <span aria-hidden className="text-muted">·</span>
       <Button onClick={() => window.location.reload()}>Refresh</Button>
     </div>
   );
@@ -283,15 +227,32 @@ function App() {
           <Route path="/download" element={<Download />} />
           <Route element={<Shell />}>
             <Route path="/" element={<Home />} />
-            <Route path="/leaderboard" element={<Leaderboard />} />
-            <Route path="/practice" element={<Practice />} />
-            <Route path="/badges" element={<Badges />} />
+            <Route path="/learn" element={<Learn />} />
+            <Route path="/practice" element={<SectionLayout title="Practice" tabs={PRACTICE_TABS} />}>
+              <Route index element={<Assignments />} />
+              <Route path="daily" element={<Daily />} />
+              <Route path="upsolves" element={<Upsolves />} />
+              <Route path="saved" element={<Saved />} />
+            </Route>
+            <Route path="/compete" element={<SectionLayout title="Compete" tabs={COMPETE_TABS} />}>
+              <Route index element={<Contests />} />
+              <Route path="duels" element={<Duels />} />
+              <Route path="virtuals" element={<Virtuals />} />
+            </Route>
+            <Route path="/compete/duel/:id" element={<Duel />} />
+            <Route path="/compete/virtual/:id" element={<VirtualStandings />} />
+            <Route path="/leaderboard" element={<SectionLayout title="Leaderboard" tabs={LEADERBOARD_TABS} />}>
+              <Route index element={<Leaderboard />} />
+              <Route path="feed" element={<Feed />} />
+              <Route path="badges" element={<Badges />} />
+            </Route>
+            <Route path="/contests" element={<Redirect to="/compete" />} />
+            <Route path="/duels" element={<Redirect to="/compete/duels" />} />
+            <Route path="/duel/:id" element={<Redirect to="/compete/duel/:id" />} />
+            <Route path="/virtual/:id" element={<Redirect to="/compete/virtual/:id" />} />
+            <Route path="/feed" element={<Redirect to="/leaderboard/feed" />} />
+            <Route path="/badges" element={<Redirect to="/leaderboard/badges" />} />
             <Route path="/recap" element={<RecapPage />} />
-            <Route path="/duels" element={<Duels />} />
-            <Route path="/duel/:id" element={<Duel />} />
-            <Route path="/contests" element={<Contests />} />
-            <Route path="/virtual/:id" element={<VirtualStandings />} />
-            <Route path="/feed" element={<Feed />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/u/:id" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
