@@ -169,7 +169,7 @@ ingestRoutes.get('/handles', async (c) => {
     `SELECT h.handle FROM handles h JOIN users u ON u.id = h.user_id
      WHERE h.platform = ?1 AND h.approved_at IS NOT NULL AND h.broken = 0 AND u.active = 1
        AND (?2 = 0 OR COALESCE(h.synced_at, 0) < ?3 - ${DAY} OR h.approved_at >= ?3 - ${ACTIVE_SECONDS}
-            OR EXISTS (SELECT 1 FROM solves s WHERE s.user_id = h.user_id AND s.solved_at >= ?3 - ${ACTIVE_SECONDS}))`,
+            OR h.user_id IN (SELECT user_id FROM solves WHERE solved_at >= ?3 - ${ACTIVE_SECONDS}))`,
   )
     .bind(c.req.query('platform') ?? '', due ? 1 : 0, now)
     .all<{ handle: string }>();

@@ -150,6 +150,7 @@ CREATE TABLE solves (
   PRIMARY KEY (user_id, platform, problem_id)
 );
 CREATE INDEX solves_by_time ON solves (solved_at);
+CREATE INDEX solves_by_user_time ON solves (user_id, solved_at);
 ```
 
 - `INSERT OR IGNORE` into `solves` guarantees that only the first accepted submission counts.
