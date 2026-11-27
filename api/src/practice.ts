@@ -3,7 +3,7 @@ import { closestTarget, GOAL_RATINGS, GOAL_TARGETS, goalLocked, goalSuggestion }
 import { potdBand, potdBonus, potdRating, POTD_BANDS } from 'shared/potd';
 import { IST_OFFSET, istDay, periodStart, solveStreak, weekStrip } from 'shared/time';
 import type { Settings } from 'shared/settings';
-import { contestType, upsolveItems, upsolveReminderDue } from 'shared/upsolve';
+import { contestType, goalFor, upsolveItems, upsolveReminderDue } from 'shared/upsolve';
 import { inExamWeek } from './admin-jobs';
 import { requireUser, type AppEnv, type Bindings } from './auth';
 import { pushUsers } from './push';
@@ -50,7 +50,7 @@ export async function createUpsolves(
   await db.batch([
     ...[...problems, ...altProblems].map((p) => saveProblem.bind(p.problemId, p.name, p.rating ?? null, p.tags ? JSON.stringify(p.tags) : null, p.url ?? null)),
     ...members.flatMap((member) =>
-      upsolveItems(type, problems, member.rating, solvedByHandle.get(member.handle) ?? []).map((p) => saveItem.bind(member.id, contest.id, p.problemId, altByName.get(p.name) ?? null)),
+      upsolveItems(problems, goalFor(type, problems.length, member.rating), solvedByHandle.get(member.handle) ?? []).map((p) => saveItem.bind(member.id, contest.id, p.problemId, altByName.get(p.name) ?? null)),
     ),
   ]);
 }

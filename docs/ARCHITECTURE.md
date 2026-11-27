@@ -724,16 +724,16 @@ CREATE TABLE upsolve_goal_defaults (user_id INTEGER, contest_type TEXT, goal INT
 CREATE TABLE upsolve_goals (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL, set_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, contest_id)) WITHOUT ROWID;
 ALTER TABLE upsolves ADD COLUMN added INTEGER NOT NULL DEFAULT 0;  -- 1 = added past the goal
-CREATE TABLE upsolve_results (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL,
+CREATE TABLE upsolve_results (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL, n INTEGER NOT NULL,
   solved_in_contest INTEGER NOT NULL, PRIMARY KEY (user_id, contest_id)) WITHOUT ROWID;
 ```
 
 ### Shared functions (tests first)
 - `shared/upsolve.ts` (exists; gains):
-  - `goalFor(type, n, rating, contestGoal?, defaultGoal?)` returns the contest goal ?? the default ?? `upsolveTarget(...)`, clamped to 1…n;
-  - `upsolveItems` takes the goal;
-  - `goalHit(goal, solvedInContest)`;
-  - `suggestRaise(results)`.
+  - `goalFor(type, n, rating, contestGoal?, defaultGoal?, divisionPercentile?)` returns the contest goal ?? the default ?? `upsolveTarget(...)`, clamped to 1…n;
+  - `upsolveItems(problems, goal, solvedNames)`;
+  - `goalHit(goal, solvedInContest)` (every problem inside the goal solved in the contest);
+  - `suggestRaise(results, n)`: results of one type, newest first; 3 of the last 4 hit and goal below n gives goal + 1, else null.
 - `shared/judges.ts` (new): judge ids, display codes and colours, `normaliseProblemLink(url)` → `{ judge, platform?, problemId?, name? }`, `mapVjudge(oj, id)`.
 - `shared/scoring.ts`: `problemRp` accepts CP Ladder's estimate; unrated daily-judge problems score 0.
 

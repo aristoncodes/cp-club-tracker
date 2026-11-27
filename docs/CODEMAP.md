@@ -33,7 +33,7 @@ Current state and what's left: `PROGRESS.md`.
 | `rating-color.ts` | `ratingColor` |
 | `cf.ts` | `CfSubmission`, `cfSolves`, `isLiveSubmission` |
 | `types.ts` | Platform and ingest types, `HealthReport` |
-| `upsolve.ts` | `contestType`, `upsolveTarget`, `upsolveItems`, `upsolveReminderDue` |
+| `upsolve.ts` | `contestType`, `upsolveTarget`, `goalFor`, `goalHit`, `suggestRaise`, `upsolveItems`, `upsolveReminderDue` |
 | `potd.ts` | Bands, `potdRating`, `potdBonus` |
 | `goal.ts` | `goalLocked`, `goalSuggestion`, choices |
 | `badges.ts` | The 12 `BADGES`, `earnedBadges` |
@@ -74,7 +74,7 @@ Current state and what's left: `PROGRESS.md`.
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
 
-Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue.
+Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0026` upsolve goals (`upsolve_goal_defaults`, `upsolve_goals`, `upsolves.added`, `upsolve_results`).
 
 Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test.ts` runs the real Worker on a throwaway local D1, and adds about 2 minutes to `pnpm -r test`.
 

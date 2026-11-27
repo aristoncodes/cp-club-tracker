@@ -208,7 +208,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
 
 ### Phase J â€” Own upsolve goals
 
-82. [ ] **Shared goal functions and migration** (PRD 9.4), with tests first.
+82. [x] **Shared goal functions and migration** (PRD 9.4), with tests first.
     - Done when: `goalFor`, `goalHit` and `suggestRaise` pass their tests and the migration applies on a populated local D1.
 83. [ ] **Goals API and queue building** (PRD 9.4). Includes the CodeChef Starters top-20% fallback.
     - Done when: for a verified Codeforces round on local D1, a member with a contest goal, one with only a default, and one with neither each get the right queue; a goal change after the start is refused; + Add works.

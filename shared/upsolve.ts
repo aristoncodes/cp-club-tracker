@@ -39,10 +39,25 @@ export function sortByIndex<T extends { problemId: string }>(problems: T[]): T[]
   return [...problems].sort((a, b) => problemLetter(a.problemId).localeCompare(problemLetter(b.problemId), 'en', { numeric: true }));
 }
 
-export function upsolveItems<T extends { problemId: string; name: string }>(type: ContestType, problems: T[], rating: number | null, solvedNames: string[]): T[] {
-  const ordered = sortByIndex(problems);
+export function goalFor(type: ContestType, n: number, rating: number | null, contestGoal?: number, defaultGoal?: number, divisionPercentile?: number): number {
+  return Math.min(n, Math.max(1, contestGoal ?? defaultGoal ?? upsolveTarget(type, n, rating, divisionPercentile)));
+}
+
+export const goalHit = (goal: number, solvedInContest: number) => solvedInContest >= goal;
+
+const RECORD_CONTESTS = 4;
+const RECORD_HITS = 3;
+
+// Results are one type's, newest first. Returns the goal one higher, or null when no raise is due.
+export function suggestRaise(results: { goal: number; solvedInContest: number }[], n: number): number | null {
+  const recent = results.slice(0, RECORD_CONTESTS);
+  const hits = recent.filter((r) => goalHit(r.goal, r.solvedInContest)).length;
+  return recent.length === RECORD_CONTESTS && hits >= RECORD_HITS && recent[0].goal < n ? recent[0].goal + 1 : null;
+}
+
+export function upsolveItems<T extends { problemId: string; name: string }>(problems: T[], goal: number, solvedNames: string[]): T[] {
   const solved = new Set(solvedNames);
-  return ordered.slice(0, upsolveTarget(type, ordered.length, rating)).filter((problem) => !solved.has(problem.name));
+  return sortByIndex(problems).slice(0, goal).filter((problem) => !solved.has(problem.name));
 }
 
 const DAY = 86400;

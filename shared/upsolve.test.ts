@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contestType, sortByIndex, upsolveItems, upsolveReminderDue, upsolveTarget, type ContestType } from './upsolve';
+import { contestType, goalFor, goalHit, sortByIndex, suggestRaise, upsolveItems, upsolveReminderDue, upsolveTarget, type ContestType } from './upsolve';
 
 const cases: [ContestType, number, number | null, number][] = [
   ['div4', 8, 1400, 8], ['div4', 8, 1399, 7], ['div4', 8, 1300, 7], ['div4', 8, 1299, 6], ['div4', 8, 1200, 6], ['div4', 8, 1199, 5],
@@ -57,15 +57,60 @@ describe('upsolveItems', () => {
 
   it('orders from A and counts sub-problems separately', () => {
     expect(sortByIndex(round).map((p) => p.problemId)).toEqual(['2000A', '2000B', '2000C', '2000D1', '2000D2', '2000E', '2000F']);
-    expect(upsolveItems('div2', round, 1900, []).map((p) => p.problemId)).toEqual(['2000A', '2000B', '2000C', '2000D1', '2000D2', '2000E']);
+    expect(upsolveItems(round, 6, []).map((p) => p.problemId)).toEqual(['2000A', '2000B', '2000C', '2000D1', '2000D2', '2000E']);
   });
 
   it('leaves out what was solved in the contest', () => {
-    expect(upsolveItems('div2', round, 1400, ['Problem A', 'Problem C']).map((p) => p.problemId)).toEqual(['2000B', '2000D1']);
+    expect(upsolveItems(round, 4, ['Problem A', 'Problem C']).map((p) => p.problemId)).toEqual(['2000B', '2000D1']);
   });
 
   it('gives the same list to someone who skipped the contest', () => {
-    expect(upsolveItems('div2', round, 1400, [])).toHaveLength(4);
+    expect(upsolveItems(round, 4, [])).toHaveLength(4);
+  });
+});
+
+describe('goalFor', () => {
+  it('uses the contest goal, then the default, then the fallback table', () => {
+    expect(goalFor('div2', 7, 1400, 5, 3)).toBe(5);
+    expect(goalFor('div2', 7, 1400, undefined, 3)).toBe(3);
+    expect(goalFor('div2', 7, 1400)).toBe(4);
+  });
+
+  it('clamps to 1 and the number of problems', () => {
+    expect(goalFor('div2', 6, 1400, 9)).toBe(6);
+    expect(goalFor('div2', 6, 1400, 0)).toBe(1);
+    expect(goalFor('div4', 8, 1400, undefined, -2)).toBe(1);
+  });
+
+  it('gives a top Starters finisher every problem', () => {
+    expect(goalFor('starters', 7, null, undefined, undefined, 15)).toBe(7);
+    expect(goalFor('starters', 7, null, undefined, undefined, 40)).toBe(5);
+  });
+});
+
+describe('goalHit', () => {
+  it('hits when every problem inside the goal was solved in the contest', () => {
+    expect(goalHit(4, 4)).toBe(true);
+    expect(goalHit(4, 3)).toBe(false);
+    expect(goalHit(4, 0)).toBe(false);
+  });
+});
+
+describe('suggestRaise', () => {
+  const result = (goal: number, solvedInContest: number) => ({ goal, solvedInContest });
+
+  it('suggests one more when 3 of the last 4 were hit and the goal is below n', () => {
+    expect(suggestRaise([result(3, 3), result(3, 1), result(3, 3), result(3, 3)], 6)).toBe(4);
+  });
+
+  it('stays quiet with fewer than 3 hits, fewer than 4 contests or a goal at n', () => {
+    expect(suggestRaise([result(3, 3), result(3, 1), result(3, 1), result(3, 3)], 6)).toBeNull();
+    expect(suggestRaise([result(3, 3), result(3, 3), result(3, 3)], 6)).toBeNull();
+    expect(suggestRaise([result(6, 6), result(6, 6), result(6, 6), result(6, 6)], 6)).toBeNull();
+  });
+
+  it('only looks at the newest 4', () => {
+    expect(suggestRaise([result(3, 0), result(3, 0), result(3, 3), result(3, 3), result(3, 3), result(3, 3)], 6)).toBeNull();
   });
 });
 
