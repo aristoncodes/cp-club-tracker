@@ -46,3 +46,23 @@ describe('problemRp', () => {
     expect(problemRp('leetcode', null)).toBe(1200);
   });
 });
+
+describe('problemRp on daily judges', () => {
+  it('scores a rated problem like a cf problem of that rating', () => {
+    for (const p of ['cses', 'spoj', 'vjudge', 'uva'] as const) expect(problemRp(p, 1500)).toBe(1500);
+  });
+
+  it('gives an unrated problem 0 points', () => {
+    expect(problemRp('cses', null)).toBe(0);
+    expect(solvePoints(problemRp('spoj', null), 1200, false)).toBe(0);
+  });
+
+  it('uses the CP Ladder estimate when there is no official rating, and the official rating wins', () => {
+    expect(problemRp('uva', null, 1300)).toBe(1300);
+    expect(problemRp('uva', 1500, 1300)).toBe(1500);
+  });
+
+  it('leaves live platforms unchanged by an estimate', () => {
+    expect(problemRp('cf', null, 1500)).toBe(1200);
+  });
+});

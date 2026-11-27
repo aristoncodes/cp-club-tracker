@@ -1,3 +1,4 @@
+import { JUDGES } from './judges';
 import { SETTING_DEFAULTS } from './settings';
 import type { Platform } from './types';
 
@@ -7,7 +8,9 @@ export const CHALLENGE_MIN_RATING = 1400;
 const DEFAULT_RATING = 1200;
 const LEETCODE_RP: Record<string, number> = { Easy: 1000, Medium: 1300, Hard: 1600 };
 
-export function problemRp(platform: Platform, difficulty: number | string | null): number {
+// Daily judges score like a cf problem of the official rating, else the CP Ladder estimate, else 0.
+export function problemRp(platform: Platform, difficulty: number | string | null, estimate?: number | null): number {
+  if (JUDGES[platform].sync === 'daily') return typeof difficulty === 'number' ? difficulty : (estimate ?? 0);
   if (platform === 'leetcode') return LEETCODE_RP[String(difficulty)] ?? DEFAULT_RATING;
   if (typeof difficulty !== 'number') return DEFAULT_RATING;
   if (platform === 'cc') return difficulty - 200;

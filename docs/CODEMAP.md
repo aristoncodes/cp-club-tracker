@@ -24,7 +24,8 @@ Current state and what's left: `PROGRESS.md`.
 
 | File | Holds |
 |---|---|
-| `scoring.ts` | `problemRp`, `solvePoints`, challenge constants |
+| `scoring.ts` | `problemRp` (daily judges score only with an official rating or CP Ladder estimate), `solvePoints`, challenge constants |
+| `judges.ts` | `JUDGES` (name, code, tile, colour, live or daily sync), `normaliseProblemLink`, `mapVjudge` |
 | `contests.ts` | `countsForAttendance`, `SPECIAL_CF_ROUNDS` |
 | `time.ts` | IST helpers: `periodStart`, `istDay`, `formatIST`, `solveStreak`, `weekStrip`, `heatmapWeeks` |
 | `batch.ts` | Joining year ↔ year of study; Coach and Alumni (`MEMBER_CHOICES`, `isTracked`) |

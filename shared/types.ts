@@ -1,4 +1,4 @@
-export type Platform = 'cf' | 'cc' | 'atcoder' | 'leetcode';
+export type Platform = 'cf' | 'cc' | 'atcoder' | 'leetcode' | 'cses' | 'spoj' | 'vjudge' | 'uva';
 export type ContestPlatform = 'cf' | 'cc';
 export type Period = 'day' | 'week' | 'month';
 
