@@ -588,7 +588,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
   - a meta line ("6 problems · CSES, Codeforces, USACO · pushed to 14 members at 6:05 AM");
   - Group select, Due and Bonus fields;
   - the done count (mono) and "Progress →".
-- **Needs a look** (`sun-tint`, only when there's something): unmatched users with mono handles and "Match handles" (sun button); problems that can't be checked automatically.
+- **Needs a look** (`sun-tint`, only when there's something): new assignments still on All members with a group select (sun button "Pick a group"); problems that can't be checked automatically.
 - **When a new one arrives:** four switches.
 - **Empty:** "No assignments on CP Ladder yet." + "New on CP Ladder ↗".
 

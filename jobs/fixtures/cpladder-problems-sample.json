@@ -1,0 +1,219 @@
+[
+ {
+  "id": "cf-edu283911A",
+  "t": "Binary Search",
+  "u": "https://codeforces.com/edu/course/2/lesson/6/1/practice/contest/283911/problem/A",
+  "s": "cf",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "binary_search"
+  ],
+  "ts": [
+   4
+  ],
+  "st": 4,
+  "ld": [
+   1
+  ],
+  "rc": "m",
+  "o": "EDU",
+  "k": "edu283911A"
+ },
+ {
+  "id": "cf-edu307092A",
+  "t": "Merging Arrays",
+  "u": "https://codeforces.com/edu/course/2/lesson/9/1/practice/contest/307092/problem/A",
+  "s": "cf",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "two_pointers",
+   "merge_sort"
+  ],
+  "ts": [
+   4,
+   3
+  ],
+  "st": 4,
+  "ld": [
+   0,
+   1
+  ],
+  "rc": "m",
+  "o": "EDU",
+  "k": "edu307092A"
+ },
+ {
+  "id": "cf-grp219158A",
+  "t": "Say Hello With C++ ",
+  "u": "https://codeforces.com/group/MWSDmqGsZm/contest/219158/problem/A",
+  "s": "cf",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "variables_and_data_types",
+   "intro_to_cpp",
+   "strings"
+  ],
+  "ts": [
+   2,
+   4,
+   2
+  ],
+  "st": 4,
+  "ld": [
+   0
+  ],
+  "rc": "l",
+  "o": "Gym",
+  "k": "grp219158A"
+ },
+ {
+  "id": "cf-grp219158B",
+  "t": "Basic Data Types",
+  "u": "https://codeforces.com/group/MWSDmqGsZm/contest/219158/problem/B",
+  "s": "cf",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "variables_and_data_types"
+  ],
+  "ts": [
+   4
+  ],
+  "st": 4,
+  "ld": [
+   0
+  ],
+  "rc": "l",
+  "o": "Gym",
+  "k": "grp219158B"
+ },
+ {
+  "id": "cf-grp219158C",
+  "t": "Simple Calculator",
+  "u": "https://codeforces.com/group/MWSDmqGsZm/contest/219158/problem/C",
+  "s": "cf",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "operators",
+   "variables_and_data_types"
+  ],
+  "ts": [
+   2,
+   3
+  ],
+  "st": 3,
+  "ld": [
+   0
+  ],
+  "rc": "l",
+  "o": "Gym",
+  "k": "grp219158C"
+ },
+ {
+  "id": "ac-abc061_b",
+  "t": "Counting Roads",
+  "u": "https://atcoder.jp/contests/abc061/tasks/abc061_b",
+  "s": "ac",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "graph_representations"
+  ],
+  "ts": [
+   4
+  ],
+  "st": 4,
+  "ld": [
+   1
+  ],
+  "rc": "m",
+  "k": "abc061_b"
+ },
+ {
+  "id": "ac-abc073_c",
+  "t": "Write and Erase",
+  "u": "https://atcoder.jp/contests/abc073/tasks/abc073_c",
+  "s": "ac",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "set"
+  ],
+  "ts": [
+   3
+  ],
+  "st": 3,
+  "ld": [
+   0
+  ],
+  "rc": "m",
+  "k": "abc073_c"
+ },
+ {
+  "id": "ac-abc079_b",
+  "t": "Lucas Number",
+  "u": "https://atcoder.jp/contests/abc079/tasks/abc079_b",
+  "s": "ac",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "loops"
+  ],
+  "ts": [
+   2
+  ],
+  "st": 2,
+  "ld": [
+   0
+  ],
+  "rc": "m",
+  "k": "abc079_b"
+ },
+ {
+  "id": "lc-find-center-of-star-graph",
+  "t": "Find Center of Star Graph",
+  "u": "https://leetcode.com/problems/find-center-of-star-graph/",
+  "s": "lc",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "graph_representations"
+  ],
+  "ts": [
+   3
+  ],
+  "st": 3,
+  "ld": [
+   1
+  ],
+  "rc": "m",
+  "k": "find-center-of-star-graph"
+ },
+ {
+  "id": "lc-linked-list-cycle",
+  "t": "Linked List Cycle",
+  "u": "https://leetcode.com/problems/linked-list-cycle/",
+  "s": "lc",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "list",
+   "cycle_detection"
+  ],
+  "ts": [
+   4,
+   4
+  ],
+  "st": 4,
+  "ld": [
+   1,
+   3
+  ],
+  "rc": "l",
+  "k": "linked-list-cycle"
+ }
+]

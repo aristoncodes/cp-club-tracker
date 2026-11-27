@@ -158,19 +158,15 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
 62. [x] **Home** (PRD 7).
     - Done when: Home shows the right cards on local D1 for: no handles yet, a pending reason, an open assignment, and nothing due.
 
-### Phase G â€” Learn (blocked until the coach chooses A or B)
+### Phase G â€” Learn
 
-63. [ ] **Content import** (PRD 8.1). Spike first, report what CP Ladder provides, wait.
-    - Blocked: coach picks Option A or B.
+63. [ ] **Content import** (PRD 8.1). Spike done (2026-11-28): `problems.json` is public; ladders, topics, resources and prerequisites come from parsed page data.
     - Done when: topics, graph and resources are static JSON, problems are in D1, and a re-import with no changes writes nothing.
 64. [ ] **Ladders and topic pages** (PRD 8.2).
-    - Blocked: coach picks Option A or B.
     - Done when: for a member with known solves on local D1, ladder progress and topic done marks match a hand count.
 65. [ ] **Problems and Saved** (PRD 8.2, 9.5).
-    - Blocked: coach picks Option A or B.
     - Done when: Problems filters match a hand count and a bookmark shows in Saved.
 66. [ ] **Map** (PRD 8.2).
-    - Blocked: coach picks Option A or B.
     - Done when: topics show done, in progress and not started marks matching a hand count, and selecting one shows what it needs and leads to.
 
 ### Phase H â€” Coach tools
@@ -179,13 +175,11 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: a coach reaches only the coach pages and the Members and Attendance of members in a group targeted by a non-hidden assignment, and every coach write is in the audit log.
 68. [ ] **Groups** (PRD 14.15).
     - Done when: a member who moves up a year or crosses a ladder's rating is in the right group the next day without anyone editing it.
-69. [ ] **CP Ladder assignment sync, backend** (PRD 9.1). Spike first: save a real response as a fixture, report, wait.
-    - Done when: with the fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and unmatched users are listed.
+69. [ ] **CP Ladder assignment sync, backend** (PRD 9.1). Spike done (2026-11-28): fixtures in `jobs/fixtures/cpladder-*.json`.
+    - Done when: with the fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and a new one is flagged until the coach picks a group.
 70. [ ] **Admin â€º Coach â€º Assignments** (PRD 14.16).
-    - Blocked: task 69 spike.
-    - Done when: sync status, Sync now (429 within 10 min), editable group, deadline and bonus, and "Needs a look" work on local D1.
+    - Done when: sync status, Sync now (429 within 10 min), editable group, deadline and bonus, and "Needs a look" (assignments waiting for a group) work on local D1.
 71. [ ] **Member assignment views, pushes and bonus** (PRD 9.1).
-    - Blocked: task 69 spike.
     - Done when: a solve made after arrival gets +3, an older solve ticks off without a bonus, and the new-assignment and reminder pushes reach only the right members.
 72. [ ] **Assignment progress and nudge** (PRD 14.17).
     - Done when: the grid matches a hand count, and a nudge reaches only members who haven't started.
@@ -198,7 +192,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: `normaliseProblemLink`, `mapVjudge` and the scoring cases pass in tests.
 75. [x] **SPOJ adapter.**
     - Done when: the parser returns the solved list from a fixture in `jobs/fixtures/` and the adapter keeps to 1 request/s.
-76. [ ] **VJudge and UVa adapters.** (UVa adapter done; VJudge spike: solved list is public JSON at `/user/solveDetail/<name>`, adapter still to build.) Spike VJudge first (it may sit behind Cloudflare or a login); report before building.
+76. [ ] **VJudge and UVa adapters.** VJudge spike done (2026-11-28): `vjudge.net/user/solveDetail/<name>` is public JSON (no dates), fixture `jobs/fixtures/vjudge-solve-detail.json`. (UVa adapter done; VJudge spike: solved list is public JSON at `/user/solveDetail/<name>`, adapter still to build.) Spike VJudge first (it may sit behind Cloudflare or a login); report before building.
     - Done when: both parsers return the solved lists from fixtures, VJudge problems map to their real judge, and UVa solves carry dates.
 77. [ ] **CSES adapter.** Spike first: confirm a signed-in account can read another user's statistics, report, wait.
     - Blocked: CSES credentials.

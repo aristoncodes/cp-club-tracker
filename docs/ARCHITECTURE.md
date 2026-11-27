@@ -702,7 +702,6 @@ CREATE TABLE assignments (id INTEGER PRIMARY KEY, source TEXT NOT NULL DEFAULT '
   reminders_sent INTEGER NOT NULL DEFAULT 0, last_nudge_at INTEGER, UNIQUE (source, external_id));
 CREATE TABLE assignment_problems (assignment_id INTEGER, platform TEXT, problem_id TEXT, position INTEGER,
   manual INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (assignment_id, platform, problem_id)) WITHOUT ROWID;
-CREATE TABLE cpladder_users (cpladder_id TEXT PRIMARY KEY, cf_handle TEXT, user_id INTEGER);
 CREATE TABLE cpladder_syncs (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER,
   ok INTEGER, summary TEXT);  -- shown on Coach › Assignments
 ALTER TABLE solves ADD COLUMN assignment_bonus INTEGER NOT NULL DEFAULT 0;  -- already inside points
@@ -771,7 +770,6 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 | GET, PATCH | `/admin/coach/assignments(/:id)` | admin, coach | Group, deadline, bonus only |
 | POST | `/admin/coach/assignments/sync` | admin, coach | Dispatches the job; 429 within 10 min |
 | POST | `/admin/coach/assignments/:id/nudge` | admin, coach | Once a day |
-| POST | `/admin/coach/cpladder-users/:id/match` | admin, coach | |
 | POST | `/admin/coach/contest-designer/pick` | admin, coach | Never writes |
 | POST | `/ingest/assignments`, `/ingest/learn` | secret | Writes only changed rows |
 

@@ -123,11 +123,10 @@ One question: "What do I do now?"
 
 ## 8. Learn [new]
 
-Content comes from CP Ladder, read-only. **The coach must choose:**
-- **Option A (preferred):** CP Ladder shares a read-only data feed;
-- **Option B:** we keep our own copy.
-
-Phase G is blocked until then.
+Content comes from CP Ladder's public site, read-only (decided 2026-11-28):
+- problems from its public `/data/problems.json`;
+- ladders, topics, resources and prerequisites parsed from its page data. That format can change with any CP Ladder deploy, so the import fails loudly and keeps the last good copy.
+- Learn pages credit CP Ladder and its sources (USACO Guide, CC BY-NC-SA 4.0; CP-Algorithms; the YouKn0wWho topic list).
 
 **8.1 Content**
 - **Seven ladders:**
@@ -165,14 +164,13 @@ Phase G is blocked until then.
 
 The coach creates assignments **on CP Ladder only**. OOPS.Grind reads them **once a day at 06:00 IST**, plus "Sync now". It never writes to CP Ladder.
 
-- **Sync:** the Worker dispatches the `sync-cpladder` job at 06:00 IST. The job reads the coach's assignments (external id, title, topic, problems with judge and problem id, CP Ladder list, deadline if any) and posts them to `/ingest/assignments`.
+- **Sync:** the Worker dispatches the `sync-cpladder` job at 06:00 IST. The job reads the **public** assignments owned by the coach's CP Ladder account (`cpladder_owner` in `settings`, default `Anshul_Johri`) from `/api/assignments` and `/api/assignments/<id>`: id, title, description, problems (judge and problem id) and last update. It posts them to `/ingest/assignments`. CP Ladder has no deadlines, groups or assignees, and only public assignments can be read, so the coach publishes the ones meant for the club.
 - **New assignment:**
-  - Created and mapped to an OOPS.Grind group: the same name, else the same handles, else All members, flagged under "Needs a look".
+  - Created for All members and flagged under "Needs a look", so the coach can pick the group.
   - The "New assignment" push is queued for about 5 minutes later, so a coach can still fix the group.
   - With no deadline on CP Ladder, it's due 7 days after it arrives.
 - **Changed:** title and problems update in place, and added problems trigger one push. A removed problem disappears; bonus already earned stays.
 - **Gone from CP Ladder:** hidden from members. Points earned stay.
-- **User matching:** by Codeforces handle. Unmatched CP Ladder users are listed under "Needs a look" for an admin or coach to match by hand.
 - **What OOPS.Grind sets:** group, deadline and bonus (editable on the admin page), pushes, the Home card, progress and nudges.
 - **Bonus:**
   - default **+3 per problem** (from `settings`);
@@ -186,7 +184,7 @@ The coach creates assignments **on CP Ladder only**. OOPS.Grind reads them **onc
 - **Reminders:** 2 days before the deadline and at 20:00 IST on the last day, only to members with problems left.
 - **Progress** is a join of the assignment's problems with solves (and logged problems for `manual` ones). It is never stored.
 
-*Done when:* with a saved CP Ladder response as a fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, unmatched users are listed, and a solve made after arrival gets +3 while an older solve ticks it off without a bonus.
+*Done when:* with a saved CP Ladder response as a fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and a solve made after arrival gets +3 while an older solve ticks it off without a bonus.
 
 ### 9.2 Daily: problem of the day [live]
 
@@ -636,6 +634,7 @@ Every number lives here, with a save bar. Saving is logged. Changes apply from 0
 | | Sync time | 06:00 |
 | | Sync now cooldown | 10 min |
 | | Nudge limit | 1 per assignment per day |
+| | CP Ladder owner | `Anshul_Johri` |
 | Fairness | Max solves per day | 30 |
 | | Fast hard solves | 3 in 20 min |
 | | Matching solves window | 10 min |
@@ -667,7 +666,7 @@ A read-only mirror of CP Ladder (rules in 9.1).
   - a meta line with problems, judges and who was pushed;
   - editable group, deadline and bonus;
   - the done count, and Progress →.
-- **Needs a look:** unmatched CP Ladder users (Match handles), and problems that can't be checked automatically.
+- **Needs a look:** new assignments still on All members (pick a group), and problems that can't be checked automatically.
 - **When a new one arrives:** switches for push right away, reminders, the 7-day default deadline, and showing on Home.
 
 ### 14.17 Coach › Assignment progress [new]
@@ -731,7 +730,9 @@ Members in an exam week get no contest, POTD or upsolve reminders. Every push go
 | Topic | Decision |
 |---|---|
 | Where assignments are created | On CP Ladder only. OOPS.Grind never creates or edits an assignment's problems and never writes to CP Ladder |
-| Learn content | Read-only from CP Ladder; Option A (a feed) preferred over Option B (our own copy) |
+| Learn content | Read-only from CP Ladder's public site: `problems.json` plus parsed page data for ladders, topics, resources and prerequisites |
+| Assignment source | Public assignments owned by the coach's CP Ladder account; no user matching, since CP Ladder exposes no assignees |
+| CP Ladder estimates | Count for points on daily judges, at every confidence level |
 | New judges' verification | Coordinator approval; none of these sites gives a reliable self-check |
 | CSES access | CSES statistics pages need a login, so the job signs in with a club CSES account (GitHub secrets) |
 | Points on daily judges | Only when rated (official or CP Ladder estimate) |
@@ -754,9 +755,9 @@ Members in an exam week get no contest, POTD or upsolve reminders. Every push go
 
 ## 19. Open questions
 
-- [ ] **Coach:** Learn content via Option A (a read-only feed) or Option B (our own copy)?
-- [ ] **Coach:** what does CP Ladder's assignments page load (deadline, list or group, problem ids), may a daily job read it, and does it need a token?
-- [ ] **Coach:** may CP Ladder's estimated ratings count for points?
+- [x] Learn content: read CP Ladder's public data (see 8).
+- [x] Assignments: public `/api/assignments`, no login; no deadlines, groups or assignees (see 9.1).
+- [x] CP Ladder's estimated ratings count for points, at every confidence level.
 - [ ] Assignment bonus: +3 per problem?
 - [ ] Should LeetCode browser imports count after approval?
 - [ ] Can a signed-in CSES account read another user's statistics page? (Test first.)
@@ -789,8 +790,8 @@ Phases A–D (add-ons) and the admin redesign are written. Their remaining real-
 61. **App tabs** (6).
 62. **Home** (7).
 
-### Phase G — Learn (blocked until the coach chooses A or B)
-63. **Content import** (8.1). Spike first, and report what CP Ladder provides.
+### Phase G — Learn
+63. **Content import** (8.1). Spike done: `problems.json` plus parsed page data.
 64. **Ladders and topic pages** (8.2).
 65. **Problems and Saved** (8.2, 9.5).
 66. **Map** (8.2).
@@ -798,7 +799,7 @@ Phases A–D (add-ons) and the admin redesign are written. Their remaining real-
 ### Phase H — Coach tools
 67. **Coach role** (3, 14).
 68. **Groups** (14.15).
-69. **CP Ladder assignment sync, backend** (9.1). Spike first: save a real response as a fixture and report.
+69. **CP Ladder assignment sync, backend** (9.1). Spike done: fixtures in `jobs/fixtures/cpladder-*.json`.
 70. **Admin › Coach › Assignments** (14.16).
 71. **Member assignment views, pushes and bonus** (9.1).
 72. **Assignment progress and nudge** (14.17).

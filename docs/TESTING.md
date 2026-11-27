@@ -110,7 +110,7 @@ These run in `api/src/admin.integration.test.ts`, which starts the real Worker o
 - **`shared/upsolve.ts`:** `goalFor` (contest goal, else default, else fallback table, clamped to 1…n), `goalHit` and `suggestRaise` (3 of the last 4 hit, goal below n).
 - **`shared/judges.ts`:** `normaliseProblemLink` for each judge's link forms and for unknown links; `mapVjudge` for each remote judge.
 - **Adapters:** each parser (`cses`, `spoj`, `vjudge`, `uva`, `cpladder`) on a fixture in `jobs/fixtures/`.
-- **`/ingest/assignments`** (integration): new, changed, gone and unmatched.
+- **`/ingest/assignments`** (integration): new (flagged for a group), changed, gone and unchanged.
 - **Assignment bonus window:** a solve after arrival and before the deadline gets the bonus; an older solve ticks the problem off with no bonus.
 - **Logged problems:** 0 points; a duplicate is refused; owner only; a synced solve deletes the logged row; a manual assignment problem is ticked off; the 30 a day limit.
 - **Upsolve goal lock:** 409 after the contest starts.
