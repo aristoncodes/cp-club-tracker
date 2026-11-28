@@ -409,7 +409,12 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 - **Side:**
   - **"Biggest gaps to <rank>":** per category the name, mono `you/benchmark`, a bar and "N to go" in the bar's colour (pink under 40%, sun under 70%, lime), and "Practise →" (Problems filtered to that category's topic and the target band); the footnote names how many members the benchmark comes from and the strongest categories;
   - **"Your plan":** problems a day 2–5 (the selected pill is white), a rest day select, a target select, and the outline button "Rebuild this week's plan".
-- **Mobile:** the side cards move under the plan and the day cards stack. The app has no plan screen yet.
+- **Mobile:** the side cards move under the plan and the day cards stack.
+
+**App · Learn (`app/(tabs)/learn.tsx`)**
+- A segmented control under the title: Ladders (unchanged) · Problems · My plan. The pushed Topic screen has "Add to my plan →" (shows "Added to <day>." with a link to My plan, or the API's message, such as the 409 "No unsolved problems left in that topic").
+- **Problems** is a `FlatList` with the title, tabs and filters as its header; 30 more load on `onEndReached`. Quick picks are a horizontal row of pills (one lime). Under the search field the filter pills (Ladder, Rating, Topic, Status, Judge, Stars) wrap and each opens a bottom sheet of choices (`SelectPill`); a set filter has the lime-tint look. Then "n match · Clear all" with Hide ratings, and a Sort pill (includes Shuffle). Each problem is a card: status circle, bold name (solved rows 60% opacity, struck), ESSENTIAL / IN ASSIGNMENT tags, judge code and mono ID, up to two topics and +N, stars, "N solved" or "Nobody yet", rating chip (`~` estimated, `?` hidden) and a bookmark. Tapping the card opens the problem link.
+- **My plan** is one scroll: the target card (rank in its rating colour, "+N to go · peak X", a lime progress track from the previous rank with a ring marker and flag, and the 76 px week ring from `react-native-svg`), "Week of <date>", seven stacked day cards as on the web (today has the violet border and the one lime "Start <problem>" button; past days at 75% with a done / planned score), the "Biggest gaps to <rank>" card whose "Practise →" opens Problems with that topic and the target band, and the "Your plan" card (problems a day, rest day and target sheets, outline "Rebuild this week's plan"). A week with no plan is built once on the first visit.
 
 ## 9. Practice
 

@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { divisionLabel } from 'shared/divisions';
 import { HANDLE_HELP } from 'shared/judges';
 import type { Platform } from 'shared/types';
@@ -133,12 +133,38 @@ const PILLS = {
   lime: { backgroundColor: theme.limeTint, color: theme.lime },
   sun: { backgroundColor: theme.sunTint, color: theme.sunText },
   pink: { backgroundColor: theme.pinkTint, color: theme.pinkText },
+  violet: { backgroundColor: theme.violetTint, color: theme.violetSoft },
   muted: { backgroundColor: theme.card2, color: theme.muted },
 };
 
 export function Pill({ tone, label }: { tone: keyof typeof PILLS; label: string }) {
   const { backgroundColor, color } = PILLS[tone];
   return <View style={[styles.pill, { backgroundColor }]}><Text style={[styles.pillText, { color }]}>{label}</Text></View>;
+}
+
+// A pill that opens a bottom sheet of choices. With `empty`, the sheet starts with "Any" and a chosen value lights the pill.
+export function SelectPill({ label, value, options, empty, onChange }: { label: string; value: string; options: [string, string][]; empty?: string; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const active = empty !== undefined && value !== empty;
+  const current = options.find(([v]) => v === value)?.[1];
+  return (
+    <>
+      <Pressable accessibilityRole="button" style={[styles.select, active && styles.selectOn]} onPress={() => setOpen(true)}>
+        <Text style={[styles.selectText, active && { color: theme.lime }]} numberOfLines={1}>{current ? `${label}: ${current}` : label}</Text>
+      </Pressable>
+      <Modal transparent animationType="slide" visible={open} onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close" />
+        <ScrollView style={styles.sheet} contentContainerStyle={styles.sheetContent}>
+          <Text style={common.heading}>{label}</Text>
+          {(empty === undefined ? options : [[empty, 'Any'] as [string, string], ...options]).map(([v, text]) => (
+            <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === value }} style={styles.option} onPress={() => { onChange(v); setOpen(false); }}>
+              <Text style={[common.text, v === value && { color: theme.lime, fontFamily: theme.font.bold }]}>{text}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </Modal>
+    </>
+  );
 }
 
 export function StandingTags({ division, practiceActive }: { division: number; practiceActive: boolean }) {
@@ -263,6 +289,13 @@ const styles = StyleSheet.create({
   headerCentred: { flex: 1, textAlign: 'center', color: theme.text, fontFamily: theme.font.bold, fontSize: 16 },
   pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   pillText: { fontFamily: theme.font.bold, fontSize: 11 },
+  select: { minHeight: 40, maxWidth: '100%', paddingHorizontal: 14, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.card2 },
+  selectOn: { borderColor: theme.limeLine, backgroundColor: theme.limeTint },
+  selectText: { color: theme.muted, fontFamily: theme.font.bold, fontSize: 13 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheet: { flexGrow: 0, maxHeight: '70%', borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: theme.card },
+  sheetContent: { padding: theme.gutter, paddingBottom: 28 },
+  option: { minHeight: 48, justifyContent: 'center' },
   toggle: { width: 52, height: 30, padding: 3, borderRadius: 15 },
   knob: { width: 24, height: 24, borderRadius: 12 },
   contestRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56 },

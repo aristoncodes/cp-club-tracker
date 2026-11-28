@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LADDERS, topicState, type Resource } from 'shared/learn';
+import { DAY_NAMES } from 'shared/plan';
 import { api } from '../../lib/api';
 import { Mark, openTopic, ProblemRow, Stars, useLearn, type TopicProblem } from '../../lib/learn-cards';
 import { Avatar, common, ScreenHeader } from '../../lib/ui';
@@ -19,11 +20,14 @@ export default function Topic() {
   const [data, setData] = useState<TopicData | null>(null);
   const [shown, setShown] = useState(SHOWN);
   const [failed, setFailed] = useState('');
+  const [planned, setPlanned] = useState('');
 
   useEffect(() => {
     api<Record<string, Resource[]>>('/learn/content/resources').then((all) => setResources(all[id] ?? [])).catch((err: Error) => setFailed(err.message));
     api<TopicData>(`/learn/topic/${id}`).then(setData).catch((err: Error) => setFailed(err.message));
   }, [id]);
+
+  const addToPlan = () => api<{ day: number }>('/learn/plan/topic', 'POST', { topicId: id }).then(({ day }) => setPlanned(`Added to ${DAY_NAMES[day]}.`)).catch((err: Error) => setPlanned(err.message));
 
   const topic = content?.topics.find((t) => t.id === id);
   const needs = topic ? content!.topics.filter((t) => topic.needs.includes(t.id)) : [];
@@ -68,6 +72,10 @@ export default function Topic() {
             {needs.length ? links(needs) : <Text style={common.muted}>Nothing. Start here.</Text>}
             <Text style={common.label}>UNLOCKS NEXT</Text>
             {unlocks.length ? links(unlocks) : <Text style={common.muted}>Nothing further.</Text>}
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={addToPlan}><Text style={common.link}>Add to my plan →</Text></Pressable>
+            {planned ? (
+              <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/learn', params: { view: 'plan' } })}><Text style={common.small}>{planned}{planned.startsWith('Added') ? ' See my plan' : ''}</Text></Pressable>
+            ) : null}
           </View>
           {data ? (
             <View style={common.card}>
