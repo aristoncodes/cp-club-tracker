@@ -89,7 +89,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 |---|---|
 | `lib.ts` | `politeFetch`, ingest helpers, `healthProblems` |
 | `adapters/{cf,cc,atcoder,leetcode}.ts` | Fetch and parse per platform; tests use `fixtures/` |
-| `adapters/spoj.ts`, `adapters/uva.ts` | Daily judges: SPOJ profile page (no dates; caller sets `solvedAt`), UVa via uHunt (first AC per problem, real times; `/api/p` read once). Not wired to a job until task 78. Tested in `adapters/judges.test.ts` |
+| `adapters/spoj.ts`, `adapters/uva.ts`, `adapters/vjudge.ts` | Daily judges: SPOJ profile page (no dates; caller sets `solvedAt`), UVa via uHunt (first AC per problem, real times; `/api/p` read once), VJudge `solveDetail` JSON (no dates; `mapVjudge` puts a problem on its real judge with `via: 'vjudge'`). Tested in `adapters/judges.test.ts` |
 | `sync-contests.ts` | Contest list |
 | `sync-solves.ts` | CodeChef, LeetCode or AtCoder solves (one platform per matrix job); active members every run, others daily |
 | `sync-problemset.ts` | Problems, rounds, full history import, and nightly CodeChef/AtCoder/LeetCode ratings |
