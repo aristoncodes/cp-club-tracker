@@ -180,7 +180,7 @@ function AvatarMenu({ me }: { me: Me }) {
         <div onClick={() => setOpen(false)} className="absolute right-0 z-30 mt-2 w-48 overflow-hidden rounded-[20px] border border-line bg-card py-1">
           <Link to="/profile" className={item}>Profile</Link>
           <Link to="/settings" className={item}>Settings</Link>
-          {me.user.role === 'admin' && <Link to="/admin" className={item}>Admin</Link>}
+          {me.user.role !== 'student' && <Link to="/admin" className={item}>Admin</Link>}
           <button onClick={signOut} className={`${item} text-pink-text`}>Sign out</button>
         </div>
       )}

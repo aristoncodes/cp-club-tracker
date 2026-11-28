@@ -796,7 +796,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 - **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
 - **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes. Rows older than 2 days are pruned.
 - **Club virtual standings** read Codeforces only. A designed set's standings use one `user.status` call per participant through `cf-queue.ts` (2 s gap).
-- **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment.
+- **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment. `coachScope` in `api/src/coach.ts` is the one place that says so; until the `assignments` table exists (0028) it returns nobody. Group rules are JSON in `groups.rule` (`{"year":1}`, `{"min":1200,"max":1399}`, `{"unrated":true}`); ladder ranges follow PRD 8.1, with L0 = unrated.
 - **Daily-judge solves** score 0 until the problem has an official rating or an imported CP Ladder estimate.
 - **Live-behaviour changes** the PRD and DESIGN require (code changes inside the listed task):
   - Result pushes about 20 minutes after the end instead of 15 (`VERIFY_DELAY`, task 57).

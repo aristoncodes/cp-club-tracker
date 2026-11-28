@@ -82,12 +82,13 @@ adminRoutes.delete('/users/:id', async (c) => {
   const target = await db.prepare('SELECT email, name, role FROM users WHERE id = ?').bind(id).first<{ email: string; name: string; role: string }>();
   if (!target) return c.json({ error: 'User not found' }, 404);
   if (target.role === 'admin') return c.json({ error: 'Remove their admin role first' }, 400);
-  const own = ['attendance', 'handles', 'push_tokens', 'solves', 'push_log', 'upsolves', 'cf_history', 'potd_reveals', 'goals', 'badges', 'virtual_results', 'admin_notes', 'at_risk', 'fairness_flags', 'nudges', 'point_adjustments', 'session_checkins', 'deletion_requests'];
+  const own = ['attendance', 'handles', 'push_tokens', 'solves', 'push_log', 'upsolves', 'cf_history', 'potd_reveals', 'goals', 'badges', 'virtual_results', 'admin_notes', 'at_risk', 'fairness_flags', 'nudges', 'point_adjustments', 'session_checkins', 'deletion_requests', 'group_members'];
   try {
     await adminWrite(c, { area: 'members', action: 'delete account', target: target.email, before: target.name }, [
       ...own.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),
       db.prepare('DELETE FROM duels WHERE ?1 IN (challenger_id, opponent_id)').bind(id),
       db.prepare('UPDATE member_of_month SET user_id = CASE WHEN user_id = ?1 THEN NULL ELSE user_id END, auto_user_id = CASE WHEN auto_user_id = ?1 THEN NULL ELSE auto_user_id END WHERE ?1 IN (user_id, auto_user_id)').bind(id),
+      db.prepare('UPDATE groups SET created_by = NULL WHERE created_by = ?').bind(id),
       db.prepare('UPDATE users SET rival_id = NULL WHERE rival_id = ?').bind(id),
       db.prepare('DELETE FROM users WHERE id = ?').bind(id),
     ]);
@@ -112,11 +113,11 @@ adminRoutes.patch('/users/:id', async (c) => {
   const me = c.get('user');
   const body = await c.req.json<{ role?: string; active?: boolean; username?: string }>();
   const { role, active } = body;
-  if (role !== undefined && role !== 'student' && role !== 'admin') return c.json({ error: 'Invalid role' }, 400);
+  if (role !== undefined && role !== 'student' && role !== 'coach' && role !== 'admin') return c.json({ error: 'Invalid role' }, 400);
   const target = await db.prepare('SELECT id, email, username, role, active FROM users WHERE id = ?').bind(id).first<{ id: number; email: string; username: string | null; role: string; active: number }>();
   if (!target) return c.json({ error: 'User not found' }, 404);
   if (id === me.id && (role !== undefined || active === false)) return c.json({ error: "You can't change your own access" }, 400);
-  if (role === 'student' && target.role === 'admin') {
+  if (role !== undefined && role !== 'admin' && target.role === 'admin') {
     if (isOwner(c.env, target.email)) return c.json({ error: 'This admin is set in ADMIN_EMAILS, so signing in would make them an admin again' }, 400);
     const admins = await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND active = 1`).first<{ n: number }>();
     if ((admins?.n ?? 0) <= 1) return c.json({ error: "You can't remove the last admin" }, 400);
@@ -127,7 +128,7 @@ adminRoutes.patch('/users/:id', async (c) => {
   const before = { role: target.role, active: target.active, username: target.username };
   const after = { role: role ?? target.role, active: active === undefined ? target.active : active ? 1 : 0, username: username ?? target.username };
   const area = role !== undefined ? 'admins' : 'members';
-  const action = role !== undefined ? (role === 'admin' ? 'made admin' : 'removed admin') : active === false ? 'deactivated' : active === true ? 'reactivated' : 'changed username';
+  const action = role !== undefined ? (role === 'student' ? `removed ${target.role}` : `made ${role}`) : active === false ? 'deactivated' : active === true ? 'reactivated' : 'changed username';
   try {
     await adminWrite(c, { area, action, target: target.email, before, after }, [
       db

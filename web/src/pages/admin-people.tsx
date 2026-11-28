@@ -74,6 +74,7 @@ export function Students() {
                 <span className="font-normal text-muted">{memberLabel(user.kind, user.batchYear, now)}</span>
                 <Chip tone={user.active ? 'ok' : 'plain'}>{user.active ? 'Active' : 'Deactivated'}</Chip>
                 {user.role === 'admin' && <Chip tone="admin">Admin</Chip>}
+                {user.role === 'coach' && <Chip tone="admin">Coach</Chip>}
               </p>
               <p className="truncate text-xs text-muted">{user.email}{user.username ? <> · <span className="handle text-violet-soft">@{user.username}</span></> : ''}</p>
             </div>
@@ -169,6 +170,8 @@ function MemberDrawer({ member, onClose, onChange }: { member: Member; onClose: 
               </p>
             ))}
           </div>
+          {me.user.role === 'admin' && (
+            <>
           <label className="flex flex-col gap-1">
             <span className="label">Note to the member (shown on their profile; saving a change pushes it)</span>
             <textarea className={`${fieldClass} h-24 py-2`} value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} />
@@ -180,8 +183,12 @@ function MemberDrawer({ member, onClose, onChange }: { member: Member; onClose: 
           {member.id !== me.user.id && (
             <div className="flex flex-wrap gap-2 border-t border-line pt-3">
               <AButton variant="danger" small onClick={() => act.run(() => api(`/admin/users/${member.id}`, 'PATCH', { active: !member.active }))}>{member.active ? 'Deactivate' : 'Reactivate'}</AButton>
+              {member.role === 'student' && <AButton variant="secondary" small onClick={() => act.run(() => api(`/admin/users/${member.id}`, 'PATCH', { role: 'coach' }))}>Make coach</AButton>}
+              {member.role === 'coach' && <AButton variant="secondary" small onClick={() => act.run(() => api(`/admin/users/${member.id}`, 'PATCH', { role: 'student' }))}>Remove coach</AButton>}
               {member.role !== 'admin' && <AButton variant="secondary" small onClick={() => act.run(() => api(`/admin/users/${member.id}`, 'PATCH', { role: 'admin' }))}>Make admin</AButton>}
             </div>
+          )}
+            </>
           )}
           {act.error && <ErrorText>{act.error}</ErrorText>}
         </>

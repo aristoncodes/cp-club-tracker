@@ -3,6 +3,7 @@ import { periodStart } from 'shared/time';
 import { adminWrite } from './admin-write';
 import { AT_RISK_VISIBLE } from './admin-jobs';
 import type { AppEnv } from './auth';
+import { coachScope } from './coach';
 import { pushUsers } from './push';
 import { trackedMember } from './records';
 import { getSettings } from './settings';
@@ -62,12 +63,15 @@ adminClubRoutes.get('/members', async (c) => {
        (SELECT COUNT(*) FROM attendance a JOIN contests k ON k.id = a.contest_id WHERE a.user_id = u.id AND k.counts = 1 AND a.status = 'present') AS present,
        (SELECT COUNT(*) FROM attendance a JOIN contests k ON k.id = a.contest_id WHERE a.user_id = u.id AND k.counts = 1 AND a.status IN ('present','absent')) AS total
      FROM users u WHERE u.name != '' ORDER BY u.name`,
-  ).all();
-  return c.json(results);
+  ).all<{ id: number }>();
+  const scope = await coachScope(c);
+  return c.json(scope ? results.filter((row) => scope.has(row.id)) : results);
 });
 
 adminClubRoutes.get('/members/:id', async (c) => {
   const id = Number(c.req.param('id'));
+  const scope = await coachScope(c);
+  if (scope && !scope.has(id)) return c.json({ error: 'Member not found' }, 404);
   const db = c.env.DB;
   const [stats, contests, handles, note] = await db.batch<Record<string, unknown>>([
     db
@@ -177,6 +181,7 @@ adminClubRoutes.get('/attendance', async (c) => {
   const batch = Number(c.req.query('batch')) || null;
   const db = c.env.DB;
   const now = clock();
+  const scope = await coachScope(c);
   const [contests, students, cells, exam] = await db.batch([
     db
       .prepare(`SELECT id, platform, source, name, start_at AS startAt, counts, mandatory FROM contests WHERE start_at >= ?1 AND start_at <= ?2 AND (?3 IS NULL OR platform = ?3) ORDER BY start_at`)
@@ -190,7 +195,8 @@ adminClubRoutes.get('/attendance', async (c) => {
       .bind(from, to, platform),
     db.prepare('SELECT name, to_at AS toAt FROM exam_weeks WHERE from_at <= ?1 AND to_at >= ?1 LIMIT 1').bind(now),
   ]);
-  return c.json({ contests: contests.results, students: students.results, cells: cells.results, examWeek: exam.results[0] ?? null });
+  const keep = (id: number) => !scope || scope.has(id);
+  return c.json({ contests: contests.results, students: (students.results as { id: number }[]).filter((row) => keep(row.id)), cells: (cells.results as { userId: number }[]).filter((row) => keep(row.userId)), examWeek: exam.results[0] ?? null });
 });
 
 // A manual entry always wins: finishContest only touches rows with manual = 0.

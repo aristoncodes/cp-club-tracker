@@ -28,6 +28,7 @@ Current state and what's left: `PROGRESS.md`.
 | `judges.ts` | `JUDGES` (name, code, tile, colour, live or daily sync), `normaliseProblemLink`, `mapVjudge` |
 | `contests.ts` | `countsForAttendance`, `SPECIAL_CF_ROUNDS` |
 | `time.ts` | IST helpers: `periodStart`, `istDay`, `formatIST`, `solveStreak`, `weekStrip`, `heatmapWeeks` |
+| `groups.ts` | `groupMembers(group, users, now, picked)`: members of a rule or custom group, computed at read time |
 | `batch.ts` | Joining year ↔ year of study; Coach and Alumni (`MEMBER_CHOICES`, `isTracked`) |
 | `reasons.ts` | Absence reasons, `contestResult` |
 | `rating-color.ts` | `ratingColor` |
@@ -47,7 +48,7 @@ Current state and what's left: `PROGRESS.md`.
 | File | Routes | Also holds |
 |---|---|---|
 | `index.ts` | `/health`, `/app-version`, mounts everything | Exports `fetch` and `scheduled` |
-| `auth.ts` | | `requireUser`, `requireAdmin`, `USER_COLUMNS`, `Bindings` |
+| `auth.ts` | | `requireUser`, `requireStaff` (coach pages and GET members/attendance for coaches, admin for the rest of `/admin/*`), `USER_COLUMNS`, `Bindings` |
 | `accounts.ts` | `/auth/*` | Username and onboarding rules |
 | `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
 | `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
@@ -60,6 +61,7 @@ Current state and what's left: `PROGRESS.md`.
 | `recap.ts` | `/recap` | `sendRecapPush` |
 | `virtuals.ts` | `/virtuals`, `/admin/virtuals` | `nextVirtualRead`, `recordVirtual`, `finishVirtual` |
 | `digest.ts` | `/admin/digest` | |
+| `coach.ts` | | `loadGroups`; `coachScope`: the members a coach may see (null for admins) |
 | `admin-club.ts` | `/admin/` overview, members, at-risk, attendance, exam-weeks, contests, sessions | |
 | `admin-engage.ts` | `/admin/` engagement, fairness, seasons, member-of-month, reports, rules | |
 | `admin-jobs.ts` | | Nightly at-risk, fairness, stats; member of the month; season freeze; session reminders; `inExamWeek` |
@@ -74,7 +76,7 @@ Current state and what's left: `PROGRESS.md`.
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
 
-Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue.
+Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0024` coach (users rebuilt for the `coach` role; `groups`, `group_members`, `group_handles` and the built-in groups).
 
 Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test.ts` runs the real Worker on a throwaway local D1, and adds about 2 minutes to `pnpm -r test`.
 
@@ -100,7 +102,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 - `ui.tsx`: shared pieces (`Button`, `Card`, `Banner`, `Tabs`, `SectionLayout` (header + link tabs for a section), `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
 - `api.ts`: `api()`, `signOut()` and shared types. `index.css`: tokens.
 - URLs: `/learn`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
-- `pages/`: `home`, `learn`, `leaderboard`, `practice` (Assignments, Daily, Upsolves, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
+- `pages/`: `home`, `learn`, `leaderboard`, `practice` (Assignments, Daily, Upsolves, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins; admins make coaches on Members), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
 
 ## app/ (Expo; pushed screens use the same paths as web where possible)
 

@@ -5,7 +5,7 @@ import { adminClubRoutes } from './admin-club';
 import { adminEngageRoutes } from './admin-engage';
 import { accountRoutes } from './accounts';
 import { adminAnnouncementRoutes, announcementRoutes } from './announcements';
-import { requireAdmin, requireUser, type AppEnv, type Bindings } from './auth';
+import { requireStaff, requireUser, type AppEnv, type Bindings } from './auth';
 import { badgeRoutes } from './badges';
 import { runCron } from './cron';
 import { digestRoutes } from './digest';
@@ -40,7 +40,7 @@ app.get('/app-version', (c) =>
 
 app.route('/auth', accountRoutes);
 app.route('/ingest', ingestRoutes);
-app.use('/admin/*', requireUser, requireAdmin);
+app.use('/admin/*', requireUser, requireStaff);
 app.route('/admin', adminClubRoutes);
 app.route('/admin', adminEngageRoutes);
 app.route('/admin/announcements', adminAnnouncementRoutes);

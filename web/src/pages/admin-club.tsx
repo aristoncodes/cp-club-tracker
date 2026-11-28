@@ -4,7 +4,7 @@ import { STUDY_YEARS, batchForStudyYear, studyYearLabel } from 'shared/batch';
 import { REASONS } from 'shared/reasons';
 import { formatIST, IST_OFFSET, timeAgo } from 'shared/time';
 import { api } from '../api';
-import { Avatar, CellMark, ErrorText, ProgressBar, useLoad } from '../ui';
+import { Avatar, CellMark, ErrorText, ProgressBar, useLoad, useMe } from '../ui';
 import { AButton, AToggle, ATable, Chip, fieldClass, istInputToUnix, Modal, PageHeader, PlatformChip, Segmented, unixToIstDate, useAct } from './admin-ui';
 
 const DAY = 86400;
@@ -304,6 +304,7 @@ function EditPanel({ student, contest, cell, onClose, onSaved }: { student: Grid
 }
 
 export function Attendance() {
+  const { me } = useMe();
   const now = Math.floor(Date.now() / 1000);
   const [from, setFrom] = useState(istDate(now - 30 * DAY));
   const [to, setTo] = useState(istDate(now + 14 * DAY));
@@ -439,7 +440,7 @@ export function Attendance() {
             {counted.length === 0 && <p className="p-4 text-muted">No counted contests in this range.</p>}
           </div>
           <div className="flex w-full shrink-0 flex-col gap-3 xl:sticky xl:top-4 xl:w-[320px]">
-            {open?.student && open.contest && <EditPanel student={open.student} contest={open.contest} cell={cellOf(open.student.id, open.contest.id)} onClose={() => setSelected(null)} onSaved={reload} />}
+            {me.user.role === 'admin' && open?.student && open.contest && <EditPanel student={open.student} contest={open.contest} cell={cellOf(open.student.id, open.contest.id)} onClose={() => setSelected(null)} onSaved={reload} />}
             <ReasonBreakdown cells={countedCells} contests={counted} students={data.students} />
           </div>
         </div>

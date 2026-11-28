@@ -249,7 +249,7 @@ export function Profile() {
         </div>
         {!own && <RivalButton id={profile.id} current={me.user.rivalId === profile.id} onChange={reloadMe} />}
         {own && <Link to="/settings" className="lift inline-flex h-11 items-center gap-2 rounded-full border-2 border-line px-5 font-bold"><Gear />Settings</Link>}
-        {own && me.user.role === 'admin' && <Link to="/admin" className="lift inline-flex h-11 items-center rounded-full border-2 border-line px-5 font-bold sm:hidden">Admin</Link>}
+        {own && me.user.role !== 'student' && <Link to="/admin" className="lift inline-flex h-11 items-center rounded-full border-2 border-line px-5 font-bold sm:hidden">Admin</Link>}
       </div>
       {own && <CoordinatorNote />}
       {own && <PointNotices />}
