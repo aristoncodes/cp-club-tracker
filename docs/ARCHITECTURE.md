@@ -702,16 +702,20 @@ CREATE TABLE groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
 CREATE TABLE group_members (group_id INTEGER, user_id INTEGER, PRIMARY KEY (group_id, user_id)) WITHOUT ROWID;
 CREATE TABLE group_handles (group_id INTEGER, cf_handle TEXT, PRIMARY KEY (group_id, cf_handle)) WITHOUT ROWID;
 
--- assignments (0028, tasks 69-72). The coach's CP Ladder username is the `cpladder_owner` setting
+-- assignments (0028, tasks 69-72). due_at is the IST midnight that ends the last day (NULL = no deadline); flagged = 'group' until the coach picks a group; reminders_sent is a bitmask (1 = 2 days before, 2 = last day)
 CREATE TABLE assignments (id INTEGER PRIMARY KEY, source TEXT NOT NULL DEFAULT 'cpladder', external_id TEXT NOT NULL,
-  title TEXT NOT NULL, topic_id TEXT, group_id INTEGER NOT NULL, due_at INTEGER NOT NULL, bonus INTEGER NOT NULL,
+  title TEXT NOT NULL, group_id INTEGER NOT NULL, due_at INTEGER, bonus INTEGER NOT NULL,
   arrived_at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, flagged TEXT, sent_at INTEGER,
   reminders_sent INTEGER NOT NULL DEFAULT 0, last_nudge_at INTEGER, UNIQUE (source, external_id));
 CREATE TABLE assignment_problems (assignment_id INTEGER, platform TEXT, problem_id TEXT, position INTEGER,
-  manual INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (assignment_id, platform, problem_id)) WITHOUT ROWID;
+  manual INTEGER NOT NULL DEFAULT 0, added_at INTEGER NOT NULL, PRIMARY KEY (assignment_id, platform, problem_id)) WITHOUT ROWID;
 CREATE TABLE cpladder_syncs (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER,
-  ok INTEGER, summary TEXT);  -- shown on Coach › Assignments
+  ok INTEGER, summary TEXT, error TEXT);  -- summary: JSON {new, changed, unchanged, gone, problems, added}; shown on Coach > Assignments
 ALTER TABLE solves ADD COLUMN assignment_bonus INTEGER NOT NULL DEFAULT 0;  -- already inside points
+ALTER TABLE users ADD COLUMN notify_assignments INTEGER NOT NULL DEFAULT 1;
+-- settings rows: assignment_bonus, assignment_default_days, assignment_sync_minute, assignment_sync_until_minute, assignment_sync_cooldown_minutes,
+-- assignment_push_delay_minutes, assignment_reminder_days, assignment_reminder_minute, assignment_stuck_percent, the four switches assignment_push / _reminders / _default_due / _home,
+-- and cpladder_owner, a text row (SQLite keeps text in the REAL `value` column); no screen edits the owner, change it with SQL.
 
 -- judges and the record (0025, tasks 76-81)
 CREATE TABLE logged_problems (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, judge TEXT NOT NULL,
@@ -807,7 +811,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 - **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
 - **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes: `runCron` writes its minute row as its last step and prunes rows older than 2 days in the same batch; minutes before the first row and the last 2 minutes are not counted. Heavy-job schedule (IST, one per minute, constants in `admin-jobs.ts`): 00:00 season freeze, 01:00 at-risk, 01:01 fairness, 01:02 `stats_daily`, 02:00 member of the month (1st only), 03:00–03:29 badge sweep slices. Only at-risk, fairness and stats skip the Codeforces queue.
 - **Club virtual standings** read Codeforces only. A designed set's standings use one `user.status` call per participant through `cf-queue.ts` (2 s gap).
-- **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment. `coachScope` in `api/src/coach.ts` is the one place that says so; until the `assignments` table exists (0028) it returns nobody. Group rules are JSON in `groups.rule` (`{"year":1}`, `{"min":1200,"max":1399}`, `{"unrated":true}`); ladder ranges follow PRD 8.1, with L0 = unrated.
+- **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment. `coachScope` in `api/src/coach.ts` is the one place that says so; Group rules are JSON in `groups.rule` (`{"year":1}`, `{"min":1200,"max":1399}`, `{"unrated":true}`); ladder ranges follow PRD 8.1, with L0 = unrated.
 - **Daily-judge solves** score 0 until the problem has an official rating or an imported CP Ladder estimate.
 - **Live-behaviour changes** the PRD and DESIGN require (code changes inside the listed task):
   - Result pushes about 20 minutes after the end instead of 15 (`VERIFY_DELAY`, task 57).

@@ -28,7 +28,7 @@ export function planDrain(rows: QueueRow[]): { expoBatches: QueueRow[][]; web: Q
 // `attempts` counts this failure.
 export const afterFailure = (attempts: number): 'retry' | 'drop' => (attempts >= MAX_ATTEMPTS ? 'drop' : 'retry');
 
-export type PushPreference = 'notify_hour' | 'notify_rsvp' | 'notify_result' | 'notify_streak' | 'notify_meals' | 'notify_practice' | 'notify_rival' | 'notify_badges' | 'notify_recap';
+export type PushPreference = 'notify_hour' | 'notify_rsvp' | 'notify_result' | 'notify_streak' | 'notify_meals' | 'notify_practice' | 'notify_rival' | 'notify_badges' | 'notify_recap' | 'notify_assignments';
 export type UserPush = PushPayload & { userId: number };
 type PushOptions = { preference?: PushPreference; notBefore?: number; webNotBefore?: number };
 

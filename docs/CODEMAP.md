@@ -70,6 +70,7 @@ Current state and what's left: `PROGRESS.md`.
 | `admin-write.ts` | | `adminWrite`: the only way admin routes write |
 | `settings.ts` | | `getSettings` |
 | `solved.ts` | `/users/:id/solved`, `/me/solved.csv`, `/me/logged` | The record: solves and logged problems as one list |
+| `assignments.ts` | `/ingest/assignments` (mounted in `ingest.ts`) | `ingestAssignments` (writes only changed rows, records `cpladder_syncs`), `sendNewAssignmentPushes`, `assignmentSyncDue` (06:00 IST sync and its hourly retry) |
 | `cron.ts` | | `runCron` (per-minute dispatcher, writes `cron_runs` last), `contestAction`, tick checks, `dispatchWorkflow`, streak and meal pushes |
 | `verify.ts` | | `startVerify` (random problem), `verifyHandle` (Codeforces check, CodeChef dispatch), `finishCcVerify`, `approveHandle` |
 | `cf-queue.ts` | | `runCfQueue`: the only starter of Worker Codeforces calls; walks handles by minute number, writes `sync_state` once per pass; `refreshRatings` |
@@ -79,7 +80,7 @@ Current state and what's left: `PROGRESS.md`.
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
 
-Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0022` sync state (`sync_state`, `handles.last_seen_submission`), `0023` cron runs (`cron_runs`, one row per finished minute), `0024` coach (users rebuilt for the `coach` role; `groups`, `group_members`, `group_handles` and the built-in groups), `0025` record (`logged_problems`, `solves.found`, `logged_per_day`), `0026` upsolve goals (`upsolve_goal_defaults`, `upsolve_goals`, `upsolves.added`, `upsolve_results`), `0027` learn (problem estimates, `problem_topics`, `bookmarks`, `solves_by_problem`).
+Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0022` sync state (`sync_state`, `handles.last_seen_submission`), `0023` cron runs (`cron_runs`, one row per finished minute), `0024` coach (users rebuilt for the `coach` role; `groups`, `group_members`, `group_handles` and the built-in groups), `0025` record (`logged_problems`, `solves.found`, `logged_per_day`), `0026` upsolve goals (`upsolve_goal_defaults`, `upsolve_goals`, `upsolves.added`, `upsolve_results`), `0027` learn (problem estimates, `problem_topics`, `bookmarks`, `solves_by_problem`), `0028` assignments (`assignments`, `assignment_problems`, `cpladder_syncs`, `solves.assignment_bonus`, `users.notify_assignments`, assignment settings).
 
 Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test.ts` runs the real Worker on a throwaway local D1, and adds about 2 minutes to `pnpm -r test`.
 
@@ -93,6 +94,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 | `sync-contests.ts` | Contest list |
 | `sync-solves.ts` | CodeChef, LeetCode or AtCoder solves (one platform per matrix job); active members every run, others daily |
 | `sync-problemset.ts` | Problems, rounds, full history import, and nightly CodeChef/AtCoder/LeetCode ratings |
+| `sync-cpladder.ts` | The coach's public CP Ladder assignments (the list, then each one, via `parseAssignmentList` and `parseAssignment` in `adapters/cpladder.ts`) posted to `/ingest/assignments`; posts the error when it fails. The Worker dispatches it at 06:00 IST and retries hourly until 12:00 |
 | `adapters/cpladder.ts`, `sync-learn.ts` | CP Ladder content: problems.json plus topics, prerequisites and resources parsed from its page data (throws on a changed shape). Writes `web/public/learn/{topics,resources}.json`, posts problems to `/ingest/learn` (changed rows only). Weekly workflow opens a PR for changed JSON |
 | `participation.ts` | Attendance and upsolve data after a contest |
 | `backfill.ts` | 6 months of solves on approval |

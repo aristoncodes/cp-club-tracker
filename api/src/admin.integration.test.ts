@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT } from 'jose';
 import { istDate } from 'shared/time';
+import { parseAssignment } from '../../jobs/adapters/cpladder';
+import detailFixture from '../../jobs/fixtures/cpladder-assignment-detail.json';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Runs the real Worker on a real local D1 in a throwaway folder. Handles are marked broken so nothing reaches Codeforces. Pushes go to a local stub, never to Expo or a browser.
@@ -377,11 +379,9 @@ describe('admin', { timeout: 120_000 }, () => {
     expect((await call(COACH, '/me')).json.user.role).toBe('coach');
     expect((await call(COACH, '/admin/members')).json).toEqual([]);
     expect((await call(COACH, '/admin/attendance')).json).toMatchObject({ students: [], cells: [] });
-    // Assignments arrive with task 69; a stand-in table checks the visibility rule works once they exist.
-    sql(`CREATE TABLE assignments (id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0);
-      INSERT INTO groups (id, name, kind) VALUES (900, 'Test group', 'custom'), (901, 'Other group', 'custom');
+    sql(`INSERT INTO groups (id, name, kind) VALUES (900, 'Test group', 'custom'), (901, 'Other group', 'custom');
       INSERT INTO group_members (group_id, user_id) VALUES (900, ${ANA}), (901, ${BEN});
-      INSERT INTO assignments (id, group_id, hidden) VALUES (1, 900, 0), (2, 901, 1)`);
+      INSERT INTO assignments (id, external_id, title, group_id, bonus, arrived_at, hidden) VALUES (9001, 't67a', 'Visible', 900, 3, 1, 0), (9002, 't67b', 'Hidden', 901, 3, 1, 1)`);
     expect(((await call(COACH, '/admin/members')).json as { id: number }[]).map((m) => m.id)).toEqual([ANA]);
     expect((await call(COACH, `/admin/members/${ANA}`)).status).toBe(200);
     expect((await call(COACH, `/admin/members/${BEN}`)).status).toBe(404);
@@ -389,7 +389,7 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(grid.students.map((s: { id: number }) => s.id)).toEqual([ANA]);
     expect(grid.cells.every((cell: { userId: number }) => cell.userId === ANA)).toBe(true);
     expect(((await call(ADMIN, '/admin/members')).json as unknown[]).length).toBeGreaterThan(2);
-    sql('DROP TABLE assignments; DELETE FROM group_members WHERE group_id IN (900, 901); DELETE FROM groups WHERE id IN (900, 901)');
+    sql('DELETE FROM assignments WHERE id IN (9001, 9002); DELETE FROM group_members WHERE group_id IN (900, 901); DELETE FROM groups WHERE id IN (900, 901)');
     expect((await call(ADMIN, `/admin/users/${COACH}`, 'PATCH', { role: 'student' })).status).toBe(200);
     expect((await call(COACH, '/admin/members')).status).toBe(403);
   });
@@ -718,5 +718,74 @@ describe('record', { timeout: 120_000 }, () => {
     for (const n of [1, 2, 3]) expect((await log(EVE, { judge: 'other', name: `Problem ${n}` })).status).toBe(201);
     expect(await log(EVE, { judge: 'other', name: 'Problem 4' })).toMatchObject({ status: 429 });
     expect(loggedCount()).toBe(before + 3);
+  });
+});
+
+// CP Ladder assignments. Users 200+ and external ids "ext-*" belong to this block only.
+describe('assignments', { timeout: 120_000 }, () => {
+  const [AMY, BOB, CID, DAN] = [200, 201, 202, 203];
+  const TEAM = 960;
+  const base = parseAssignment(detailFixture);
+  const making = (externalId: string, title: string, from: number, to: number) => ({ ...base, externalId, title, problems: base.problems.slice(from, to) });
+  const post = async (body: unknown) => (await fetch(`${BASE}/api/ingest/assignments`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(body) })).json() as Promise<Record<string, number>>;
+  const sync = (assignments: unknown[]) => post({ startedAt: Math.floor(Date.now() / 1000), assignments });
+  const idOf = (externalId: string) => query<{ id: number }>(`SELECT id FROM assignments WHERE external_id = '${externalId}'`)[0].id;
+  const row = (externalId: string) => query<{ id: number; title: string; group_id: number; flagged: string | null; hidden: number; sent_at: number | null; due_at: number | null; bonus: number }>(`SELECT * FROM assignments WHERE external_id = '${externalId}'`)[0];
+  const countProblems = (externalId: string) => query<{ n: number }>(`SELECT COUNT(*) AS n FROM assignment_problems WHERE assignment_id = ${idOf(externalId)}`)[0].n;
+  const pushedTo = (type: string) => query<{ user_id: number }>(`SELECT user_id FROM push_log WHERE type = '${type}' ORDER BY user_id`).map((r) => r.user_id);
+  const later = () => tick(Math.floor(Date.now() / 1000) + 400);
+
+  it('69. a new assignment is flagged on All members, reaches exactly its group, a changed one pushes once and a deleted one is hidden', async () => {
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES
+      (${AMY}, 'amy@asg.dev', 'Amy', 'asg_amy', ${BATCH}, 'student', 1200, 'done', 1), (${BOB}, 'bob@asg.dev', 'Bob', 'asg_bob', ${BATCH}, 'student', 1200, 'done', 1),
+      (${CID}, 'cid@asg.dev', 'Cid', 'asg_cid', ${BATCH}, 'student', 1200, 'done', 1), (${DAN}, 'dan@asg.dev', 'Dan', 'asg_dan', ${BATCH}, 'student', 1200, 'done', 1);
+      INSERT INTO groups (id, name, kind) VALUES (${TEAM}, 'Team', 'custom');
+      INSERT INTO group_members (group_id, user_id) VALUES (${TEAM}, ${AMY}), (${TEAM}, ${BOB});
+      INSERT INTO push_tokens (token, user_id, kind) VALUES ('ExponentPushToken[amy]', ${AMY}, 'expo'), ('ExponentPushToken[dan]', ${DAN}, 'expo')`);
+    expect((await fetch(`${BASE}/api/ingest/assignments/owner`, { headers: { 'X-Ingest-Secret': INGEST } }).then((r) => r.json())) as unknown).toEqual({ owner: 'Anshul_Johri' });
+
+    expect(await sync([making('ext-a', 'Dynamic Programming', 0, 35), making('ext-b', 'Short set', 0, 5)])).toMatchObject({ new: 2, changed: 0, unchanged: 0, gone: 0, problems: 40 });
+    const all = query<{ id: number }>(`SELECT id FROM groups WHERE kind = 'all'`)[0].id;
+    expect(row('ext-a')).toMatchObject({ group_id: all, flagged: 'group', hidden: 0, sent_at: null, bonus: 3 });
+    expect(row('ext-a').due_at! - Math.floor(Date.now() / 1000)).toBeGreaterThan(6 * DAY);
+    expect(countProblems('ext-a')).toBe(35);
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM problems WHERE platform = 'atcoder' AND problem_id = 'dp_a' AND name = 'Frog 1' AND est_rating = 900`)[0].n).toBe(1);
+
+    // An identical run changes nothing, and nobody is pushed until the 5 minutes are up.
+    expect(await sync([making('ext-a', 'Dynamic Programming', 0, 35), making('ext-b', 'Short set', 0, 5)])).toMatchObject({ new: 0, changed: 0, unchanged: 2 });
+    expect(query<{ n: number }>('SELECT COUNT(*) AS n FROM assignments')[0].n).toBe(2);
+
+    // The coach picks the group within the 5 minutes; the push goes to that group only.
+    sql(`UPDATE assignments SET group_id = ${TEAM}, flagged = NULL`);
+    await tick(Math.floor(Date.now() / 1000) + 60);
+    expect(row('ext-a').sent_at).toBeNull();
+    await later();
+    expect(pushedTo(`assignment_new_${idOf('ext-a')}`)).toEqual([AMY, BOB]);
+    expect(pushedTo(`assignment_new_${idOf('ext-b')}`)).toEqual([AMY, BOB]);
+    expect(row('ext-a').sent_at).not.toBeNull();
+    const logged = query<{ n: number }>(`SELECT COUNT(*) AS n FROM push_log WHERE type LIKE 'assignment_new_%'`)[0].n;
+    await later();
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM push_log WHERE type LIKE 'assignment_new_%'`)[0].n).toBe(logged);
+
+    // A changed assignment: two problems removed, one added and a new title, all in place, and one push.
+    const changed = { ...making('ext-a', 'DP (renamed)', 0, 35) };
+    changed.problems = [...changed.problems.slice(2), { ...base.problems[0], problemId: 'new1', name: 'Fresh' }];
+    expect(await sync([changed, making('ext-b', 'Short set', 0, 5)])).toMatchObject({ new: 0, changed: 1, unchanged: 1, added: 1 });
+    expect(row('ext-a').title).toBe('DP (renamed)');
+    expect(countProblems('ext-a')).toBe(34);
+    expect(pushedTo(`assignment_added_${idOf('ext-a')}`)).toEqual([AMY, BOB]);
+    expect(await sync([changed, making('ext-b', 'Short set', 0, 5)])).toMatchObject({ changed: 0, unchanged: 2, added: 0 });
+
+    // Gone from CP Ladder: hidden. Back again: shown.
+    expect(await sync([changed])).toMatchObject({ gone: 1 });
+    expect(row('ext-b').hidden).toBe(1);
+    expect(await sync([changed, making('ext-b', 'Short set', 0, 5)])).toMatchObject({ changed: 1, gone: 0 });
+    expect(row('ext-b').hidden).toBe(0);
+
+    // A failed run is recorded and changes nothing.
+    await post({ startedAt: Math.floor(Date.now() / 1000), error: 'CP Ladder is down' });
+    expect(query<{ ok: number; error: string }>('SELECT ok, error FROM cpladder_syncs ORDER BY id DESC LIMIT 1')[0]).toEqual({ ok: 0, error: 'CP Ladder is down' });
+    expect(row('ext-a').title).toBe('DP (renamed)');
+    expect((await fetch(`${BASE}/api/ingest/assignments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status).toBe(401);
   });
 });

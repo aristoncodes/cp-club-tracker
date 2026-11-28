@@ -28,6 +28,16 @@ export type IngestSolve = {
   fingerprint?: string;
 };
 
+// One CP Ladder assignment as the sync job reads it. `manual`: a judge or link we can't check, ticked off by logging the problem.
+export type IngestAssignment = {
+  externalId: string;
+  title: string;
+  problems: { platform: string; problemId: string; name: string; url: string; estRating: number | null; confidence: 'official' | 'high' | 'medium' | 'low' | null; manual: boolean }[];
+};
+
+// What sync-cpladder posts: the assignments it read, or the error that stopped it.
+export type AssignmentSync = { startedAt: number; assignments?: IngestAssignment[]; error?: string };
+
 export type HealthReport = {
   cfHandles: number;
   oldestCfSync: number | null;

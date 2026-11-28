@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { istDay } from 'shared/time';
-import type { HealthReport, IngestContest, IngestRating, IngestSolve } from 'shared/types';
+import type { AssignmentSync, HealthReport, IngestContest, IngestRating, IngestSolve } from 'shared/types';
+import { cpladderOwner, ingestAssignments } from './assignments';
 import type { AppEnv } from './auth';
 import { checkBadges } from './badges';
 import { createUpsolves, type ContestProblem } from './practice';
@@ -187,6 +188,16 @@ ingestRoutes.post('/learn', async (c) => {
       .bind(body),
   ]);
   return c.json({ ok: true, written: results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0) });
+});
+
+ingestRoutes.get('/assignments/owner', async (c) => c.json({ owner: await cpladderOwner(c.env.DB) }));
+
+// The sync job posts what it read, or the error that stopped it.
+ingestRoutes.post('/assignments', async (c) => {
+  const body = await c.req.json<AssignmentSync>();
+  if (!Number.isInteger(body.startedAt)) return c.json({ error: 'startedAt is required' }, 400);
+  const summary = await ingestAssignments(c.env, body, Math.floor(Date.now() / 1000));
+  return c.json(summary ?? { recordedError: true });
 });
 
 ingestRoutes.get('/history-missing', async (c) => {

@@ -29,12 +29,9 @@ export async function loadGroups(db: D1Database, now: number): Promise<GroupRow[
 }
 
 // The one rule for what a coach may see in Members and Attendance: members of any group that is the target of a non-hidden assignment. Admins see everyone (null).
-// The assignments table arrives with migration 0028 (task 69). Until it exists nothing is targeted, so a coach sees no members; task 69 deletes the table check.
 export async function coachScope(c: Context<AppEnv>): Promise<Set<number> | null> {
   if (c.get('user').role === 'admin') return null;
   const db = c.env.DB;
-  const table = await db.prepare(`SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'assignments'`).first();
-  if (!table) return new Set();
   const { results } = await db.prepare('SELECT DISTINCT group_id AS id FROM assignments WHERE hidden = 0').all<{ id: number }>();
   const targeted = new Set(results.map((r) => r.id));
   const groups = await loadGroups(db, Math.floor(Date.now() / 1000));

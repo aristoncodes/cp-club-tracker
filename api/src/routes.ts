@@ -34,6 +34,7 @@ const NOTIFY_COLUMNS: Record<string, string> = {
   notifyRival: 'notify_rival',
   notifyBadges: 'notify_badges',
   notifyRecap: 'notify_recap',
+  notifyAssignments: 'notify_assignments',
 };
 
 type DuelFeedRow = { id: number; status: string; winnerId: number | null; time: number | null; finishedAt: number; rating: number | null; aId: number; aName: string; bId: number; bName: string };

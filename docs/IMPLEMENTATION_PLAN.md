@@ -175,7 +175,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md �
     - Done when: a coach reaches only the coach pages and the Members and Attendance of members in a group targeted by a non-hidden assignment, and every coach write is in the audit log.
 68. [x] **Groups** (PRD 14.15).
     - Done when: a member who moves up a year or crosses a ladder's rating is in the right group the next day without anyone editing it.
-69. [ ] **CP Ladder assignment sync, backend** (PRD 9.1). Spike done (2026-11-28): fixtures in `jobs/fixtures/cpladder-*.json`.
+69. [x] **CP Ladder assignment sync, backend** (PRD 9.1). Spike done (2026-11-28): fixtures in `jobs/fixtures/cpladder-*.json`.
     - Done when: with the fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and a new one is flagged until the coach picks a group.
 70. [ ] **Admin › Coach › Assignments** (PRD 14.16).
     - Done when: sync status, Sync now (429 within 10 min), editable group, deadline and bonus, and "Needs a look" (assignments waiting for a group) work on local D1.
