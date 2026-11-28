@@ -125,6 +125,7 @@ const RULE_GROUPS: { title: string; items: { key: SettingKey; label: string; ste
   { title: 'Attendance', items: [{ key: 'attendance_goal', label: 'Goal (%)', step: 5 }, { key: 'reason_inbox_days', label: 'Reason inbox after (days)' }, { key: 'exam_grace_days', label: 'Exam-week at-risk grace (days)' }] },
   { title: 'Seasons', items: [{ key: 'mom_min_solves', label: 'Member of the month minimum solves' }] },
   { title: 'Reminders', items: [{ key: 'potd_push_minute', label: 'POTD posted', step: 15, clock: true }, { key: 'mandatory_reminder_hours', label: 'Mandatory reminder (hours before)' }, { key: 'streak_push_minute', label: 'Streak reminder', step: 15, clock: true }, { key: 'recap_push_minute', label: 'Weekly recap (Sunday)', step: 15, clock: true }] },
+  { title: 'Record', items: [{ key: 'logged_per_day', label: 'Logged problems per member per day' }] },
 ];
 
 const UPSOLVE_TABLE = [

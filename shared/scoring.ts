@@ -18,6 +18,13 @@ export function problemRp(platform: Platform, difficulty: number | string | null
   return difficulty;
 }
 
+// A rough way to read other judges' user ratings on the Codeforces scale. Display only; scoring uses the CF rating.
+// CodeChef and AtCoder use the same offsets as their problems; LeetCode's contest rating runs about 300 above Codeforces at the same level.
+const USER_OFFSET: Partial<Record<Platform, number>> = { cc: -200, atcoder: 400, leetcode: -300 };
+
+export const cfScaleRating = (platform: Platform, rating: number): number | null =>
+  platform === 'cf' ? rating : platform in USER_OFFSET ? Math.max(rating + USER_OFFSET[platform]!, 0) : null;
+
 export function solvePoints(rp: number, userRating: number | null, live: boolean, liveMultiplier: number = SETTING_DEFAULTS.live_multiplier): number {
   const m = Math.min(Math.max(1 + (rp - (userRating ?? DEFAULT_RATING)) / 400, 0.5), 2);
   const points = 10 * (rp / 1000) ** 2 * m * (live ? liveMultiplier : 1);

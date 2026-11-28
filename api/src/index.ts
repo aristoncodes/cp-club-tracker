@@ -16,6 +16,7 @@ import { recapRoutes } from './recap';
 import { rivalRoutes } from './rivals';
 import { adminVirtualRoutes, virtualRoutes } from './virtuals';
 import { studentRoutes } from './routes';
+import { solvedRoutes } from './solved';
 
 const app = new Hono<AppEnv>().basePath('/api');
 
@@ -54,6 +55,7 @@ app.route('/badges', badgeRoutes);
 app.route('/duels', duelRoutes);
 app.route('/recap', recapRoutes);
 app.route('/virtuals', virtualRoutes);
+app.route('/', solvedRoutes);
 app.route('/', studentRoutes);
 
 export default {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemRp, solvePoints } from './scoring';
+import { cfScaleRating, problemRp, solvePoints } from './scoring';
 
 describe('solvePoints', () => {
   it('matches the worked examples for a 1200 user', () => {
@@ -64,5 +64,14 @@ describe('problemRp on daily judges', () => {
 
   it('leaves live platforms unchanged by an estimate', () => {
     expect(problemRp('cf', null, 1500)).toBe(1200);
+  });
+
+  it('reads other judges\' user ratings on the Codeforces scale, never below 0, and skips judges without ratings', () => {
+    expect(cfScaleRating('cf', 1400)).toBe(1400);
+    expect(cfScaleRating('cc', 1800)).toBe(1600);
+    expect(cfScaleRating('atcoder', 800)).toBe(1200);
+    expect(cfScaleRating('leetcode', 1900)).toBe(1600);
+    expect(cfScaleRating('leetcode', 100)).toBe(0);
+    expect(cfScaleRating('spoj', 100)).toBeNull();
   });
 });

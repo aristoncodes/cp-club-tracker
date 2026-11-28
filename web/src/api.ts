@@ -130,3 +130,14 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   if (!response.ok) throw new Error(json.error ?? 'Something went wrong');
   return json;
 }
+
+// Fetches a file with the session and saves it, since a plain link can't send the token.
+export async function download(path: string, filename: string): Promise<void> {
+  const response = await fetch(`${API_URL}/api${path}`, { headers: { Authorization: `Bearer ${getSession()}` } });
+  if (!response.ok) throw new Error((await response.json()).error ?? 'Something went wrong');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}

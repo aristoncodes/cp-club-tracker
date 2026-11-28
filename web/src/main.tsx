@@ -231,7 +231,9 @@ function App() {
             <Route path="/badges" element={<Redirect to="/leaderboard/badges" />} />
             <Route path="/recap" element={<RecapPage />} />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/profile/solved" element={<Profile tab="solved" />} />
             <Route path="/u/:id" element={<Profile />} />
+            <Route path="/u/:id/solved" element={<Profile tab="solved" />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/announcements" element={<Announcements />} />
             <Route path="/reason/:contestId" element={<Reason />} />

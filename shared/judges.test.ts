@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JUDGES, mapVjudge, normaliseProblemLink } from './judges';
+import { foundText, howFound, JUDGES, judgeName, mapVjudge, normaliseProblemLink } from './judges';
 
 describe('JUDGES', () => {
   it('syncs cf, cc, atcoder and leetcode live and the four daily judges daily', () => {
@@ -63,6 +63,17 @@ describe('normaliseProblemLink', () => {
     expect(normaliseProblemLink('https://open.kattis.com/problems/hello')).toEqual({ judge: 'kattis' });
     expect(normaliseProblemLink('https://www.hackerrank.com/challenges/solve-me-first/problem')).toEqual({ judge: 'hackerrank' });
     expect(normaliseProblemLink('https://www.geeksforgeeks.org/problems/reverse-a-string/1')).toEqual({ judge: 'gfg' });
+  });
+
+  it('says how a solve was found, working it out for rows from before the column', () => {
+    expect(howFound({ found: 'daily', platform: 'cf', live: 0, points: 0 })).toBe('daily');
+    expect(howFound({ found: null, platform: 'cf', live: 1, points: 9 })).toBe('live');
+    expect(howFound({ found: null, platform: 'spoj', live: 0, points: 0 })).toBe('daily');
+    expect(howFound({ found: null, platform: 'cc', live: 0, points: 4 })).toBe('sync');
+    expect(howFound({ found: null, platform: 'cc', live: 0, points: 0 })).toBe('history');
+    expect(foundText('sync', 'cc', false)).toBe('CodeChef');
+    expect(foundText('logged', 'usaco', true)).toBe('logged by you');
+    expect(judgeName('kattis')).toBe('Kattis');
   });
 
   it('returns null for unknown sites, bad URLs and unrecognised paths', () => {

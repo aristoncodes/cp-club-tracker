@@ -80,3 +80,7 @@ export function weekStrip(counts: { day: number; count: number }[], today: numbe
 }
 
 export const solvesText = (count: number) => `${count} ${count === 1 ? 'solve' : 'solves'}`;
+
+// A calendar date as the club sees it: 'YYYY-MM-DD' in IST <-> the unix second its IST day starts.
+export const istDate = (ts: number) => new Date((ts + IST_OFFSET) * 1000).toISOString().slice(0, 10);
+export const istDateStart = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000 - IST_OFFSET;

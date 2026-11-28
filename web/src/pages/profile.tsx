@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, NavLink, useParams } from 'react-router-dom';
 import { memberLabel, type MemberKind } from 'shared/batch';
 import { ratingColor } from 'shared/rating-color';
+import { cfScaleRating } from 'shared/scoring';
+import type { Platform } from 'shared/types';
 import { formatIST, heatLevel, istDay, solvesText, timeAgo } from 'shared/time';
 import { contestResult } from 'shared/reasons';
 import { api, type PastContest } from '../api';
+import { ProfileSolved } from './profile-solved';
 import { Avatar, Card, CellMark, ErrorText, platformLabel, PlatformCode, Rating, RatingChip, useLoad, useMe } from '../ui';
 
 type RatingPoint = { at: number; rating: number; contestId: number; delta: number };
@@ -17,7 +20,7 @@ type UserProfile = {
   cfRating: number | null;
   ratingHistory: RatingPoint[];
   handles: { platform: string; handle: string; rating: number | null; approved: number }[];
-  stats: Record<'dayPoints' | 'daySolves' | 'weekPoints' | 'weekSolves' | 'monthPoints' | 'monthSolves' | 'totalSolves', number>;
+  stats: Record<'dayPoints' | 'daySolves' | 'weekPoints' | 'weekSolves' | 'monthPoints' | 'monthSolves' | 'totalSolves' | 'loggedSolves', number>;
   streak: number;
   topTags: { tag: string; count: number }[];
   weakTags: { tag: string; count: number }[];
@@ -208,20 +211,43 @@ function RivalButton({ id, current, onChange }: { id: number; current: boolean; 
   );
 }
 
-export function Profile() {
+function ScaleCard({ profile }: { profile: UserProfile }) {
+  const rows = profile.handles.flatMap((h) => {
+    const rating = h.platform === 'cf' ? profile.cfRating : h.rating;
+    const scaled = rating ? cfScaleRating(h.platform as Platform, rating) : null;
+    return scaled === null ? [] : [{ platform: h.platform, rating: rating!, scaled }];
+  });
+  if (rows.length < 2) return null;
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="display text-lg">Ratings on one scale</h2>
+      {rows.map((r) => (
+        <div key={r.platform} className="flex items-center gap-3">
+          <PlatformCode platform={r.platform} />
+          <span className="num flex-1 text-muted">{r.rating}</span>
+          <span className="num" style={{ color: ratingColor(r.scaled) }}>{r.scaled}</span>
+        </div>
+      ))}
+      <p className="text-xs text-muted">Rough Codeforces equivalents, for display only. Points use your Codeforces rating.</p>
+    </Card>
+  );
+}
+
+export function Profile({ tab = 'overview' }: { tab?: 'overview' | 'solved' }) {
   const { id: routeId } = useParams();
   const { me, reload: reloadMe } = useMe();
   const id = routeId ?? String(me.user.id);
   const { data: profile, error } = useLoad(() => api<UserProfile>(`/users/${id}`), [id]);
   // Links pass the id; the address bar and shared links show the username instead.
   useEffect(() => {
-    if (routeId && profile?.username && routeId !== profile.username) window.history.replaceState(window.history.state, '', `/u/${profile.username}`);
-  }, [routeId, profile?.username]);
+    if (routeId && profile?.username && routeId !== profile.username) window.history.replaceState(window.history.state, '', `/u/${profile.username}${tab === 'solved' ? '/solved' : ''}`);
+  }, [routeId, profile?.username, tab]);
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!profile) return null;
   const { stats, attendance, contests } = profile;
   const own = me.user.id === profile.id;
+  const base = own ? '/profile' : `/u/${profile.username ?? profile.id}`;
   const year = memberLabel(profile.kind, profile.batchYear, Date.now() / 1000);
   const now = Date.now() / 1000;
   const topCount = Math.max(1, ...profile.topTags.map((t) => t.count));
@@ -251,6 +277,12 @@ export function Profile() {
         {own && <Link to="/settings" className="lift inline-flex h-11 items-center gap-2 rounded-full border-2 border-line px-5 font-bold"><Gear />Settings</Link>}
         {own && me.user.role === 'admin' && <Link to="/admin" className="lift inline-flex h-11 items-center rounded-full border-2 border-line px-5 font-bold sm:hidden">Admin</Link>}
       </div>
+      <nav aria-label="Profile sections" className="flex gap-1 self-start rounded-full border border-line bg-card p-1">
+        {[['Overview', base, 'overview'], [`Problems solved ${stats.totalSolves + stats.loggedSolves}`, `${base}/solved`, 'solved']].map(([label, to, key]) => (
+          <NavLink key={key} to={to} end className={`flex min-h-11 items-center rounded-full px-5 font-bold ${tab === key ? 'bg-lime text-ink' : 'text-muted hover:text-text'}`}>{label}</NavLink>
+        ))}
+      </nav>
+      {tab === 'solved' ? <ProfileSolved id={String(profile.id)} /> : <>
       {own && <CoordinatorNote />}
       {own && <PointNotices />}
       <div className="flex gap-4">
@@ -268,6 +300,7 @@ export function Profile() {
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           <RatingChart history={profile.ratingHistory} />
+          <ScaleCard profile={profile} />
           <Card className="flex flex-col gap-3">
             <h2 className="display text-lg">Recent solves</h2>
             {profile.recentSolves.length === 0 && <p className="text-muted">Scored solves show up here.</p>}
@@ -317,6 +350,7 @@ export function Profile() {
           )}
         </aside>
       </div>
+      </>}
     </div>
   );
 }

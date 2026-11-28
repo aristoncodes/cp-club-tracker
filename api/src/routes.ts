@@ -518,10 +518,13 @@ studentRoutes.get('/feed', async (c) => {
 });
 
 // A profile is looked up by id or by username; usernames always contain a letter.
+export async function findUserId(db: D1Database, key: string): Promise<number | undefined> {
+  return /^\d+$/.test(key) ? Number(key) : (await db.prepare('SELECT id FROM users WHERE username = ?').bind(key.toLowerCase()).first<{ id: number }>())?.id;
+}
+
 studentRoutes.get('/users/:id', async (c) => {
   const db = c.env.DB;
-  const key = c.req.param('id');
-  const id = /^\d+$/.test(key) ? Number(key) : (await db.prepare('SELECT id FROM users WHERE username = ?').bind(key.toLowerCase()).first<{ id: number }>())?.id;
+  const id = await findUserId(db, c.req.param('id'));
   if (!id) return c.json({ error: 'Student not found' }, 404);
   const viewer = c.get('user');
   const seesPrivate = viewer.id === id || viewer.role === 'admin';
@@ -559,7 +562,8 @@ studentRoutes.get('/users/:id', async (c) => {
            COUNT(CASE WHEN solved_at >= ?2 AND points > 0 THEN 1 END) AS weekSolves,
            COALESCE(SUM(CASE WHEN solved_at >= ?3 THEN points END), 0) + ${adjustmentSum('?4', '?3')} AS monthPoints,
            COUNT(CASE WHEN solved_at >= ?3 AND points > 0 THEN 1 END) AS monthSolves,
-           COUNT(*) AS totalSolves
+           COUNT(*) AS totalSolves,
+           (SELECT COUNT(*) FROM logged_problems WHERE user_id = ?4) AS loggedSolves
          FROM solves WHERE user_id = ?4`,
       )
       .bind(periodStart('day', now), periodStart('week', now), periodStart('month', now), id),
