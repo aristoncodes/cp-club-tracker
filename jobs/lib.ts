@@ -2,6 +2,7 @@ import { JUDGES } from 'shared/judges';
 import type { HealthReport, Platform } from 'shared/types';
 
 const USER_AGENT = 'cp-club-tracker/1.0 (college competitive programming club attendance tracker)';
+const FETCH_TIMEOUT_MS = 30_000;
 const lastCall = new Map<string, number>();
 
 export async function politeFetch(url: string, gapMs = 1000, init: RequestInit = {}): Promise<Response> {
@@ -9,8 +10,8 @@ export async function politeFetch(url: string, gapMs = 1000, init: RequestInit =
   const wait = (lastCall.get(host) ?? 0) + gapMs - Date.now();
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   lastCall.set(host, Date.now());
-  const send = () => fetch(url, { ...init, headers: { 'User-Agent': USER_AGENT, ...init.headers } });
-  // A dropped connection (ECONNRESET, ETIMEDOUT) is retried once after another gap; HTTP error statuses are left to the caller.
+  const send = () => fetch(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { 'User-Agent': USER_AGENT, ...init.headers } });
+  // A dropped or hung connection (ECONNRESET, ETIMEDOUT, no answer in FETCH_TIMEOUT_MS) is retried once after another gap; HTTP error statuses are left to the caller.
   try {
     return await send();
   } catch {
