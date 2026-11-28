@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ladderFor, ladderSummary, ratingLabel, topicState, type LearnTopic, type TopicProgress } from './learn';
+import { forYou, ladderFor, ladderSummary, ratingLabel, topicState, type LearnTopic, type TopicProgress } from './learn';
 
 const topic = (id: string, ladder: number, seq: number, stars: number): LearnTopic => ({ id, title: id, category: 'c', ladder, seq, stars, tag: '', minRating: 0, needs: [] });
 
@@ -30,5 +30,13 @@ describe('ladders', () => {
     expect(ratingLabel(1900, 'official')).toBe('1900');
     expect(ratingLabel(1700, 'low')).toBe('~1700');
     expect(ratingLabel(null, null)).toBe('');
+  });
+});
+
+describe('forYou', () => {
+  it('gives the ladder range and the rating to sit closest to', () => {
+    expect(forYou(1487)).toEqual({ ladder: 3, min: 1400, max: 1700, anchor: 1487 });
+    expect(forYou(null)).toEqual({ ladder: 1, min: 800, max: 1300, anchor: 1050 });
+    expect(forYou(2400)).toMatchObject({ ladder: 6, min: 2100, max: 3000 });
   });
 });

@@ -44,7 +44,7 @@ Current state and what's left: `PROGRESS.md`.
 | `designer.ts` | Contest designer `PRESETS` (rating range per slot), `SOLVED_BY`, `solvedByFrom` |
 | `app-version.ts` | `appVersionAction` |
 | `settings.ts` | `SETTING_DEFAULTS`, `effectiveValue` |
-| `learn.ts` | `LADDERS`, `ladderFor`, `topicState`, `ladderSummary`, `ratingLabel`, Learn content types |
+| `learn.ts` | `LADDERS`, `ladderFor`, `forYou` (the Problems range), `topicState`, `ladderSummary`, `ratingLabel`, Learn content types |
 
 ## api/src/ (Cloudflare Worker; mounted in `index.ts`)
 
@@ -57,7 +57,7 @@ Current state and what's left: `PROGRESS.md`.
 | `admin.ts` | `/admin/` badges, students (with division and practice tag), `PATCH students/:id/division`, handles, users, admins, audit | |
 | `standing.ts` | | `recentSolvesJoin` (one GROUP BY over `solves` joined into a list query), `standing` (division and practice tag for a row) |
 | `ingest.ts` | `/ingest/*` (secret) | Health report; `/handles` and `/synced` read and write `sync_state`; `/broken` marks a handle the site doesn't know |
-| `learn.ts` | `/learn/*` (content pass-through of the website's static JSON, `ladders` progress, `topic/:id`, `problems`), `/me/bookmarks*` | Progress is computed from solves on every call; Problems filters are one SQL query |
+| `learn.ts` | `/learn/*` (content pass-through of the website's static JSON, `ladders` progress, `topic/:id`, `problems`, `picks`), `/me/bookmarks*` | Progress is computed from solves on every call; Problems filters, sort and paging are one SQL query (`problemFilter`), and the `picks` counts reuse it |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
 | `practice.ts` | `/practice/*` (potd, upsolves, goal), `/me/upsolve-goals`, `/contests/:id/upsolve-goal` | `createUpsolves` (uses `goalFor`, records `upsolve_results`), `pickPotd` (one pick per division), `potdSolves` (the unlocked chain), reminders |
 | `rivals.ts` | `/me/rival` | `checkRivals` |
@@ -74,7 +74,7 @@ Current state and what's left: `PROGRESS.md`.
 | `admin-write.ts` | | `adminWrite`: the only way admin routes write |
 | `settings.ts` | | `getSettings` |
 | `solved.ts` | `/users/:id/solved`, `/me/solved.csv`, `/me/logged` | The record: solves and logged problems as one list |
-| `assignments.ts` | `/ingest/assignments` (mounted in `ingest.ts`), `/admin/coach/assignments` (list with sync status and Needs a look, `PATCH` group, deadline and bonus, `PUT switches`, `POST sync`, `GET count`, `GET :id` progress grid, `POST :id/nudge`), `/practice/assignments` (a member's open and past assignments with progress) | `DONE` (the join that says what is done: solves, and logged rows for `manual` problems; progress is never stored), `doneCounts`, `assignmentBonuses` (used by `insertSolves`), `topicAssignment` (Learn chip), `finishedAssignments` (feed), `sendAssignmentReminders`, `ingestAssignments` (writes only changed rows, records `cpladder_syncs`), `sendNewAssignmentPushes`, `assignmentSyncDue` (06:00 IST sync and its hourly retry) |
+| `assignments.ts` | `/ingest/assignments` (mounted in `ingest.ts`), `/admin/coach/assignments` (list with sync status and Needs a look, `PATCH` group, deadline and bonus, `PUT switches`, `POST sync`, `GET count`, `GET :id` progress grid, `POST :id/nudge`), `/practice/assignments` (a member's open and past assignments with progress) | `DONE` (the join that says what is done: solves, and logged rows for `manual` problems; progress is never stored), `doneCounts`, `assignmentBonuses` (used by `insertSolves`), `topicAssignment` (Learn chip), `openAssignmentIds` (Problems "In my assignment"), `finishedAssignments` (feed), `sendAssignmentReminders`, `ingestAssignments` (writes only changed rows, records `cpladder_syncs`), `sendNewAssignmentPushes`, `assignmentSyncDue` (06:00 IST sync and its hourly retry) |
 | `cron.ts` | | `runCron` (per-minute dispatcher, writes `cron_runs` last), `contestAction`, tick checks, `dispatchWorkflow`, streak and meal pushes |
 | `verify.ts` | | `startVerify` (random problem), `verifyHandle` (Codeforces check, CodeChef dispatch), `finishCcVerify`, `approveHandle` |
 | `cf-queue.ts` | | `runCfQueue`: the only starter of Worker Codeforces calls; walks handles by minute number, writes `sync_state` once per pass; `refreshRatings` |

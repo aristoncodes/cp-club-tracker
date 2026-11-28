@@ -33,7 +33,7 @@ import { RecapPage } from './pages/recap';
 import { Settings } from './pages/settings';
 import { Signup } from './pages/signup';
 import { VirtualStandings, Virtuals } from './pages/virtual';
-import { Banner, Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type SectionTab, type ShellContext } from './ui';
+import { Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type SectionTab, type ShellContext } from './ui';
 
 function Shell() {
   const { pathname } = useLocation();
@@ -49,14 +49,6 @@ function Shell() {
       <WebNav me={me} reload={reload} />
       {me.newBadges[0] && <Celebration id={me.newBadges[0]} onDone={() => api('/badges/seen', 'POST').finally(reload)} />}
       <main className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-6 sm:px-6">
-        {me.pendingReasons.length > 0 && pathname !== '/' && !pathname.startsWith('/reason') && (
-          <Banner
-            title={`You missed ${me.pendingReasons[0].name}`}
-            helper="Tell the coordinators why so it isn't left blank."
-            action="Add reason"
-            to={`/reason/${me.pendingReasons[0].id}`}
-          />
-        )}
         <Outlet context={{ me, reload } satisfies ShellContext} />
       </main>
       <footer className="mx-auto flex max-w-[1200px] flex-col gap-3 border-t border-line px-4 py-6 text-sm text-muted sm:flex-row sm:items-end sm:justify-between sm:px-6">

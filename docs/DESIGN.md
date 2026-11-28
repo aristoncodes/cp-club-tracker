@@ -379,10 +379,20 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 - **Side:** Learn first (✓), Unlocks next, "See it on the map →", and In the club (avatars + "11 members have finished this topic").
 
 **Problems (`WebProblems`)**
-- Subtitle: "Every problem on one Codeforces-style rating scale."
-- **Desktop (lg+):** two columns. A sticky 272 px "Filters" sidebar (scrolls on its own) with compact 36 px controls: search, Ladder, Min/Max rating side by side, Topic, Status, Source, Stars, and a lime "Clear" link when any filter is set.
-- **Mobile:** the list is full width. Search and a "Filters (n)" button sit above it; the button opens the filter panel inline.
-- **List:** the count, Hide ratings, Sort and Shuffle on top. Rows: Problem · Topic (first two, "+n") · Source (judge chip) · Stars · Club · Rating, with a bookmark on each row. "Show 30 more".
+- Full width, no sidebar. The Learn title and the Ladders · Problems · Map tabs sit above; the subtitle is "<N> problems from <J> judges on one Codeforces-style scale." (mono numbers).
+- **Quick picks** (pills, one active: the screen's only lime button; a pick only sets the filters below, and any manual change clears it):
+  - *For you* (shows your range, e.g. 1400–1700): your ladder, its rating range, Unsolved, sorted For you. This is the page's first view. The range comes from your Codeforces rating (unrated = L1).
+  - *Essentials left (n)*: essential problems on your ladder that you haven't solved.
+  - *In my assignment (n)*: problems in your open assignments.
+  - *Club favourites*: sorted by Most solved in club (one `ORDER BY` on the club solve count; bookmarks are not used).
+  - *Not tried by anyone*: problems nobody in the club has solved. "Tried" means solved: only solves are stored, never failed attempts.
+- **Filter card:** row 1 is a search (name, ID or topic) and pill selects Ladder, Rating, Topic, Status, Judge, Stars ("Ladder: L3"); a set filter has `lime-tint` fill, `lime-line` border and `lime` text. Row 2 (top border): "<n> match · <active filters> · Clear all", then Hide ratings (toggle, `aria-pressed`), Sort (For you, Most important, Rating low→high, Rating high→low, Most solved in club, Newest) and an outline Shuffle. Pills wrap at 375 px.
+- **Table card** (scrolls sideways inside the card): header row (11 px uppercase `muted`), then status · Problem · Topics · Importance · Solved in club · Rating · Save.
+  - Status: a 22 px circle, empty = not solved, `lime` ✓ = solved (solved rows at 60% opacity, name struck through).
+  - Problem: bold name with ESSENTIAL (`sun-tint`) and IN ASSIGNMENT (`violet-tint`) tags; below, the judge chip and the mono problem ID.
+  - Topics: two chips and "+N". Importance: stars (`sun`, empty `#33333F`). Solved in club: up to 3 overlapping 24 px avatars and "N solved", or "Nobody yet". Rating: a chip (`~` for estimates, `?` while ratings are hidden). Save: a bookmark button, filled `lime` when saved.
+  - Footer: "Showing 1–30 of N · 1500 official · ~1500 estimated" and an outline "Show 30 more". Paging, filtering and sorting happen in SQL, 30 per page.
+- **Sort order:** For you = essential first, then stars, then the rating closest to yours. Most important = stars first, then essential, then closest. The pending-reason banner belongs to Home only.
 
 **Map (`WebLearnMap`)**
 - Subtitle: "Which topic needs which. Pick a ladder; topics run in the order to learn them."

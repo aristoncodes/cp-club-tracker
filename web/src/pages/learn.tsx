@@ -30,7 +30,7 @@ export function useLearn() {
 }
 
 export const Stars = ({ n }: { n: number }) => (
-  <span aria-label={`${n} of 4 stars`} className="text-sun">{'★'.repeat(n)}<span className="text-card-2">{'☆'.repeat(Math.max(0, 4 - n))}</span></span>
+  <span aria-label={`${n} of 4 stars`} className="text-sun">{'★'.repeat(n)}<span className="text-[#33333F]">{'☆'.repeat(Math.max(0, 4 - n))}</span></span>
 );
 
 const MARKS: Record<TopicState, { mark: string; cls: string; label: string }> = {
@@ -149,18 +149,16 @@ function TopicLink({ topic, progress }: { topic: LearnTopic; progress: TopicProg
 const tag = (r: Resource) => (r.kind === 'book' ? 'Book' : r.stars >= 4 ? 'Start here' : r.kind[0].toUpperCase() + r.kind.slice(1));
 const tile = (source: string) => source.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
 
-// One problem line, shared by topics, Problems and Saved. `topic` and `club` appear only where given.
-export function ProblemRow({ problem, onSave, hideRating, topic, club }: { problem: TopicProblem; onSave: () => void; hideRating?: boolean; topic?: string; club?: number }) {
+// One problem line, shared by topics and Saved.
+export function ProblemRow({ problem, onSave }: { problem: TopicProblem; onSave: () => void }) {
   return (
     <div className="flex min-h-12 items-center border-b border-line last:border-b-0 hover:bg-card-2">
       <a href={problem.url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2">
         <span role="img" aria-label={problem.solved ? 'Solved' : 'Not solved'} className={`w-5 text-center font-bold ${problem.solved ? 'text-lime' : 'text-muted'}`}>{problem.solved ? '✓' : '○'}</span>
         <span className="min-w-0 flex-1 truncate font-bold">{problem.name}</span>
-        {topic && <span className="hidden w-44 truncate text-xs text-muted lg:block">{topic}</span>}
         <JudgeChip platform={problem.platform} />
         <span className="hidden sm:block"><Stars n={problem.stars} /></span>
-        {club !== undefined && <span className="num hidden w-10 text-right text-muted sm:block" title="Club members who solved it">{club}</span>}
-        <span className="num w-14 text-right">{hideRating ? '' : ratingLabel(problem.estRating, problem.confidence)}</span>
+        <span className="num w-14 text-right">{ratingLabel(problem.estRating, problem.confidence)}</span>
       </a>
       <button aria-label={problem.saved ? 'Remove bookmark' : 'Bookmark'} aria-pressed={!!problem.saved} onClick={onSave} className={`size-11 shrink-0 cursor-pointer text-lg ${problem.saved ? 'text-lime' : 'text-muted'}`}>{problem.saved ? '★' : '☆'}</button>
     </div>
