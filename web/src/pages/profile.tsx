@@ -275,7 +275,7 @@ export function Profile({ tab = 'overview' }: { tab?: 'overview' | 'solved' }) {
         </div>
         {!own && <RivalButton id={profile.id} current={me.user.rivalId === profile.id} onChange={reloadMe} />}
         {own && <Link to="/settings" className="lift inline-flex h-11 items-center gap-2 rounded-full border-2 border-line px-5 font-bold"><Gear />Settings</Link>}
-        {own && me.user.role === 'admin' && <Link to="/admin" className="lift inline-flex h-11 items-center rounded-full border-2 border-line px-5 font-bold sm:hidden">Admin</Link>}
+        {own && me.user.role !== 'student' && <Link to="/admin" className="lift inline-flex h-11 items-center rounded-full border-2 border-line px-5 font-bold sm:hidden">Admin</Link>}
       </div>
       <nav aria-label="Profile sections" className="flex gap-1 self-start rounded-full border border-line bg-card p-1">
         {[['Overview', base, 'overview'], [`Problems solved ${stats.totalSolves + stats.loggedSolves}`, `${base}/solved`, 'solved']].map(([label, to, key]) => (

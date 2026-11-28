@@ -5,6 +5,8 @@ import { Avatar, ErrorText, Logo, useLoad, type ShellContext } from '../ui';
 
 type Counts = { inbox: number; handles: number; atRisk: number; fairness: number };
 
+const COACH_ITEMS = [{ to: 'coach/groups', label: 'Groups' }];
+
 const GROUPS: { title: string; items: { to: string; label: string; count?: keyof Counts; urgent?: boolean }[] }[] = [
   {
     title: 'Run the club',
@@ -19,6 +21,7 @@ const GROUPS: { title: string; items: { to: string; label: string; count?: keyof
       { to: 'sessions', label: 'Sessions' },
     ],
   },
+  { title: 'Coach · new', items: COACH_ITEMS },
   {
     title: 'Engagement',
     items: [
@@ -44,17 +47,21 @@ const GROUPS: { title: string; items: { to: string; label: string; count?: keyof
   },
 ];
 
+const COACH_GROUPS: typeof GROUPS = [{ title: 'Coach', items: COACH_ITEMS }, { title: 'Club', items: [{ to: 'members', label: 'Members' }, { to: 'attendance', label: 'Attendance' }] }];
+const COACH_HOME = 'coach/groups';
+
 function Sidebar({ me, counts, onNavigate }: { me: Me; counts: Counts | null; onNavigate: () => void }) {
+  const coach = me.user.role === 'coach';
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
       <div className="flex items-center gap-2">
         <Logo />
-        <span className="rounded-full bg-violet-tint px-2 py-0.5 text-[10px] font-extrabold text-violet-soft">ADMIN</span>
+        <span className="rounded-full bg-violet-tint px-2 py-0.5 text-[10px] font-extrabold text-violet-soft">{coach ? 'COACH' : 'ADMIN'}</span>
       </div>
       <nav aria-label="Admin" className="flex flex-1 flex-col gap-4">
-        {GROUPS.map((group) => (
+        {(coach ? COACH_GROUPS : GROUPS).map((group) => (
           <div key={group.title} className="flex flex-col gap-0.5">
-            <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.08em] text-faint uppercase">{group.title}</p>
+            <p className={`mb-1 px-3 text-[11px] font-bold tracking-[0.08em] uppercase ${group.title === 'Coach · new' ? 'text-lime' : 'text-faint'}`}>{group.title}</p>
             {group.items.map((item) => {
               const count = item.count && counts ? counts[item.count] : 0;
               return (
@@ -77,12 +84,13 @@ function Sidebar({ me, counts, onNavigate }: { me: Me; counts: Counts | null; on
           </div>
         ))}
       </nav>
+      {coach && <p className="px-3 text-xs text-muted">Coaches see these pages only. Coordinators see the full admin.</p>}
       <Link to="/" className="font-bold text-muted hover:text-text">← Back to the app</Link>
       <div className="flex items-center gap-2 rounded-2xl bg-card p-2">
         <Avatar userId={me.user.id} name={me.user.name} size={32} />
         <div className="min-w-0">
           <p className="truncate font-bold">{me.user.name}</p>
-          <p className="text-xs text-muted">Admin</p>
+          <p className="text-xs text-muted">{coach ? 'Coach' : 'Admin'}</p>
         </div>
       </div>
     </div>
@@ -92,7 +100,8 @@ function Sidebar({ me, counts, onNavigate }: { me: Me; counts: Counts | null; on
 export function AdminLayout() {
   const { pathname } = useLocation();
   const me = useLoad(() => api<Me>('/me'), []);
-  const counts = useLoad(() => api<Counts>('/admin/badges'), [pathname]);
+  const isAdmin = me.data?.user.role === 'admin';
+  const counts = useLoad(() => (isAdmin ? api<Counts>('/admin/badges') : Promise.resolve(null)), [pathname, isAdmin]);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -105,7 +114,8 @@ export function AdminLayout() {
   if (!getSession()) return <Navigate to="/login" replace />;
   if (me.error) return <div className="p-6"><ErrorText>{me.error}</ErrorText></div>;
   if (!me.data) return null;
-  if (me.data.user.role !== 'admin') return <Navigate to="/" replace />;
+  if (me.data.user.role === 'student') return <Navigate to="/" replace />;
+  if (!isAdmin && !COACH_GROUPS.some((group) => group.items.some((item) => pathname === `/admin/${item.to}`))) return <Navigate to={`/admin/${COACH_HOME}`} replace />;
 
   return (
     <div className="min-h-screen lg:pl-[232px]">

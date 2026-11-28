@@ -357,6 +357,75 @@ describe('admin', { timeout: 120_000 }, () => {
     expect((await call(ADMIN, '/admin/admins', 'POST', { email: 'nobody@test.dev' })).status).toBe(404);
   });
 
+  it('67. a coach reaches only the coach pages, and sees only members of groups a visible assignment targets', async () => {
+    const COACH = 70;
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, onboarding_step, created_at) VALUES (${COACH}, 'coach2@test.dev', 'Kai Coach', 'kai', ${BATCH}, 'student', 'done', 1)`);
+    expect((await call(COACH, '/admin/members')).status).toBe(403);
+    const before = auditCount();
+    expect((await call(ADMIN, `/admin/users/${COACH}`, 'PATCH', { role: 'coach' })).status).toBe(200);
+    expect(query<{ action: string; area: string }>('SELECT action, area FROM audit_log ORDER BY id DESC LIMIT 1')[0]).toEqual({ action: 'made coach', area: 'admins' });
+    expect(auditCount()).toBe(before + 1);
+    for (const path of ['/admin/overview', '/admin/badges', '/admin/students', '/admin/audit', '/admin/rules', '/admin/at-risk']) expect((await call(COACH, path)).status).toBe(403);
+    expect((await call(COACH, `/admin/attendance/1/${ANA}`, 'PATCH', { status: 'present' })).status).toBe(403);
+    expect((await call(COACH, `/admin/members/${ANA}/notes`, 'PUT', { text: 'x' })).status).toBe(403);
+    expect((await call(COACH, `/admin/users/${ANA}`, 'PATCH', { role: 'admin' })).status).toBe(403);
+    expect((await call(COACH, '/admin/coach/nothing')).status).toBe(404);
+    expect((await call(COACH, '/me')).json.user.role).toBe('coach');
+    expect((await call(COACH, '/admin/members')).json).toEqual([]);
+    expect((await call(COACH, '/admin/attendance')).json).toMatchObject({ students: [], cells: [] });
+    // Assignments arrive with task 69; a stand-in table checks the visibility rule works once they exist.
+    sql(`CREATE TABLE assignments (id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO groups (id, name, kind) VALUES (900, 'Test group', 'custom'), (901, 'Other group', 'custom');
+      INSERT INTO group_members (group_id, user_id) VALUES (900, ${ANA}), (901, ${BEN});
+      INSERT INTO assignments (id, group_id, hidden) VALUES (1, 900, 0), (2, 901, 1)`);
+    expect(((await call(COACH, '/admin/members')).json as { id: number }[]).map((m) => m.id)).toEqual([ANA]);
+    expect((await call(COACH, `/admin/members/${ANA}`)).status).toBe(200);
+    expect((await call(COACH, `/admin/members/${BEN}`)).status).toBe(404);
+    const grid = (await call(COACH, '/admin/attendance')).json;
+    expect(grid.students.map((s: { id: number }) => s.id)).toEqual([ANA]);
+    expect(grid.cells.every((cell: { userId: number }) => cell.userId === ANA)).toBe(true);
+    expect(((await call(ADMIN, '/admin/members')).json as unknown[]).length).toBeGreaterThan(2);
+    sql('DROP TABLE assignments; DELETE FROM group_members WHERE group_id IN (900, 901); DELETE FROM groups WHERE id IN (900, 901)');
+    expect((await call(ADMIN, `/admin/users/${COACH}`, 'PATCH', { role: 'student' })).status).toBe(200);
+    expect((await call(COACH, '/admin/members')).status).toBe(403);
+  });
+
+  it('68. year and ladder groups follow a member with nobody editing them, and every coach write is audited', async () => {
+    const { batchForStudyYear } = await import('shared/batch');
+    const COACH = 71;
+    sql(`INSERT INTO users (id, email, name, username, role, onboarding_step, created_at) VALUES (${COACH}, 'coach3@test.dev', 'Kit Coach', 'kit', 'coach', 'done', 1)`);
+    type Listed = { id: number; name: string; kind: string; members: number; handles: string[]; memberIds?: number[] };
+    const list = async () => ((await call(COACH, '/admin/coach/groups')).json.groups as Listed[]);
+    const size = (groups: Listed[], name: string) => groups.find((g) => g.name === name)!.members;
+    expect((await call(ANA, '/admin/coach/groups')).status).toBe(403);
+    sql(`UPDATE users SET batch_year = ${batchForStudyYear(2, NOW)}, cf_rating = 1250 WHERE id = ${ANA}`);
+    const before = await list();
+    sql(`UPDATE users SET batch_year = ${batchForStudyYear(3, NOW)}, cf_rating = 1450 WHERE id = ${ANA}`);
+    const after = await list();
+    expect(size(after, '2nd year')).toBe(size(before, '2nd year') - 1);
+    expect(size(after, '3rd year')).toBe(size(before, '3rd year') + 1);
+    expect(size(after, 'L2 Pupil to Specialist')).toBe(size(before, 'L2 Pupil to Specialist') - 1);
+    expect(size(after, 'L3 Specialist to Expert')).toBe(size(before, 'L3 Specialist to Expert') + 1);
+    expect(after.find((g) => g.name === 'All members')!.kind).toBe('all');
+    const logged = auditCount();
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: ' ', memberIds: [ANA] })).status).toBe(400);
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: 'Empty' })).status).toBe(400);
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: 'Bad', handles: ['no spaces!'] })).status).toBe(400);
+    expect(auditCount()).toBe(logged);
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: 'Pair', memberIds: [ANA], handles: ['H_BEN', 'outsider_x'] })).status).toBe(200);
+    expect(auditCount()).toBe(logged + 1);
+    const pair = (await list()).find((g) => g.name === 'Pair')!;
+    expect(pair).toMatchObject({ kind: 'custom', members: 2, handles: ['outsider_x'] });
+    expect([...pair.memberIds!].sort()).toEqual([ANA, BEN]);
+    expect((await call(COACH, `/admin/coach/groups/${pair.id}`, 'PATCH', { name: 'Duo', memberIds: [BEN] })).status).toBe(200);
+    expect(auditCount()).toBe(logged + 2);
+    const duo = (await list()).find((g) => g.id === pair.id)!;
+    expect(duo).toMatchObject({ name: 'Duo', members: 1, memberIds: [BEN], handles: ['outsider_x'] });
+    expect(query<{ admin_id: number; action: string }>('SELECT admin_id, action FROM audit_log ORDER BY id DESC LIMIT 1')[0]).toEqual({ admin_id: COACH, action: 'edited group' });
+    expect((await call(COACH, `/admin/coach/groups/${after[0].id}`, 'PATCH', { name: 'Everyone' })).status).toBe(400);
+    expect(auditCount()).toBe(logged + 2);
+  });
+
   it('coaches and alumni need only Codeforces, and are never tracked for attendance', async () => {
     const COACH = 6;
     sql(`INSERT INTO users (id, email, name, username, created_at) VALUES (${COACH}, 'coach@test.dev', 'Cora Coach', 'cora', 1); INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${COACH}, 'cf', 'h_cora', 1, 'approved', 1)`);

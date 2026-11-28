@@ -28,7 +28,7 @@ export type User = {
   usernameChangesLeft: number;
   batchYear: number | null;
   kind: MemberKind;
-  role: 'student' | 'admin';
+  role: 'student' | 'coach' | 'admin';
   active: number;
   onboardingStep: string;
   cfRating: number | null;
@@ -77,7 +77,20 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   await next();
 });
 
-export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
+const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
   if (c.get('user').role !== 'admin') return c.json({ error: 'Admins only' }, 403);
   await next();
+});
+
+// Coaches may open the coach pages and read Members and Attendance; every other admin route stays admin-only.
+const requireCoach = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.get('user').role === 'student') return c.json({ error: 'Coaches and admins only' }, 403);
+  await next();
+});
+
+const COACH_READS = /^\/api\/admin\/(members(\/\d+)?|attendance)$/;
+
+export const requireStaff = createMiddleware<AppEnv>(async (c, next) => {
+  const coachArea = c.req.path.startsWith('/api/admin/coach/') || (c.req.method === 'GET' && COACH_READS.test(c.req.path));
+  return (coachArea ? requireCoach : requireAdmin)(c, next);
 });
