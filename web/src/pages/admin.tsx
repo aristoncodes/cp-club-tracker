@@ -3,9 +3,12 @@ import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api, getSession, type Me } from '../api';
 import { Avatar, ErrorText, Logo, useLoad, type ShellContext } from '../ui';
 
-type Counts = { inbox: number; handles: number; atRisk: number; fairness: number };
+type Counts = { inbox: number; handles: number; atRisk: number; fairness: number; assignments: number };
 
-const COACH_ITEMS = [{ to: 'coach/groups', label: 'Groups' }];
+const COACH_ITEMS = [
+  { to: 'coach/groups', label: 'Groups' },
+  { to: 'coach/assignments', label: 'Assignments', count: 'assignments' as const },
+];
 
 const GROUPS: { title: string; items: { to: string; label: string; count?: keyof Counts; urgent?: boolean }[] }[] = [
   {
@@ -101,7 +104,11 @@ export function AdminLayout() {
   const { pathname } = useLocation();
   const me = useLoad(() => api<Me>('/me'), []);
   const isAdmin = me.data?.user.role === 'admin';
-  const counts = useLoad(() => (isAdmin ? api<Counts>('/admin/badges') : Promise.resolve(null)), [pathname, isAdmin]);
+  const counts = useLoad(async () => {
+    if (!me.data) return null;
+    const [badges, assignments] = await Promise.all([isAdmin ? api<Omit<Counts, 'assignments'>>('/admin/badges') : null, api<{ assignments: number }>('/admin/coach/assignments/count')]);
+    return { inbox: 0, handles: 0, atRisk: 0, fairness: 0, ...badges, ...assignments };
+  }, [pathname, me.data?.user.role]);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {

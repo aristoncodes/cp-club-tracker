@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT } from 'jose';
-import { istDate } from 'shared/time';
+import { istDate, istDateStart } from 'shared/time';
 import { parseAssignment } from '../../jobs/adapters/cpladder';
 import detailFixture from '../../jobs/fixtures/cpladder-assignment-detail.json';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -787,5 +787,72 @@ describe('assignments', { timeout: 120_000 }, () => {
     expect(query<{ ok: number; error: string }>('SELECT ok, error FROM cpladder_syncs ORDER BY id DESC LIMIT 1')[0]).toEqual({ ok: 0, error: 'CP Ladder is down' });
     expect(row('ext-a').title).toBe('DP (renamed)');
     expect((await fetch(`${BASE}/api/ingest/assignments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status).toBe(401);
+  });
+
+  it('70. the coach page shows sync status and Needs a look, edits are audited, Sync now stops for 10 minutes, and students are refused', async () => {
+    const COACH = 210;
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, onboarding_step, created_at) VALUES (${COACH}, 'coach@asg.dev', 'Cleo Coach', 'asg_cleo', ${BATCH}, 'coach', 'done', 1)`);
+    const list = async () => (await call(COACH, '/admin/coach/assignments')).json;
+    const edit = (id: number, body: unknown) => call(COACH, `/admin/coach/assignments/${id}`, 'PATCH', body);
+    const switches = (body: unknown) => call(COACH, '/admin/coach/assignments/switches', 'PUT', body);
+    for (const [method, path] of [['GET', ''], ['GET', '/count'], ['PATCH', '/1'], ['PUT', '/switches'], ['POST', '/sync']]) expect((await call(AMY, `/admin/coach/assignments${path}`, method, method === 'GET' ? undefined : {})).status).toBe(403);
+
+    // A new arrival sits on All members with a flag until the coach picks a group.
+    expect(await sync([making('ext-a', 'DP (renamed)', 0, 34), making('ext-b', 'Short set', 0, 5), making('ext-c', 'Fresh one', 5, 9)])).toMatchObject({ new: 1 });
+    const fresh = idOf('ext-c');
+    const count = async () => (await call(COACH, '/admin/coach/assignments/count')).json.assignments;
+    expect(await count()).toBe(1);
+    sql("UPDATE assignments SET arrived_at = arrived_at - 2 * 86400 WHERE external_id = 'ext-b'; UPDATE assignment_problems SET added_at = added_at - 2 * 86400 WHERE assignment_id = " + idOf('ext-b'));
+    let page = await list();
+    expect(page.sync.run).toMatchObject({ ok: true, summary: { new: 1 } });
+    expect(page.sync.nextAt).toBeGreaterThan(page.now);
+    expect(page.assignments[0]).toMatchObject({ id: fresh, title: 'Fresh one', tag: 'new', flagged: true, problems: 4, members: page.groups.find((g: { name: string }) => g.name === 'All members').members });
+    expect(page.assignments.find((a: { id: number }) => a.id === idOf('ext-b'))).toMatchObject({ tag: 'live', flagged: false, groupId: TEAM, pushedTo: 2, finished: 0, members: 2 });
+    expect(page.assignments.find((a: { id: number }) => a.id === idOf('ext-a'))).toMatchObject({ judges: expect.arrayContaining(['AtCoder', 'CSES']) });
+    expect(page.switches).toEqual({ push: true, reminders: true, defaultDue: true, home: true });
+
+    // Group, deadline and bonus only; bad input changes nothing and writes no audit row.
+    const logged = auditCount();
+    expect((await edit(fresh, { groupId: 99999 })).status).toBe(400);
+    expect((await edit(fresh, { bonus: -1 })).status).toBe(400);
+    expect((await edit(fresh, { bonus: 1.5 })).status).toBe(400);
+    expect((await edit(fresh, { dueDate: 'next week' })).status).toBe(400);
+    expect((await edit(424242, { bonus: 1 })).status).toBe(404);
+    expect(auditCount()).toBe(logged);
+    expect((await edit(fresh, { groupId: TEAM, dueDate: '2031-01-10', bonus: 5 })).status).toBe(200);
+    expect(row('ext-c')).toMatchObject({ group_id: TEAM, flagged: null, bonus: 5, due_at: istDateStart('2031-01-10') + DAY });
+    expect(auditCount()).toBe(logged + 1);
+    expect(query<{ admin_id: number; action: string; target: string; before: string; after: string }>('SELECT admin_id, action, target, before, after FROM audit_log ORDER BY id DESC LIMIT 1')[0]).toMatchObject({ admin_id: COACH, action: 'edited assignment', target: 'Fresh one' });
+    expect(JSON.parse(query<{ after: string }>('SELECT after FROM audit_log ORDER BY id DESC LIMIT 1')[0].after)).toEqual({ groupId: TEAM, dueAt: istDateStart('2031-01-10') + DAY, bonus: 5 });
+    expect(await count()).toBe(0);
+    expect((await edit(fresh, { dueDate: null })).status).toBe(200);
+    expect(row('ext-c').due_at).toBeNull();
+
+    // The four switches take effect at once and are audited; with the deadline switch off a new one has none.
+    expect((await switches({ push: true })).status).toBe(400);
+    expect((await switches({ push: false, reminders: true, defaultDue: false, home: true })).status).toBe(200);
+    expect(auditCount()).toBe(logged + 4);
+    expect(query<{ value: number; pending_value: number | null }>(`SELECT value, pending_value FROM settings WHERE key = 'assignment_push'`)[0]).toEqual({ value: 0, pending_value: null });
+    expect(await sync([making('ext-a', 'DP (renamed)', 0, 34), making('ext-b', 'Short set', 0, 5), making('ext-c', 'Fresh one', 5, 9), making('ext-d', 'No deadline', 9, 11)])).toMatchObject({ new: 1 });
+    expect(row('ext-d').due_at).toBeNull();
+    expect((await list()).switches).toEqual({ push: false, reminders: true, defaultDue: false, home: true });
+    expect((await switches({ push: true, reminders: true, defaultDue: true, home: true })).status).toBe(200);
+    expect((await call(COACH, '/admin/coach/assignments')).json.assignments.some((a: { id: number }) => a.id === idOf('ext-d'))).toBe(true);
+
+    // Sync now: the first press is logged (the dispatch itself can't reach GitHub here), the second inside 10 minutes is refused.
+    const first = await call(COACH, '/admin/coach/assignments/sync', 'POST');
+    expect([200, 502]).toContain(first.status);
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'ran assignment sync'`)[0].n).toBe(1);
+    expect(await call(COACH, '/admin/coach/assignments/sync', 'POST')).toMatchObject({ status: 429 });
+    page = await list();
+    expect(page.sync.cooldownUntil).toBeGreaterThan(page.now + 9 * 60);
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'ran assignment sync'`)[0].n).toBe(1);
+
+    // A failed sync shows its error; a manual (USACO) problem is listed as unchecked.
+    await post({ startedAt: Math.floor(Date.now() / 1000), error: 'CP Ladder is down' });
+    expect((await list()).sync.run).toMatchObject({ ok: false, error: 'CP Ladder is down' });
+    const usaco = { ...making('ext-e', 'Manual one', 0, 0), problems: [{ platform: 'usaco', problemId: 'usaco-1', name: 'Haybales', url: 'https://usaco.org/x', estRating: null, confidence: null, manual: true }] };
+    await sync([making('ext-a', 'DP (renamed)', 0, 34), making('ext-b', 'Short set', 0, 5), making('ext-c', 'Fresh one', 5, 9), making('ext-d', 'No deadline', 9, 11), usaco]);
+    expect((await list()).manual).toEqual([{ id: idOf('ext-e'), title: 'Manual one', problems: ['Haybales'] }]);
   });
 });
