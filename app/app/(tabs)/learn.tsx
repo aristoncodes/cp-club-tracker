@@ -3,27 +3,46 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { LADDERS, ladderSummary, topicState } from 'shared/learn';
 import { LadderCode, Mark, openTopic, Stars, useLearn } from '../../lib/learn-cards';
-import { Button, common } from '../../lib/ui';
+import { MyPlan } from '../../lib/learn-plan';
+import { Problems, type Filters } from '../../lib/learn-problems';
+import { Button, common, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
 
+type Tab = 'ladders' | 'problems' | 'plan';
+const TABS: { id: Tab; label: string }[] = [{ id: 'ladders', label: 'Ladders' }, { id: 'problems', label: 'Problems' }, { id: 'plan', label: 'My plan' }];
+
 export default function Learn() {
-  const params = useLocalSearchParams<{ ladder?: string }>();
+  const params = useLocalSearchParams<{ ladder?: string; view?: string }>();
   const { content, mine, error } = useLearn();
   const [picked, setPicked] = useState<number | null>(params.ladder ? Number(params.ladder) : null);
+  const [view, setView] = useState<Tab>(params.view === 'plan' ? 'plan' : 'ladders');
+  const [practise, setPractise] = useState<Partial<Filters> | null>(null);
   const [mustOnly, setMustOnly] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   useEffect(() => {
-    if (params.ladder) setPicked(Number(params.ladder));
+    if (params.ladder) { setPicked(Number(params.ladder)); setView('ladders'); }
   }, [params.ladder]);
+  useEffect(() => {
+    if (params.view === 'plan') setView('plan');
+  }, [params.view]);
 
   const ladder = picked ?? mine?.ladder ?? 0;
   const summary = content && mine ? ladderSummary(content.topics, mine.progress, ladder) : null;
   const categories = new Map(content?.categories.map((c) => [c.id, c.title]));
   const topics = content?.topics.filter((t) => t.ladder === ladder && (!mustOnly || t.stars >= 4) && (!hideDone || topicState(mine?.progress[t.id]) !== 'done')) ?? [];
 
+  const header = (
+    <>
+      <Text style={common.title}>Learn</Text>
+      <SectionTabs tabs={TABS} value={view} onChange={(id) => { setPractise(null); setView(id); }} />
+    </>
+  );
+  if (view === 'problems') return <Problems key={JSON.stringify(practise)} content={content} header={header} initial={practise} />;
+
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Text style={common.title}>Learn</Text>
+      {header}
+      {view === 'plan' ? <MyPlan content={content} mine={mine} onPractise={(filters) => { setPractise(filters); setView('problems'); }} /> : <>
       <Text style={common.muted}>Seven ladders from Newbie to Master. Pick a topic, read, then practise.</Text>
       {error ? <Text style={common.error}>{error}</Text> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -65,6 +84,7 @@ export default function Learn() {
           )) : <Text style={common.muted}>Nothing to show with these filters.</Text>}
         </View>
       ) : null}
+      </>}
     </ScrollView>
   );
 }
