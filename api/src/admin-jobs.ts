@@ -1,6 +1,7 @@
 import type { Settings } from 'shared/settings';
 import { IST_OFFSET, istDay, periodStart } from 'shared/time';
 import type { Bindings } from './auth';
+import { carryOver } from './plan';
 import { pushUsers } from './push';
 import { trackedMember } from './records';
 import { getSettings } from './settings';
@@ -14,8 +15,9 @@ const SEASON_BOARD = 100;
 const SESSION_REMINDER = 3600;
 
 // The heavy-job schedule, in IST minutes of the day. Each job has minutes to itself, so no run does two:
-// 00:00 season freeze, 01:00 at-risk, 01:01 fairness, 01:02 stats_daily, 02:00 member of the month (1st only),
+// 00:00 season freeze, 00:01 plan carry-over, 01:00 at-risk, 01:01 fairness, 01:02 stats_daily, 02:00 member of the month (1st only),
 // then the badge sweep, one of SWEEP_SLICES member slices a minute from 03:00.
+const CARRY_MINUTE = 1;
 const AT_RISK_MINUTE = 60;
 const FAIRNESS_MINUTE = 61;
 const STATS_MINUTE = 62;
@@ -234,8 +236,9 @@ export async function runAdminJobs(env: Bindings, now: number): Promise<void> {
   const minute = istMinute(now);
   await sendSessionReminders(env, now);
   if (minute === 0) await freezeSeasons(env, now);
-  if (![AT_RISK_MINUTE, FAIRNESS_MINUTE, STATS_MINUTE, MOM_MINUTE].includes(minute)) return;
+  if (![CARRY_MINUTE, AT_RISK_MINUTE, FAIRNESS_MINUTE, STATS_MINUTE, MOM_MINUTE].includes(minute)) return;
   const settings = await getSettings(db, now);
+  if (minute === CARRY_MINUTE) await carryOver(db, settings, now);
   if (minute === AT_RISK_MINUTE) await buildAtRisk(db, settings, now).run();
   if (minute === FAIRNESS_MINUTE) await db.batch(fairnessChecks(db, settings, now));
   if (minute === STATS_MINUTE) await db.batch(buildStats(db, now));

@@ -222,6 +222,11 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md �
 87. [x] **Problem of the day by division and bonus multipliers** (PRD 9.1, 9.2, 11.1). Four picks a day from CP Ladder problems on `cf` and `atcoder`, the chain, reveal per problem, `bonusExtras` with the POTD and assignment multipliers (biggest only), API, push, web and app cards.
     - Done when: on local D1 each division gets a problem in its range that nobody in it has solved, a chain solved in order earns 1.5× at each step while one solved out of order earns nothing for the early one, a revealed solve earns 1×, a solve that is also in an assignment gets only the bigger extra, and the extra keeps its decimal.
 
+### Phase L — My plan
+
+88. [x] **My plan** (PRD 8.2; replaces Map).
+    - Done when: for seeded members on local D1, gaps and the club benchmark match a hand count (and fall back to the fixed table under 5 members), a built week has one ready topic a day with the light, due and rest days right, solves tick problems off without a write, the 00:01 IST carry-over moves at most two problems once, and viewing the page writes nothing.
+
 ### Wrap-up
 
 85. [ ] **Final check.**

@@ -125,7 +125,7 @@ The web loads one Google Fonts request: `Inter:wght@400;500;600;700;800`, `Space
 | Section | Tabs |
 |---|---|
 | Home | — |
-| Learn | Ladders · Problems · Map |
+| Learn | Ladders · Problems · My plan |
 | Practice | Assignments · Daily · Upsolves · Saved |
 | Compete | Contests · Duels · Virtuals |
 | Leaderboard (app: Board) | Rankings · Feed · Badges |
@@ -163,7 +163,7 @@ A segmented pill track (`card`, 1 px `line`, 4 px padding) in the page header: r
 | Ladder | `/learn/ladder/:n` | — |
 | Topic | `/learn/topic/:slug` | — |
 | Learn › Problems | `/learn/problems` | — |
-| Learn › Map | `/learn/map` | — |
+| Learn › My plan | `/learn/plan` (`/learn/map` redirects) | — |
 | Practice › Assignments | `/practice` | — |
 | Practice › Daily | `/practice/daily` | — |
 | Practice › Upsolves | `/practice/upsolves` | — |
@@ -334,7 +334,6 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 
 - **Ladder row:** the ladder code (L0–L6) in its colour (L0 muted, L1 `#B4B4C2`, L2 `#4ADE80`, L3 `#22D3EE`, L4 `#60A5FA`, L5 `#C084FC`, L6 `#FBBF24`), name, rating target, and "✓ done" or `14/34`. Your ladder is highlighted.
 - **Topic row:** a done / now / todo mark (✓ lime, ◐ violet-soft, empty), name, category in muted, stars (`★★★★` in sun, empty `☆` in `card-2`), and progress `4/9`.
-- **Map node:** a pill per topic with ✓ / ◐ / ○, in columns by ladder with coloured headers. The selected node has a lime outline.
 - **Letter picker (upsolve goal):**
   - a `violet-deep` track with round 40 px buttons (32 px in the app) A–F, or 1–n for Starters;
   - the chosen one is a lime fill with ink text; the others violet-pale text;
@@ -376,7 +375,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 - Breadcrumb, title, chips ("★★★★ Must-know", "Learn at 1600", "In your coach's assignment").
 - **1 · Read:** resource rows with a source tile (CPA, USG, BK), title, source and tag ("Start here", "Guide", "Book").
 - **2 · Practice:** problem rows with stars and ratings, plus the legend "1900 = official · ~1700 = estimated".
-- **Side:** Learn first (✓), Unlocks next, "See it on the map →", and In the club (avatars + "11 members have finished this topic").
+- **Side:** Learn first (✓), Unlocks next, "Add to my plan →", and In the club (avatars + "11 members have finished this topic").
 
 **Problems (`WebProblems`)**
 - Full width, no sidebar. The Learn title and the Ladders · Problems · Map tabs sit above; the subtitle is "<N> problems from <J> judges on one Codeforces-style scale." (mono numbers).
@@ -394,11 +393,23 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
   - Footer: "Showing 1–30 of N · 1500 official · ~1500 estimated" and an outline "Show 30 more". Paging, filtering and sorting happen in SQL, 30 per page.
 - **Sort order:** For you = essential first, then stars, then the rating closest to yours. Most important = stars first, then essential, then closest. The pending-reason banner belongs to Home only.
 
-**Map (`WebLearnMap`)**
-- Subtitle: "Which topic needs which. Pick a ladder; topics run in the order to learn them."
-- A ladder selector (L0–L6 with name and colour accent; starts on your ladder), compact category chips and a legend (✓ Done ◐ In progress ○ Not started ▣ Selected ▢ Needs / leads to).
-- One ladder at a time: topics in learning order in a wrapping grid (1 column on mobile, 2–3 on desktop) under category headings, with full titles, status mark and stars. The selected topic's needs and leads-to get a violet outline.
-- A Needs / Leads to / "Open topic" card: a sticky right column on desktop, below the grid on mobile. In the app, the map is a vertical list per ladder.
+**My plan (`WebLearnMap`, canvas artboard "Web · Learn · My plan"; web only for now)**
+- Subtitle: "What stands between you and your next rank, turned into this week's work." Tabs: Ladders · Problems · My plan.
+- **Target card:**
+  - "Target: <rank> <rating>" in the rating colour, "+N to go · peak X" in mono;
+  - a track from the previous rank to the target with three faint rank bands, a lime fill up to the member's rating, a ring marker there and a flag at the target, and mono labels under it (previous rank, rating, target);
+  - on the right a 76 px SVG ring "7/15" (lime arc on `card-2`) with "This week", "On track" (lime) or "Behind" (sun), and "Last week 12/15".
+- **Main column:** "Week of 24 Nov" and a helper line, then seven day cards:
+  - a 56 px day tile (day of the week and a mono date) and the title "<Category>: <topic>";
+  - a tag chip: GAP (`pink-tint`), CONTEST (`violet-tint`, title "Light day · <contest>" and a note with the time and upsolve goal), DUE (`lime-tint`, title "Due: <assignment>"), CATCH-UP (`card-2`, the rest day);
+  - a `sun-tint` chip "+N from <day>" when problems were carried over, and a note line;
+  - problem pills: a checkbox, the name and the rating in its colour; a done pill has a lime tick, a `lime-tint` fill and a struck-through name;
+  - **today:** `#1B1630` fill, 2 px violet border, a violet day tile, and the page's one lime button "Start <first unsolved problem>";
+  - **past days** at 75% opacity with a mono done / planned score.
+- **Side:**
+  - **"Biggest gaps to <rank>":** per category the name, mono `you/benchmark`, a bar and "N to go" in the bar's colour (pink under 40%, sun under 70%, lime), and "Practise →" (Problems filtered to that category's topic and the target band); the footnote names how many members the benchmark comes from and the strongest categories;
+  - **"Your plan":** problems a day 2–5 (the selected pill is white), a rest day select, a target select, and the outline button "Rebuild this week's plan".
+- **Mobile:** the side cards move under the plan and the day cards stack. The app has no plan screen yet.
 
 ## 9. Practice
 

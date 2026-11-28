@@ -23,7 +23,7 @@ import { Feed } from './pages/feed';
 import { Home } from './pages/home';
 import { Leaderboard } from './pages/leaderboard';
 import { Ladders, Topic } from './pages/learn';
-import { LearnMap } from './pages/learn-map';
+import { LearnPlan } from './pages/learn-plan';
 import { Problems } from './pages/learn-problems';
 import { Login } from './pages/login';
 import { Assignments, Daily, Saved, Upsolves } from './pages/practice';
@@ -91,7 +91,7 @@ function NotFound() {
 const LEARN_TABS: SectionTab[] = [
   { to: '/learn', label: 'Ladders', end: true },
   { to: '/learn/problems', label: 'Problems' },
-  { to: '/learn/map', label: 'Map' },
+  { to: '/learn/plan', label: 'My plan' },
 ];
 const PRACTICE_TABS: SectionTab[] = [
   { to: '/practice', label: 'Assignments', end: true },
@@ -210,7 +210,8 @@ function App() {
               <Route index element={<Ladders />} />
               <Route path="ladder/:n" element={<Ladders />} />
               <Route path="problems" element={<Problems />} />
-              <Route path="map" element={<LearnMap />} />
+              <Route path="plan" element={<LearnPlan />} />
+              <Route path="map" element={<Redirect to="/learn/plan" />} />
             </Route>
             <Route path="/learn/topic/:slug" element={<Topic />} />
             <Route path="/practice" element={<SectionLayout title="Practice" tabs={PRACTICE_TABS} />}>

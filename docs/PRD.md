@@ -90,7 +90,7 @@ Five sections, the same on web and app, each answering one question:
 | Section | Question | Tabs |
 |---|---|---|
 | **Home** | What do I do now? | none |
-| **Learn** | What should I study? | Ladders · Problems · Map (+ topic pages) |
+| **Learn** | What should I study? | Ladders · Problems · My plan (+ topic pages) |
 | **Practice** | What should I solve? | Assignments · Daily · Upsolves · Saved |
 | **Compete** | When and who do I play? | Contests · Duels · Virtuals |
 | **Leaderboard** (app: Board) | Where do I stand? | Rankings · Feed · Badges |
@@ -151,7 +151,26 @@ Content comes from CP Ladder's public site, read-only (decided 2026-11-28):
   - one filter bar: search, ladder, rating range, topic, status (unsolved / solved / all), source, stars;
   - sort by importance, rating or newest; Shuffle; a toggle that hides ratings;
   - 30 per page, with a "Club" column showing how many members solved each problem.
-- **Map:** topics laid out left to right by ladder, filtered by category, with done / in progress / not started marks. Selecting one shows what it needs and what it leads to.
+- **My plan** (`/learn/plan`; `/learn/map` redirects here. It replaces Map, decided 2026-11-28): what stands between a member and their next rank, turned into this week's work.
+  - **Target:** the next Codeforces rank above the member's rating (1200 Pupil, 1400 Specialist, 1600 Expert, 1900 Candidate Master, 2100 Master, 2300, 2400, 2600, 3000), so an unrated member aims at 1200. The member can change it in "Your plan"; a new week keeps the last target until the rating reaches it, then moves to the next rank.
+  - **Gaps, per Learn category** (a solve counts in every category of its problem's topics, once per category):
+    - **you** = the member's scored solves (`points > 0`) with a Codeforces-equivalent rating (`rp`) of at least target − 300;
+    - **benchmark** = the median of the same count over club members at the moment they first reached the target (the first `cf_rating_history` entry at or above it; only solves up to then count; a member with none in a category counts 0, and a benchmark is at least 1);
+    - with fewer than 5 such members, a fixed table per target instead (`FALLBACK_BENCHMARK` in `shared/plan.ts`: 6 / 10 / 15 / 22 / 30 / 36 / 40 / 46 / 56 per category for 1200 … 3000, set from the size of the ladder's must-know topics; tune it when the club has data);
+    - **show the 5 largest gaps** (lowest you / benchmark); the bar is pink under 40%, sun under 70%, lime otherwise; "N to go" = benchmark − you. A footer names the 3 strongest categories and how the benchmark was made (member count, or the fixed table).
+  - **Ready topic:** a topic on a ladder up to the target's, with essential problems, that is not done, and whose prerequisites are all done. A topic is done as in the rules below (every essential problem solved); a prerequisite with no essential problems counts as done.
+  - **Weekly plan** (Monday to Sunday, IST). It is built on the member's first visit of the week, and again on "Rebuild"; nothing is written when the page is only viewed. A first visit mid-week builds from today.
+    - Each day gets one ready topic, taken in turn from the biggest gaps (the next category in turn each day), plus N unsolved problems (N = problems a day, 2 to 5, default 3). A category with no ready topic or no unsolved problems is skipped.
+    - Problems are chosen with ratings from rating − 100 to rating + 150 (an unrated member plans from 800); essential problems are chosen first, then the day lists them from easiest to hardest. If the window runs short, the nearest problems outside it fill in. A problem appears once a week.
+    - **Counted-contest days** (contests with `counts = 1` that start that IST day) are "Light day": one warm-up rated at most rating − 300 and unsolved, the contest name and time, and the member's upsolve goal for it (contest goal, then default, then the fallback, as in 9.4).
+    - **Days up to an assignment's deadline** use that assignment's remaining problems (N a day, earliest deadline first, up to the Monday after the week; problems the member must log by hand are left out). They count for the plan and for the assignment.
+    - **Rest day** (default Sunday) holds only what was carried over. A contest day beats the rest day.
+    - Problems tick off by themselves when a solve of that problem exists.
+    - **Carry-over** at 00:01 IST: the unsolved problems of the day that just ended move to today, two at most per member, earliest first. Warm-ups are not carried, a problem is carried once, and nothing moves into a new week. The rest stay on their day as missed. Today then shows a "+N from <day>" chip.
+    - **Weekly ring** = done / planned for the week. "On track" when done is at least the problems planned on days before today; otherwise "Behind". The target card also shows last week's done / planned.
+    - **Rebuild** replaces today and the days after it (including carried problems) and keeps past days; the problems a day, rest day and target in "Your plan" are saved with it and carry into next week's plan.
+  - **Add to my plan →** on a topic page puts that topic's unsolved problems (N, chosen as above) on the first empty day from today that is not the rest day, or on today when there is none, building the week first if needed, then opens My plan.
+  - **Practise →** on a gap opens Problems filtered to a ready topic of that category (else any topic of it), unsolved, rated target − 300 to target.
 - **Bookmarks:** any problem can be saved to Practice › Saved.
 
 **Rules:** a topic is **done** when the member has solved every problem marked essential for it. Progress is computed from solves, never stored. Estimated ratings show a `~`.
@@ -779,6 +798,7 @@ Members in an exam week get no contest, POTD or upsolve reminders. Every push go
 | Problem of the day | Four a day, one per division, from CP Ladder problems on Codeforces and AtCoder in fixed ranges (Div 4 1000–1300, Div 3 1300–1500, Div 2 1500–1800, Div 1 1900–2300); never solved by the division, never repeated within 90 days |
 | POTD chain | A member sees their own division's problem; solving it unlocks the next division up, to Div 1. A solve counts for division j if j is their division or they already have a counted solve of j + 1 that day. The streak counts only their own division's |
 | Bonuses | Always an extra on top of normal points (normal × (multiplier − 1), 1 decimal), never a replacement. POTD ×1.5 (×1 if tags revealed first), assignment ×1.5. If a solve qualifies for several, only the biggest applies; a tie goes to the problem of the day |
+| Learn Map | Replaced by My plan: gaps to the next rank turned into a weekly plan. No Map page; `/learn/map` redirects |
 
 ## 18. Out of scope
 
@@ -831,7 +851,7 @@ Phases A–D (add-ons) and the admin redesign are written. Their remaining real-
 63. **Content import** (8.1). Spike done: `problems.json` plus parsed page data.
 64. **Ladders and topic pages** (8.2).
 65. **Problems and Saved** (8.2, 9.5).
-66. **Map** (8.2).
+66. **Map** (8.2; replaced by task 88).
 
 ### Phase H — Coach tools
 67. **Coach role** (3, 14).
@@ -856,6 +876,9 @@ Phases A–D (add-ons) and the admin redesign are written. Their remaining real-
 82. **Shared goal functions and migration** (9.4), with tests first.
 83. **Goals API and queue building** (9.4).
 84. **Upsolves screens on web and app** (9.4).
+
+### Phase K — My plan
+88. **My plan** (8.2).
 
 ### Wrap-up
 85. **Final check.**

@@ -20,18 +20,21 @@ learnRoutes.get('/learn/content/:file', async (c) => {
 });
 
 // Progress is computed from solves every time, never stored: per topic, essential problems solved and in total.
+export async function topicProgress(db: D1Database, userId: number): Promise<TopicProgress> {
+  const { results } = await db
+    .prepare(
+      `SELECT pt.topic_id AS id, COUNT(*) AS total, COUNT(s.user_id) AS solved
+       FROM problem_topics pt LEFT JOIN solves s ON s.user_id = ? AND s.platform = pt.platform AND s.problem_id = pt.problem_id
+       WHERE pt.essential = 1 GROUP BY pt.topic_id`,
+    )
+    .bind(userId)
+    .all<{ id: string; total: number; solved: number }>();
+  return Object.fromEntries(results.map((r) => [r.id, [r.solved, r.total]]));
+}
+
 learnRoutes.get('/learn/ladders', async (c) => {
   const user = c.get('user');
-  const { results } = await c.env.DB.prepare(
-    `SELECT pt.topic_id AS id, COUNT(*) AS total, COUNT(s.user_id) AS solved
-     FROM problem_topics pt LEFT JOIN solves s ON s.user_id = ? AND s.platform = pt.platform AND s.problem_id = pt.problem_id
-     WHERE pt.essential = 1 GROUP BY pt.topic_id`,
-  )
-    .bind(user.id)
-    .all<{ id: string; total: number; solved: number }>();
-  const progress: TopicProgress = {};
-  for (const r of results) progress[r.id] = [r.solved, r.total];
-  return c.json({ rating: user.cfRating, ladder: ladderFor(user.cfRating), progress });
+  return c.json({ rating: user.cfRating, ladder: ladderFor(user.cfRating), progress: await topicProgress(c.env.DB, user.id) });
 });
 
 learnRoutes.get('/learn/topic/:id', async (c) => {

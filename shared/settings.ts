@@ -36,6 +36,17 @@ export const SETTING_DEFAULTS = {
   assignment_reminders: 1,
   assignment_default_due: 1,
   assignment_home: 1,
+  plan_per_day: 3,
+  plan_rest_day: 6,
+  plan_carry_max: 2,
+  plan_below: 100,
+  plan_above: 150,
+  plan_warmup_below: 300,
+  plan_you_below: 300,
+  plan_min_members: 5,
+  plan_pink_percent: 40,
+  plan_sun_percent: 70,
+  plan_unrated: 800,
 };
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
