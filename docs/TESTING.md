@@ -160,7 +160,8 @@ curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"
 | 63. Learn import | Run the import twice; the second run writes 0 rows; spot-check 10 problems against CP Ladder |
 | 64. Ladders, topics | For a seeded member, ladder progress and topic done marks match a hand count |
 | 65. Problems, Saved | Each filter narrows to a hand-counted set; save a problem and see it in Saved |
-| 66. Map | Done, in progress and not started marks match a hand count for 5 topics |
+| 66. Map | Replaced by 88 (the done / in progress / not started marks still show on Ladders and Topic) |
+| 88. My plan | Integration test 90: gaps and benchmark by hand count (4 members: fixed table; 5: median at the moment of reaching the target); a built week (one ready topic a day, ratings easiest first, light day with one warm-up, due day from an assignment, nothing on the rest day); viewing writes no rows; a solve ticks a problem; carry-over moves 2 problems once. By hand: open `/learn/plan` at 375 px and desktop, change problems a day and rest day, Rebuild, "Add to my plan →" on a topic |
 | 67. Coach role | Sign in as a coach: only coach pages and the right Members and Attendance rows open; other admin pages return 403 |
 | 68. Groups | Change a test member's year and rating; next day they are in the matching groups |
 | 69. Assignment sync | Run the job on the saved fixture twice; the second run changes nothing; a removed assignment disappears from a member's Practice |

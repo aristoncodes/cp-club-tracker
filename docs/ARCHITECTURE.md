@@ -668,7 +668,7 @@ Contest pushes, POTD and upsolve reminders leave out members in an active exam w
 
 ## Redesign
 
-Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
+Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments, 0030 plans. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
 
 ```sql
 -- push queue (0021, task 57). push_errors already exists (0003) and is reused
@@ -716,6 +716,15 @@ ALTER TABLE users ADD COLUMN notify_assignments INTEGER NOT NULL DEFAULT 1;
 -- settings rows: assignment_bonus, assignment_default_days, assignment_sync_minute, assignment_sync_until_minute, assignment_sync_cooldown_minutes,
 -- assignment_push_delay_minutes, assignment_reminder_days, assignment_reminder_minute, assignment_stuck_percent, the four switches assignment_push / _reminders / _default_due / _home,
 -- and cpladder_owner, a text row (SQLite keeps text in the REAL `value` column); no screen edits the owner, change it with SQL.
+
+-- my plan (0030, task 88). day and rest_day: 0 = Monday ... 6 = Sunday; carried = 0, or the day the problem was moved from + 1
+CREATE TABLE plans (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, week_start INTEGER NOT NULL, target INTEGER NOT NULL,
+  per_day INTEGER NOT NULL, rest_day INTEGER NOT NULL, built_at INTEGER NOT NULL, UNIQUE (user_id, week_start));
+CREATE TABLE plan_items (id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL, day INTEGER NOT NULL, position INTEGER NOT NULL, platform TEXT NOT NULL,
+  problem_id TEXT NOT NULL, topic_id TEXT, kind TEXT NOT NULL CHECK (kind IN ('gap','warmup','assignment')), carried INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (plan_id, platform, problem_id));
+-- settings rows: plan_per_day 3, plan_rest_day 6, plan_carry_max 2, plan_below 100, plan_above 150, plan_warmup_below 300, plan_you_below 300,
+-- plan_min_members 5, plan_pink_percent 40, plan_sun_percent 70, plan_unrated 800
 
 -- judges and the record (0025, tasks 76-81)
 CREATE TABLE logged_problems (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, judge TEXT NOT NULL,
@@ -785,6 +794,9 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 | POST | `/admin/coach/assignments/:id/nudge` | admin, coach | Once a day |
 | POST | `/admin/coach/contest-designer/pick` | admin, coach | Never writes |
 | POST | `/admin/coach/contest-designer/schedule` | admin, coach | `{ groupId, startAt, minutes, counts, problems }`: a designed club virtual |
+| GET | `/learn/plan` | student | Reads only: this week's days with items (done flags from `solves`), contests and upsolve goals, the ring, the target and the gaps. `plan: null` means no plan this week yet and the page then calls `POST /learn/plan/build` |
+| POST | `/learn/plan/build` | student | `{ perDay?, restDay?, target? }` (400 when invalid): builds the week from today, replacing today and later; keeps the last choices otherwise |
+| POST | `/learn/plan/topic` | student | `{ topicId }`: adds that topic's problems to the first empty day (409 when none left) |
 | POST | `/ingest/assignments`, `/ingest/learn` | secret | Writes only changed rows |
 
 ### D1 write budget at 100 members
@@ -798,6 +810,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 | Nightly admin jobs and badges | ~1,000 |
 | Assignment sync | ~100 |
 | Daily judges | ~300 |
+| My plan (a build is about 20 items; 2 carried per member a night) | ~700 |
 | **Total** | **~16,000 of 100,000** |
 
 ### Implementation notes
@@ -810,7 +823,8 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 - **Learn import:** CP Ladder `problems.json` (no `?v=` needed), and `/topics`, `/prerequisites` and `/topics/<id>` page data (575 requests at 1/s, about 10 minutes weekly). `/prerequisites` embeds `topics:[{id,t,l,c,s,r:[needed ids]}]` and `categories`; `/topics` embeds `topics:{id:{id,title,category,minRating,stars,ladder,seq,tag}}`; `/topics/<id>` embeds `resources:[…]`. Our problem ids come from `normaliseProblemLink` (judges it can't place keep CP Ladder's key and are Learn-only). **Essential** = a topic's problems at that topic's highest per-topic star (`ts`), normally 4, so every topic with problems has some; CP Ladder's own "essential problems" count is the problems with overall `st` 4. Fields `ro`, `o`, `alt`, `dv` (old rating, origin, alternate id, USACO division) are not used. `/ingest/learn` takes 100 problems per request and returns the rows D1 wrote (0 on an unchanged import). Topics with no problems are left out of progress counts. The workflow needs "Allow GitHub Actions to create pull requests" on in the repository settings.
 - **Upsolve goal** is stored as a count of problems in contest page order (sub-problems like D1/D2 are separate positions). The picker shows the problem labels.
 - **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
-- **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes: `runCron` writes its minute row as its last step and prunes rows older than 2 days in the same batch; minutes before the first row and the last 2 minutes are not counted. Heavy-job schedule (IST, one per minute, constants in `admin-jobs.ts`): 00:00 season freeze, 01:00 at-risk, 01:01 fairness, 01:02 `stats_daily`, 02:00 member of the month (1st only), 03:00–03:29 badge sweep slices. Only at-risk, fairness and stats skip the Codeforces queue.
+- **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes: `runCron` writes its minute row as its last step and prunes rows older than 2 days in the same batch; minutes before the first row and the last 2 minutes are not counted. Heavy-job schedule (IST, one per minute, constants in `admin-jobs.ts`): 00:00 season freeze, 00:01 plan carry-over, 01:00 at-risk, 01:01 fairness, 01:02 `stats_daily`, 02:00 member of the month (1st only), 03:00–03:29 badge sweep slices. Only at-risk, fairness and stats skip the Codeforces queue.
+- **My plan (task 88):** topics, categories and prerequisites live only in the website's `topics.json`, so `api/src/plan.ts` reads it through the edge cache like `/learn/content/:file` (about 100 KB to parse, once per call) and hands the topic-to-category pairs to SQL as a `json_each` CTE. Gaps are one aggregate query over the member's `solves` joined to `problem_topics`. The benchmark reads each active member's `cf_rating_history` with `json_each` for the first entry at or above the target, then counts that member's scored solves up to then; it runs only once at least `plan_min_members` members have reached the target, and both the view and the build run it (a first guess: a few thousand rows read for a club of 100; D1's read budget is far larger than the write budget). Nothing stores the gaps or the benchmark. The build is one batch (upsert the plan, delete today and later, insert the items from one `json_each`); the 00:01 IST carry-over is one `UPDATE … WHERE id IN (… ROW_NUMBER() …)` over all plans of the week.
 - **Club virtual standings** read Codeforces only. A designed set's standings use one `user.status` call per participant through `cf-queue.ts` (2 s gap). A designed set is a `virtual_contests` row with `cf_contest_id` 0 and `problems` as `[{index, name, problemId}]`; everyone's clock is the club start.
 - **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment. `coachScope` in `api/src/coach.ts` is the one place that says so; Group rules are JSON in `groups.rule` (`{"year":1}`, `{"min":1200,"max":1399}`, `{"unrated":true}`); ladder ranges follow PRD 8.1, with L0 = unrated.
 - **Assignments** (tasks 69-72): only `api/src/assignments.ts` knows the rules. `due_at` is the IST midnight ending the last day (NULL when the coach turns the 7-day default off). A new assignment goes to the built-in All members group with `flagged = 'group'`; its "New assignment" push is sent by the cron once `assignment_push_delay_minutes` have passed (not queued at ingest), to the group as it is then, so picking a group in those minutes works. Any coach edit clears the flag. Pushes take the `notify_assignments` preference. Sync now has no column: the cooldown is the last `ran assignment sync` row in `audit_log`, written before the dispatch, so a failed dispatch (502) still costs the cooldown. The four "when a new one arrives" switches are `settings` rows that the coach writes directly (value changes at once, no pending day), audited as rule changes. Needs a look counts only assignments still waiting for a group; problems that can't be checked are listed but never counted. Progress is the `DONE` join (solves, plus logged rows for `manual` problems matched by id or by link) on every read.

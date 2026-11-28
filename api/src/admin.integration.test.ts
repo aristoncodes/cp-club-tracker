@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT } from 'jose';
-import { istDate, istDateStart } from 'shared/time';
+import { istDate, istDateStart, periodStart } from 'shared/time';
 import { parseAssignment } from '../../jobs/adapters/cpladder';
 import detailFixture from '../../jobs/fixtures/cpladder-assignment-detail.json';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -69,6 +69,18 @@ const learn = (rows: unknown[]) =>
   fetch(`${BASE}/api/ingest/learn`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(rows) }).then((r) => r.json() as Promise<{ written: number }>);
 const row = (problemId: string, estRating: number, topics: string[], stars = 3, ladder = 1) => ({ platform: 'cf', problemId, name: problemId, url: 'https://codeforces.com', estRating, confidence: 'low', stars, ladder, topics: topics.map((id) => ({ id, essential: 1 })) });
 
+// Served as the website's /learn/topics.json: two categories, and a second DP topic that needs the first.
+const TOPICS = {
+  categories: [{ id: 'dp', title: 'Dynamic Programming' }, { id: 'gr', title: 'Graphs' }],
+  topics: [
+    { id: 'p1', title: 'Knapsack', category: 'dp', ladder: 1, seq: 1, stars: 4, tag: '', minRating: 0, needs: [] },
+    { id: 'p2', title: 'Bitmask DP', category: 'dp', ladder: 1, seq: 2, stars: 3, tag: '', minRating: 0, needs: ['p1'] },
+    { id: 'g1', title: 'BFS', category: 'gr', ladder: 1, seq: 1, stars: 4, tag: '', minRating: 0, needs: [] },
+  ],
+};
+
+const learnRow = row;
+
 const tick = (at: number) => fetch(`${BASE}/cdn-cgi/handler/scheduled?time=${at * 1000}`);
 
 async function until(check: () => Promise<boolean> | boolean, what: string): Promise<void> {
@@ -110,7 +122,9 @@ beforeAll(async () => {
     request.on('data', (chunk) => (body += chunk));
     request.on('end', () => {
       response.setHeader('Content-Type', 'application/json');
-      if (request.url === '/expo') {
+      if (request.url === '/learn/topics.json') {
+        response.end(JSON.stringify(TOPICS));
+      } else if (request.url === '/expo') {
         const messages = JSON.parse(body) as unknown[];
         stubRequests.expo += 1;
         stubRequests.expoMessages += messages.length;
@@ -124,7 +138,7 @@ beforeAll(async () => {
   }).listen(STUB_PORT);
   worker = spawn(
     'pnpm',
-    ['exec', 'wrangler', 'dev', '--local', '--test-scheduled', '--port', String(PORT), '--persist-to', dir, '--var', `SESSION_SECRET:${SECRET}`, '--var', `INGEST_SECRET:${INGEST}`, '--var', 'ADMIN_EMAILS:owner@test.dev', '--var', 'GITHUB_TOKEN:none', '--var', 'GITHUB_REPO:none/none', '--var', `EXPO_PUSH_URL:http://127.0.0.1:${STUB_PORT}/expo`, '--var', `VAPID_PUBLIC_KEY:${b64url(vapid.getPublicKey())}`, '--var', `VAPID_PRIVATE_KEY:${b64url(vapid.getPrivateKey())}`],
+    ['exec', 'wrangler', 'dev', '--local', '--test-scheduled', '--port', String(PORT), '--persist-to', dir, '--var', `SESSION_SECRET:${SECRET}`, '--var', `INGEST_SECRET:${INGEST}`, '--var', `WEB_ORIGIN:http://127.0.0.1:${STUB_PORT}`, '--var', 'ADMIN_EMAILS:owner@test.dev', '--var', 'GITHUB_TOKEN:none', '--var', 'GITHUB_REPO:none/none', '--var', `EXPO_PUSH_URL:http://127.0.0.1:${STUB_PORT}/expo`, '--var', `VAPID_PUBLIC_KEY:${b64url(vapid.getPublicKey())}`, '--var', `VAPID_PRIVATE_KEY:${b64url(vapid.getPrivateKey())}`],
     { cwd: process.cwd(), stdio: 'ignore', detached: true, env: { ...process.env, CI: '1' } },
   );
   await until(async () => {
@@ -1120,5 +1134,117 @@ describe('assignments', { timeout: 120_000 }, () => {
     expect((await call(COACH, `/admin/coach/assignments/${id}`, 'PATCH', { dueDate: '2031-02-01' })).status).toBe(200);
     expect(query<{ reminders_sent: number }>(`SELECT reminders_sent FROM assignments WHERE id = ${id}`)[0].reminders_sent).toBe(0);
     expect((await progress()).json.counts).toEqual({ finished: 1, halfway: 3, notStarted: 0 });
+  });
+
+  it('90. My plan: gaps and benchmark, a built week, the light and due days, ticking off, carry-over, and no writes on view', async () => {
+    const ME = 700;
+    const weekStart = periodStart('week', NOW);
+    const today = Math.floor((NOW - weekStart) / DAY);
+    const restDay = today <= 4 ? 5 : 0;
+    const contestDay = today < 6 ? 6 : null;
+    const view = async () => (await call(ME, '/learn/plan')).json;
+    const count = (table: string) => query<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)[0].n;
+    const reachedAt = NOW - 30 * DAY;
+    sql(`UPDATE contests SET counts = 0;
+      ${contestDay === null ? '' : `INSERT INTO contests (id, platform, external_id, name, url, start_at, end_at, counts, stage, source, mandatory) VALUES (4001, 'cf', '94001', 'Plan Round (Div. 2)', 'u', ${weekStart + 6 * DAY + 14 * 3600}, ${weekStart + 6 * DAY + 14 * 3600 + 7200}, 1, 0, 'cf', 0);`}
+      INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES (${ME}, 'plan@test.dev', 'Pia', 'pia', ${BATCH}, 'student', 1000, 'done', 1);
+      INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${ME}, 'cf', 'h_pia', 1, 'approved', 1);`);
+    await learn([
+      ...Array.from({ length: 60 }, (_, i) => learnRow(`PD${i}`, 800 + (i % 20) * 25, ['p1'])),
+      ...Array.from({ length: 10 }, (_, i) => learnRow(`PE${i}`, 1000 + i * 10, ['p2'])),
+      ...Array.from({ length: 40 }, (_, i) => learnRow(`PG${i}`, 800 + (i % 20) * 25, ['g1'])),
+      learnRow('PW1', 600, ['g1']),
+      learnRow('PA1', 1000, []),
+      learnRow('PA2', 1020, []),
+    ]);
+    const solveRow = (user: number, id: string, at: number, rp = 1000, points = 5) => `INSERT OR IGNORE INTO solves (user_id, platform, problem_id, solved_at, live, rp, points) VALUES (${user}, 'cf', '${id}', ${at}, 0, ${rp}, ${points});`;
+    const member = (id: number, dp: number) =>
+      `INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, cf_rating_history, onboarding_step, created_at) VALUES (${id}, 'm${id}@test.dev', 'M${id}', 'm${id}', ${BATCH}, 'student', 1250, '[{"at":${reachedAt},"rating":1250,"contestId":1,"delta":50}]', 'done', 1);
+       ${Array.from({ length: dp }, (_, i) => solveRow(id, `PD${i}`, reachedAt - 100 - i)).join('')}`;
+    // Pia has 3 scored dp solves, one too easy to count and one unscored. Four members have reached 1200, so the fixed table applies.
+    sql(`${solveRow(ME, 'PD0', NOW - 5 * DAY)}${solveRow(ME, 'PD1', NOW - 5 * DAY)}${solveRow(ME, 'PD2', NOW - 5 * DAY)}${solveRow(ME, 'PD3', NOW - 5 * DAY, 500)}${solveRow(ME, 'PD4', NOW - 5 * DAY, 1000, 0)}
+      ${[701, 702, 703, 704].map((id, i) => member(id, (i + 1) * 10)).join('')}`);
+
+    expect((await fetch(`${BASE}/api/learn/plan`)).status).toBe(401);
+    const plansBefore = count('plans');
+    const fresh = await view();
+    expect(await view()).toEqual(fresh);
+    expect(count('plans')).toBe(plansBefore);
+    expect(fresh).toMatchObject({ plan: null, target: 1200, today, ring: { done: 0, planned: 0 }, gaps: { fallback: true, members: 4 } });
+    expect(fresh.gaps.rows.find((g: { category: string }) => g.category === 'dp')).toMatchObject({ you: 3, benchmark: 6, colour: 'sun' });
+    expect(fresh.gaps.rows[0]).toMatchObject({ category: 'gr', you: 0, colour: 'pink', toGo: 6 });
+
+    // Building: bad choices are refused; the week is made from today on, one ready topic a day, nothing on the rest day.
+    expect((await call(ME, '/learn/plan/build', 'POST', { perDay: 9 })).status).toBe(400);
+    expect((await call(ME, '/learn/plan/build', 'POST', { target: 1300 })).status).toBe(400);
+    expect((await call(ME, '/learn/plan/build', 'POST', { restDay, perDay: 3 })).status).toBe(200);
+    const plan = await view();
+    expect(plan.plan).toMatchObject({ perDay: 3, restDay });
+    type Planned = { day: number; items: { kind: string; topicId: string | null; estRating: number; done: number; problemId: string }[] };
+    const planned = (plan.days as Planned[]).flatMap((d) => d.items);
+    expect(new Set(planned.map((i) => i.problemId)).size).toBe(planned.length);
+    for (const d of plan.days as Planned[]) {
+      if (d.day < today || d.day === restDay) expect(d.items).toEqual([]);
+      else if (d.day === contestDay) {
+        expect(d.items.map((i) => i.kind)).toEqual(['warmup']);
+        expect(d.items[0].estRating).toBeLessThanOrEqual(700);
+      } else {
+        expect(d.items.length).toBeGreaterThan(0);
+        expect(d.items.length).toBeLessThanOrEqual(3);
+        expect(d.items.every((i) => i.kind === 'gap' && ['p1', 'g1'].includes(i.topicId!) && !i.done)).toBe(true);
+        expect(d.items.map((i) => i.estRating)).toEqual([...d.items.map((i) => i.estRating)].sort((a, b) => a - b));
+      }
+    }
+    expect(plan.days[today].items[0].topicId).toBe('g1'); // the biggest gap first
+    if (contestDay !== null) expect(plan.days[6].contests[0]).toMatchObject({ name: 'Plan Round (Div. 2)' });
+
+    // Solving a planned problem ticks it off with no write to the plan.
+    const first = plan.days[today].items[0];
+    sql(solveRow(ME, first.problemId, NOW - 10));
+    const ticked = await view();
+    expect(ticked.ring).toMatchObject({ done: 1, planned: plan.ring.planned });
+    expect(ticked.days[today].items[0]).toMatchObject({ problemId: first.problemId, done: 1 });
+
+    // A fifth member reaching 1200 switches the benchmark to the club median at the moment each reached it (30 dp solves; later solves don't count).
+    sql(`${member(705, 50)}${solveRow(701, 'PD59', reachedAt + 5)}`);
+    const club = await view();
+    expect(club.gaps).toMatchObject({ fallback: false, members: 5 });
+    expect(club.gaps.rows.find((g: { category: string }) => g.category === 'dp')).toMatchObject({ benchmark: 30 });
+    expect(club.gaps.rows.find((g: { category: string }) => g.category === 'gr')).toMatchObject({ benchmark: 1 });
+
+    // An assignment due at the end of today takes today's slots.
+    const group = query<{ id: number }>(`SELECT id FROM groups WHERE kind = 'all'`)[0].id;
+    sql(`INSERT INTO assignments (id, external_id, title, group_id, due_at, bonus, arrived_at) VALUES (4701, 'plan-a', 'Plan homework', ${group}, ${weekStart + (today + 1) * DAY}, 0, 1);
+      INSERT INTO assignment_problems (assignment_id, platform, problem_id, position, added_at) VALUES (4701, 'cf', 'PA1', 0, 1), (4701, 'cf', 'PA2', 1, 1);`);
+    expect((await call(ME, '/learn/plan/build', 'POST', { restDay, perDay: 2 })).status).toBe(200);
+    const due = (await view()).days[today];
+    expect(due.items.map((i: { problemId: string; kind: string }) => [i.problemId, i.kind])).toEqual([['PA1', 'assignment'], ['PA2', 'assignment']]);
+    expect(due.assignment.title).toBe('Plan homework');
+
+    // Add to my plan: a topic's problems join a day; an unknown topic is refused.
+    expect((await call(ME, '/learn/plan/topic', 'POST', { topicId: 'nope' })).status).toBe(404);
+    const added = await call(ME, '/learn/plan/topic', 'POST', { topicId: 'p1' });
+    expect(added.status).toBe(200);
+    expect((await view()).days[added.json.day].items.filter((i: { topicId: string }) => i.topicId === 'p1').length).toBeGreaterThan(0);
+
+    // 00:01 IST: yesterday's unsolved problems (two at most, earliest first, never a warm-up) move to today once; the rest stay.
+    const planId = query<{ id: number }>(`SELECT id FROM plans WHERE user_id = ${ME} AND week_start = ${weekStart}`)[0].id;
+    sql(`DELETE FROM plan_items WHERE plan_id = ${planId};
+      INSERT INTO plan_items (plan_id, day, position, platform, problem_id, topic_id, kind, carried) VALUES
+        (${planId}, 2, 0, 'cf', 'PD30', 'p1', 'gap', 0), (${planId}, 2, 1, 'cf', 'PD31', 'p1', 'gap', 0), (${planId}, 2, 2, 'cf', 'PD0', 'p1', 'gap', 0),
+        (${planId}, 2, 3, 'cf', 'PD32', 'p1', 'gap', 0), (${planId}, 2, 4, 'cf', 'PW1', NULL, 'warmup', 0);`);
+    const rows = () => query<{ day: number; problem_id: string; carried: number }>(`SELECT day, problem_id, carried FROM plan_items WHERE plan_id = ${planId} ORDER BY position`);
+    await tick(weekStart + 3 * DAY + 65);
+    await until(() => rows().some((i) => i.day === 3), 'the carry-over');
+    expect(rows()).toEqual([
+      { day: 3, problem_id: 'PD30', carried: 3 },
+      { day: 3, problem_id: 'PD31', carried: 3 },
+      { day: 2, problem_id: 'PD0', carried: 0 },
+      { day: 2, problem_id: 'PD32', carried: 0 },
+      { day: 2, problem_id: 'PW1', carried: 0 },
+    ]);
+    await tick(weekStart + 3 * DAY + 70);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(rows().filter((i) => i.day === 3).length).toBe(2);
   });
 });

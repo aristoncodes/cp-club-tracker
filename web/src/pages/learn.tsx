@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { JUDGES } from 'shared/judges';
 import { LADDERS, ladderSummary, ratingLabel, topicState, type Confidence, type LearnTopic, type LearnTopics, type Resource, type TopicProgress, type TopicState } from 'shared/learn';
 import { api } from '../api';
@@ -197,6 +197,9 @@ export function Topic() {
   const { content, mine, error } = useLearn();
   const resources = useLoad(() => staticJson<Record<string, Resource[]>>('resources'), []);
   const data = useLoad(() => api<TopicData>(`/learn/topic/${slug}`), [slug]);
+  const navigate = useNavigate();
+  const [planError, setPlanError] = useState('');
+  const addToPlan = () => api('/learn/plan/topic', 'POST', { topicId: slug }).then(() => navigate('/learn/plan')).catch((e: Error) => setPlanError(e.message));
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!content || !mine) return null;
   const topic = content.topics.find((t) => t.id === slug);
@@ -246,7 +249,8 @@ export function Topic() {
           <Card>
             <p className="label">Unlocks next</p>
             {unlocks.length ? unlocks.map((t) => <TopicLink key={t.id} topic={t} progress={mine.progress} />) : <p className="text-muted">Nothing further.</p>}
-            <Link to={`/learn/map?topic=${topic.id}`} className="mt-2 inline-block font-bold text-lime">See it on the map →</Link>
+            <button onClick={addToPlan} className="mt-2 cursor-pointer font-bold text-lime">Add to my plan →</button>
+            {planError && <p className="text-sm text-pink">{planError}</p>}
           </Card>
           <Card>
             <p className="label">In the club</p>

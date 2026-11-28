@@ -215,6 +215,11 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
 84. [x] **Upsolves screens on web and app** (PRD 9.4).
     - Done when: the goal picker, default-goals editor, "Past your goal" with + Add, and the goal record show real data on both clients.
 
+### Phase K â€” My plan
+
+88. [x] **My plan** (PRD 8.2; replaces Map).
+    - Done when: for seeded members on local D1, gaps and the club benchmark match a hand count (and fall back to the fixed table under 5 members), a built week has one ready topic a day with the light, due and rest days right, solves tick problems off without a write, the 00:01 IST carry-over moves at most two problems once, and viewing the page writes nothing.
+
 ### Wrap-up
 
 85. [ ] **Final check.**
