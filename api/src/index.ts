@@ -11,6 +11,7 @@ import { runCron } from './cron';
 import { digestRoutes } from './digest';
 import { duelRoutes } from './duels';
 import { ingestRoutes } from './ingest';
+import { learnRoutes } from './learn';
 import { practiceRoutes } from './practice';
 import { recapRoutes } from './recap';
 import { rivalRoutes } from './rivals';
@@ -54,6 +55,7 @@ app.route('/badges', badgeRoutes);
 app.route('/duels', duelRoutes);
 app.route('/recap', recapRoutes);
 app.route('/virtuals', virtualRoutes);
+app.route('/', learnRoutes);
 app.route('/', studentRoutes);
 
 export default {

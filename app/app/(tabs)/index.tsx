@@ -7,6 +7,7 @@ import { solvePoints } from 'shared/scoring';
 import { formatIST, IST_OFFSET, istDay, weekStrip } from 'shared/time';
 import { ApiError, api, clearSession, getSession, type Announcement, type Me, type Potd, type Rival, type Upsolve } from '../../lib/api';
 import { Celebration } from '../../lib/badge-tile';
+import { LadderCard } from '../../lib/learn-cards';
 import { registerPushToken } from '../../lib/push';
 import { AvatarButton, BellButton, Button, openLink, RatingChip, StreakPill } from '../../lib/ui';
 import { theme } from '../../theme';
@@ -300,6 +301,7 @@ export default function Home() {
               : "You're at the top this week. Nobody's ahead of you."}
         </Text>
       </Pressable>
+      <LadderCard />
       {rival && 'me' in rival ? <RivalCard data={rival} /> : null}
       {waiting ? (
         <Pressable accessibilityRole="button" style={styles.banner} onPress={() => router.push('/settings')}>

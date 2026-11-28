@@ -428,4 +428,19 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM problem_topics WHERE problem_id = 'L1A'`)[0].n).toBe(1);
     expect((await learn([row('L1A', 800, ['t1']), rows[1]])).written).toBe(0);
   });
+
+  it('13. topic progress and finishers follow solves, by hand count', async () => {
+    const progress = async () => (await call(ANA, '/learn/ladders')).json as { ladder: number; progress: Record<string, [number, number]> };
+    expect((await progress()).progress.t1).toEqual([0, 2]);
+    await ingest('/solves', [solve('h_ana', 'L1A', NOW - 30)]);
+    expect((await progress()).progress.t1).toEqual([1, 2]);
+    expect((await call(ANA, '/learn/topic/t1')).json.finishers.count).toBe(0);
+    await ingest('/solves', [solve('h_ana', 'L1B', NOW - 20)]);
+    const topic = (await call(ANA, '/learn/topic/t1')).json;
+    expect((await progress()).progress.t1).toEqual([2, 2]);
+    expect(topic.finishers).toMatchObject({ count: 1, people: [{ id: ANA }] });
+    expect(topic.problems.map((p: { problemId: string; solved: number }) => [p.problemId, p.solved])).toEqual([['L1A', 1], ['L1B', 1]]);
+    expect((await call(BEN, '/learn/ladders')).json.progress.t1).toEqual([0, 2]);
+    expect((await progress()).ladder).toBe(2);
+  });
 });
