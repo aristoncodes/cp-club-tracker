@@ -44,8 +44,8 @@ export function Rating({ value, children }: { value: number | null; children?: R
   return <Text style={[styles.rating, { color: ratingColor(value ?? 0) }]}>{children ?? value ?? '—'}</Text>;
 }
 
-export function RatingChip({ value }: { value: number }) {
-  return <View style={styles.chip}><Rating value={value} /></View>;
+export function RatingChip({ value, estimated }: { value: number; estimated?: boolean }) {
+  return <View style={styles.chip}><Rating value={value}>{estimated ? `~${value}` : value}</Rating></View>;
 }
 
 const AVATAR_COLORS = [theme.lime, theme.pink, theme.sun, theme.sky, theme.lilac, theme.orange];

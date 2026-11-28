@@ -14,16 +14,19 @@ const SORTS: Record<string, string> = {
   low: 'rating IS NULL, rating ASC, solvedAt DESC',
 };
 
-// One row per solve and per logged problem. Ratings that aren't numbers (LeetCode's Easy, Medium, Hard) show as none.
+// One row per solve and per logged problem. Ratings that aren't numbers (LeetCode's Easy, Medium, Hard) show as none; a CP Ladder estimate stands in for a missing official rating and is flagged `estimated`.
 const RECORD = `WITH r AS (
   SELECT s.platform AS judge, s.problem_id AS code, COALESCE(p.name, s.problem_id) AS name, p.url AS url,
-         CASE WHEN typeof(p.rating) = 'integer' THEN p.rating END AS rating, p.tags AS topics, s.solved_at AS solvedAt,
-         s.points AS points, s.live AS live, s.found AS found, 0 AS logged, NULL AS loggedId, NULL AS solutionUrl
+         COALESCE(CASE WHEN typeof(p.rating) = 'integer' THEN p.rating END, p.est_rating) AS rating, p.tags AS topics, s.solved_at AS solvedAt,
+         s.points AS points, s.live AS live, s.found AS found, 0 AS logged, NULL AS loggedId, NULL AS solutionUrl,
+         typeof(p.rating) IS NOT 'integer' AND p.est_rating IS NOT NULL AS estimated
   FROM solves s LEFT JOIN problems p ON p.platform = s.platform AND p.problem_id = s.problem_id WHERE s.user_id = ?1
   UNION ALL
-  SELECT judge, problem_id, name, url, rating, topics, solved_at, 0, 0, 'logged', 1, id, solution_url FROM logged_problems WHERE user_id = ?1)`;
+  SELECT l.judge, l.problem_id, l.name, l.url, l.rating, l.topics, l.solved_at, 0, 0, 'logged', 1, l.id, l.solution_url,
+         l.rating IS NOT NULL AND typeof(p.rating) IS NOT 'integer' AND l.rating IS p.est_rating
+  FROM logged_problems l LEFT JOIN problems p ON p.platform = l.platform AND p.problem_id = l.problem_id WHERE l.user_id = ?1)`;
 
-type Row = { judge: string; code: string | null; name: string; url: string | null; rating: number | null; topics: string | null; solvedAt: number; points: number; live: number; found: string | null; logged: number; loggedId: number | null; solutionUrl: string | null };
+type Row = { judge: string; code: string | null; name: string; url: string | null; rating: number | null; topics: string | null; solvedAt: number; points: number; live: number; found: string | null; estimated: number; logged: number; loggedId: number | null; solutionUrl: string | null };
 
 // Filters are applied in SQL. The rating filter is "min-max", either end optional.
 function filterSql(query: Record<string, string>): { where: string; binds: (string | number)[] } {
@@ -51,6 +54,7 @@ const shape = (row: Row) => ({
   name: row.name,
   url: row.url,
   rating: row.rating,
+  estimated: Boolean(row.estimated),
   topics: row.topics ? (JSON.parse(row.topics) as string[]) : [],
   solvedAt: row.solvedAt,
   points: row.points,
@@ -125,14 +129,14 @@ async function readLogged(db: D1Database, body: LoggedBody, now: number) {
   const judge = link?.judge ?? body.judge ?? '';
   if (!(judge in LOGGED_JUDGES) && !(link?.platform && judge in JUDGES)) return 'Pick a judge';
   const known = link?.platform && link.problemId
-    ? await db.prepare('SELECT name, rating, tags FROM problems WHERE platform = ? AND problem_id = ?').bind(link.platform, link.problemId).first<{ name: string | null; rating: number | string | null; tags: string | null }>()
+    ? await db.prepare('SELECT name, rating, est_rating AS estimate, tags FROM problems WHERE platform = ? AND problem_id = ?').bind(link.platform, link.problemId).first<{ name: string | null; rating: number | string | null; estimate: number | null; tags: string | null }>()
     : null;
   const name = (typeof body.name === 'string' && body.name.trim()) || known?.name || link?.problemId || '';
   if (!name || name.length > 200) return 'Give the problem a name of up to 200 characters';
   const date = body.date ?? istDate(now);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(istDateStart(date))) return 'Pick a valid date';
   if (istDateStart(date) > now) return 'The date can’t be in the future';
-  const rating = body.rating === undefined ? (typeof known?.rating === 'number' ? known.rating : null) : body.rating;
+  const rating = body.rating === undefined ? (typeof known?.rating === 'number' ? known.rating : (known?.estimate ?? null)) : body.rating;
   if (rating !== null && !(Number.isInteger(rating) && rating >= 0 && rating <= 5000)) return 'Rating must be a whole number from 0 to 5000';
   const topics = body.topics === undefined ? (known?.tags ? (JSON.parse(known.tags) as string[]) : []) : body.topics;
   if (!Array.isArray(topics) || topics.length > MAX_TOPICS || topics.some((t) => typeof t !== 'string' || !t.trim() || t.length > 40)) return `Up to ${MAX_TOPICS} topics, each up to 40 characters`;

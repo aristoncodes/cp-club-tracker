@@ -778,6 +778,20 @@ describe('daily judges', { timeout: 120_000 }, () => {
     expect(mine(GUS)).toEqual([]);
   });
 
+  it('3b. the record shows the CP Ladder estimate as estimated and the official rating as official', async () => {
+    const rows = (await call(FAY, `/users/${FAY}/solved?platform=spoj`)).json.rows as { code: string; rating: number | null; estimated: boolean }[];
+    expect(rows.find((r) => r.code === 'D_EST3')).toMatchObject({ rating: 1500, estimated: true });
+    expect(rows.find((r) => r.code === 'D_OFF')).toMatchObject({ rating: 1100, estimated: false });
+    expect(rows.find((r) => r.code === 'D_UNRATED')).toMatchObject({ rating: null, estimated: false });
+  });
+
+  it('3c. a logged problem left without a rating takes the estimate and shows it as estimated', async () => {
+    sql(`INSERT INTO problems (platform, problem_id, name, est_rating, confidence) VALUES ('spoj', 'D_LOG', 'To log', 1400, 'medium')`);
+    expect((await call(FAY, '/me/logged', 'POST', { url: 'https://www.spoj.com/problems/D_LOG/' })).status).toBe(201);
+    const rows = (await call(FAY, `/users/${FAY}/solved?platform=logged`)).json.rows as { rating: number | null; estimated: boolean }[];
+    expect(rows).toMatchObject([{ rating: 1400, estimated: true }]);
+  });
+
   it('4. a handle the site does not know is marked broken', async () => {
     expect(await ingest('/broken', { platform: 'vjudge', handle: 'h_gus_vj' })).toBe(200);
     expect(query<{ broken: number }>(`SELECT broken FROM handles WHERE user_id = ${GUS}`)[0].broken).toBe(1);

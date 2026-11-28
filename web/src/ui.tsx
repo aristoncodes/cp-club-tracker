@@ -104,10 +104,10 @@ export function Rating({ value, children }: { value: number | null; children?: R
   );
 }
 
-export function RatingChip({ value }: { value: number }) {
+export function RatingChip({ value, estimated }: { value: number; estimated?: boolean }) {
   return (
     <span className="num inline-block rounded-full bg-card-2 px-2 py-0.5 text-xs" style={{ color: ratingColor(value) }}>
-      {value}
+      {estimated && '~'}{value}
     </span>
   );
 }
