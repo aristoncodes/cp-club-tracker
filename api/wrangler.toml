@@ -1,6 +1,8 @@
 name = "cp-tracker-api"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
+# The Worker reads Learn JSON from the website, another Worker on this account; this sends that fetch over the public internet so Cloudflare allows it.
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [vars]
 WEB_ORIGIN = "https://cp-club-web.aristoncodes247.workers.dev"
