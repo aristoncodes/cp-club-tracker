@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { batchForStudyYear, memberLabel, STUDY_YEARS, type MemberKind } from 'shared/batch';
+import type { PracticeStatus } from 'shared/divisions';
 import { solvePoints } from 'shared/scoring';
 import { formatIST, IST_OFFSET, periodStart, solvesText } from 'shared/time';
 import type { Period } from 'shared/types';
@@ -18,7 +19,7 @@ type Row = {
   username: string | null;
   cfRating: number | null;
   division: number;
-  practiceActive: boolean;
+  practice: PracticeStatus;
   points: number;
   solves: number;
   hardest: number;
@@ -232,7 +233,7 @@ export function Leaderboard() {
                         <span className="block truncate font-bold">{mine ? 'You' : row.name} <span className="font-normal text-muted">{memberLabel(row.kind, row.batchYear, now)}</span></span>
                         <span className="flex flex-wrap items-center gap-1 text-xs">
                           {row.username && <span className="truncate"><Rating value={row.cfRating}>@{row.username}</Rating></span>}
-                          <StandingTags division={row.division} practiceActive={row.practiceActive} />
+                          <StandingTags division={row.division} practice={row.practice} />
                         </span>
                         <span className="block text-xs text-muted sm:hidden">{solvesText(row.solves)} · max <Rating value={row.hardest} /></span>
                       </span>

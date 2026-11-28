@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { memberLabel, type MemberKind } from 'shared/batch';
+import type { PracticeStatus } from 'shared/divisions';
 import { ratingColor } from 'shared/rating-color';
 import { cfScaleRating } from 'shared/scoring';
 import type { Platform } from 'shared/types';
@@ -19,7 +20,7 @@ type UserProfile = {
   kind: MemberKind;
   cfRating: number | null;
   division: number;
-  practiceActive: boolean;
+  practice: PracticeStatus;
   ratingHistory: RatingPoint[];
   handles: { platform: string; handle: string; rating: number | null; approved: number }[];
   stats: Record<'dayPoints' | 'daySolves' | 'weekPoints' | 'weekSolves' | 'monthPoints' | 'monthSolves' | 'totalSolves' | 'loggedSolves', number>;
@@ -266,7 +267,7 @@ export function Profile({ tab = 'overview' }: { tab?: 'overview' | 'solved' }) {
           {profile.username && <p className="handle text-[17px] text-lime">@{profile.username}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {year && <span className="rounded-full bg-card-2 px-3 py-1 text-xs font-bold">{year}</span>}
-            <StandingTags division={profile.division} practiceActive={profile.practiceActive} />
+            <StandingTags division={profile.division} practice={profile.practice} />
             {profile.handles.map((h) => (
               <span key={h.platform} className="flex items-center gap-1 rounded-full bg-card-2 px-3 py-1 text-xs" title={platformLabel(h.platform)}>
                 <PlatformCode platform={h.platform} />

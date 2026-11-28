@@ -61,7 +61,7 @@ Run all of them with `pnpm -r test`. Tests sit next to the code as `*.test.ts`.
   - The result is never below 2 or above n.
   - `contestType` reads each type from a real contest name, and gives null for anything else.
 - **Upsolve lists:** problems solved in the contest are excluded; a Div. 1 solve of the parallel problem counts; a member who skipped the contest gets the same list; a later solve marks the item done; the 2-day and 6-day reminders stop when nothing remains.
-- **`divisionFor`:** every cutoff (1199/1200, 1399/1400, 1899/1900), unrated is Div 4, a division set by hand wins and clearing it goes back to the rating. **`practiceActive`:** 29 is Inactive, 30 is Active, and the threshold is an argument.
+- **`divisionFor`:** every cutoff (1199/1200, 1399/1400, 1899/1900), unrated is Div 4, a division set by hand wins and clearing it goes back to the rating. **`practiceStatus`:** a non-member is Not a member yet whatever the count; for a member 29 is Inactive, 30 is Active, and the threshold is an argument.
 - **Problem of the day**
   - `POTD_RANGES` and `POTD_PLATFORMS`; `potdChain` for each division.
   - `potdChainBonus`: own division counts; one step up only after the one below it; skipping a step does not count.
@@ -183,6 +183,7 @@ curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"
 | 82. Goal functions | Run `pnpm --filter shared test`; the migration applies on a populated local D1 |
 | 83. Goals API | Queues for a member with a contest goal, a default only, and neither match the PRD table; a goal change after the start returns 409; + Add works |
 | 84. Upsolves screens | Set a contest goal and defaults on web and app; "Past your goal", + Add and "Goals hit X of Y" show real data |
+| 89. Membership | A new user's tag reads Not a member yet; mark them a member on Admin › Students and it reads Active or Inactive by their 30-day solves; untick and it goes back; each change is in the audit log; a student gets 403 |
 | 85. Final check | Run the whole of `TESTING.md`; 375 px and desktop with no console errors; a real CP Ladder sync and daily-judges run on staging; a full day of `wrangler tail` with no `exceededCpu` |
 
 ## Before onboarding the club

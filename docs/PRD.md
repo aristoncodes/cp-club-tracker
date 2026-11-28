@@ -240,7 +240,7 @@ Solving a problem before the one below it is solved gives no extra for it, and i
 - **Division from rating:** from the member's current Codeforces rating: under 1200 or unrated → **Div 4**; 1200–1399 → **Div 3**; 1400–1899 → **Div 2**; 1900 and above → **Div 1**.
 - **Set by hand:** an admin can set a member's division on Admin › Students. A division set by hand stays fixed, even if the rating changes, until the admin clears it back to "Auto". Each set or clear is logged.
 - **Where it shows:** a small "Div 2" badge on the profile, leaderboard rows, the admin Students list (with the editor) and the problem-of-the-day card.
-- **Active / Inactive tag**, visible to everyone: a member is **Inactive** if they solved fewer than **30** distinct problems in the last 30 days (rolling; any row in `solves`, history included), otherwise **Active**. The 30 is the setting `inactive_solves_30d`. It shows on the profile, leaderboard rows and the admin Students list. This is not `users.active` (an enabled account) and not the "active member" of the engagement KPIs (synced in 7 days).
+- **Practice tag**, visible to everyone, with three states: **Not a member yet** (the default for everyone, including all existing accounts), **Active** and **Inactive**. An admin chooses who is a club member on Admin › Students (a "Member" toggle that can be undone; each change is logged). Only for members: **Inactive** if they solved fewer than **30** distinct problems in the last 30 days (rolling; any row in `solves`, history included), otherwise **Active**. The 30 is the setting `inactive_solves_30d`. It shows on the profile, leaderboard rows and the admin Students list. **Scope: this changes the tag only.** It does not change leaderboard eligibility, attendance, the problem of the day, scoring or anything else. This is not `users.active` (an enabled account) and not the "active member" of the engagement KPIs (synced in 7 days).
 
 ### 9.3 Daily: weekly goal [live]
 
@@ -794,7 +794,7 @@ Members in an exam week get no contest, POTD or upsolve reminders. Every push go
 | Navigation | Five sections; every old URL redirects |
 | Coach | A `coach` role, separate from `users.kind` |
 | Divisions | From the current Codeforces rating (under 1200 or unrated Div 4, 1200–1399 Div 3, 1400–1899 Div 2, 1900+ Div 1); an admin can set one by hand and it stays until cleared to Auto |
-| Practice tag | Inactive under 30 distinct solves in the last 30 days (a setting), otherwise Active; shown to everyone. Not `users.active` |
+| Practice tag | Three states: Not a member yet (default for everyone), and for members an admin has chosen, Inactive under 30 distinct solves in the last 30 days (a setting), otherwise Active; shown to everyone. Changes the tag only, nothing else. Not `users.active` |
 | Problem of the day | Four a day, one per division, from CP Ladder problems on Codeforces and AtCoder in fixed ranges (Div 4 1000–1300, Div 3 1300–1500, Div 2 1500–1800, Div 1 1900–2300); never solved by the division, never repeated within 90 days |
 | POTD chain | A member sees their own division's problem; solving it unlocks the next division up, to Div 1. A solve counts for division j if j is their division or they already have a counted solve of j + 1 that day. The streak counts only their own division's |
 | Bonuses | Always an extra on top of normal points (normal × (multiplier − 1), 1 decimal), never a replacement. POTD ×1.5 (×1 if tags revealed first), assignment ×1.5. If a solve qualifies for several, only the biggest applies; a tie goes to the problem of the day |

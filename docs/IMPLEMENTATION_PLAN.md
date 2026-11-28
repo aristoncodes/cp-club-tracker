@@ -227,6 +227,11 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
 88. [x] **My plan** (PRD 8.2; replaces Map).
     - Done when: for seeded members on local D1, gaps and the club benchmark match a hand count (and fall back to the fixed table under 5 members), a built week has one ready topic a day with the light, due and rest days right, solves tick problems off without a write, the 00:01 IST carry-over moves at most two problems once, and viewing the page writes nothing.
 
+### Phase M â€” Membership
+
+89. [x] **Membership** (PRD 9.2.1; changes the practice tag only).
+    - Done when: a new user shows "Not a member yet" whatever they solved; after an admin marks them a member (audited, undoable, admin only) they show Active or Inactive by the 30-solve rule, on the profile, leaderboard rows and admin Students, web and app.
+
 ### Wrap-up
 
 85. [ ] **Final check.**

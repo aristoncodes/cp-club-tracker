@@ -1320,20 +1320,49 @@ describe('divisions', { timeout: 120_000 }, () => {
     expect(await division(D4)).toBe(4);
   });
 
-  it('86b. Inactive means under 30 distinct solves in the last 30 days, on the profile, the board and the Students list, and the 30 is a setting', async () => {
-    const tag = async () => (await call(D4, `/users/${D4}`)).json.practiceActive as boolean;
+  it('86b. for a member, Inactive means under 30 distinct solves in the last 30 days, on the profile, the board and the Students list, and the 30 is a setting', async () => {
+    sql(`UPDATE users SET club_member = 1 WHERE id IN (${D4}, ${D1})`);
+    const tag = async () => (await call(D4, `/users/${D4}`)).json.practice === 'active';
     solvesFor(D4, 29, 'Z');
     sql(`INSERT INTO solves (user_id, platform, problem_id, solved_at, live, rp, points) VALUES (${D4}, 'cf', 'OLD', ${NOW - 31 * DAY}, 0, 800, 1)`);
     expect(await tag()).toBe(false);
     sql(`INSERT INTO solves (user_id, platform, problem_id, solved_at, live, rp, points) VALUES (${D4}, 'cf', 'Z30', ${when(30)}, 0, 800, 1)`);
     expect(await tag()).toBe(true);
-    const board = (await call(D4, '/leaderboard?period=month')).json as { userId: number; division: number; practiceActive: boolean }[];
-    expect(board.find((r) => r.userId === D4)).toMatchObject({ division: 4, practiceActive: true });
-    const listed = (await call(ADMIN, '/admin/students')).json.users as { id: number; practiceActive: boolean }[];
-    expect([listed.find((u) => u.id === D4)?.practiceActive, listed.find((u) => u.id === D1)?.practiceActive]).toEqual([true, false]);
+    const board = (await call(D4, '/leaderboard?period=month')).json as { userId: number; division: number; practice: string }[];
+    expect(board.find((r) => r.userId === D4)).toMatchObject({ division: 4, practice: 'active' });
+    const listed = (await call(ADMIN, '/admin/students')).json.users as { id: number; practice: string }[];
+    expect([listed.find((u) => u.id === D4)?.practice, listed.find((u) => u.id === D1)?.practice]).toEqual(['active', 'inactive']);
     sql(`UPDATE settings SET value = 31 WHERE key = 'inactive_solves_30d'`);
     expect(await tag()).toBe(false);
     sql(`UPDATE settings SET value = 30 WHERE key = 'inactive_solves_30d'`);
+  });
+
+  it('89. everyone starts as not a member; an admin makes them one, then the 30-solve rule shows Active or Inactive, and every change is audited', async () => {
+    const NEW = 800;
+    const NEW2 = 801;
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, onboarding_step, created_at) VALUES
+      (${NEW}, 'mem1@test.dev', 'Mem One', 'memone', ${BATCH}, 'student', 'done', 1),
+      (${NEW2}, 'mem2@test.dev', 'Mem Two', 'memtwo', ${BATCH}, 'student', 'done', 1)`);
+    solvesFor(NEW, 30, 'M1_');
+    solvesFor(NEW2, 3, 'M2_');
+    const tags = async () => {
+      const listed = (await call(ADMIN, '/admin/students')).json.users as { id: number; practice: string }[];
+      return [(await call(NEW, `/users/${NEW}`)).json.practice, listed.find((u) => u.id === NEW)?.practice, listed.find((u) => u.id === NEW2)?.practice];
+    };
+    expect(await tags()).toEqual(['not_member', 'not_member', 'not_member']);
+    expect((await call(NEW, `/admin/students/${NEW}/member`, 'PATCH', { member: true })).status).toBe(403);
+    expect((await call(ADMIN, `/admin/students/${NEW}/member`, 'PATCH', { member: 'yes' })).status).toBe(400);
+    expect((await call(ADMIN, '/admin/students/424242/member', 'PATCH', { member: true })).status).toBe(404);
+    const before = auditCount();
+    expect((await call(ADMIN, `/admin/students/${NEW}/member`, 'PATCH', { member: true })).status).toBe(200);
+    expect((await call(ADMIN, `/admin/students/${NEW2}/member`, 'PATCH', { member: true })).status).toBe(200);
+    expect(auditCount()).toBe(before + 2);
+    expect(await tags()).toEqual(['active', 'active', 'inactive']);
+    const board = (await call(NEW, '/leaderboard?period=month')).json as { userId: number; practice: string }[];
+    expect(board.find((r) => r.userId === NEW)?.practice).toBe('active');
+    expect((await call(ADMIN, `/admin/students/${NEW}/member`, 'PATCH', { member: false })).status).toBe(200);
+    expect(auditCount()).toBe(before + 3);
+    expect((await tags())[0]).toBe('not_member');
   });
 
   it('87. one problem a day per division from the CP Ladder; a solve in the unlocked chain earns 1.5x points, tags revealed first earn 1x, and the extra keeps its decimal', async () => {

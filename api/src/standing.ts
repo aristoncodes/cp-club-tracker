@@ -1,4 +1,4 @@
-import { divisionFor, practiceActive, PRACTICE_WINDOW_DAYS } from 'shared/divisions';
+import { divisionFor, practiceStatus, PRACTICE_WINDOW_DAYS } from 'shared/divisions';
 
 const DAY = 86400;
 
@@ -6,8 +6,8 @@ const DAY = 86400;
 export const recentSolves = (now: number, userColumn: string, cap: number) =>
   `(SELECT COUNT(*) FROM (SELECT 1 FROM solves WHERE user_id = ${userColumn} AND solved_at >= ${now - PRACTICE_WINDOW_DAYS * DAY} LIMIT ${Math.max(1, Math.floor(cap))}))`;
 
-// What a list row shows next to a name: the division, and the Active / Inactive tag.
-export const standing = (row: { cfRating: number | null; divisionOverride: number | null; recent: number | null }, threshold: number) => ({
+// What a list row shows next to a name: the division, and the practice tag.
+export const standing = (row: { cfRating: number | null; divisionOverride: number | null; recent: number | null; clubMember: number }, threshold: number) => ({
   division: divisionFor(row.cfRating, row.divisionOverride),
-  practiceActive: practiceActive(row.recent ?? 0, threshold),
+  practice: practiceStatus(row.clubMember === 1, row.recent ?? 0, threshold),
 });

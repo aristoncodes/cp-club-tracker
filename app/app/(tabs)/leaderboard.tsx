@@ -2,6 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { batchForStudyYear, memberLabel, STUDY_YEARS, type MemberKind } from 'shared/batch';
+import type { PracticeStatus } from 'shared/divisions';
 import { solvesText } from 'shared/time';
 import { api, type Me } from '../../lib/api';
 import { BadgesPanel } from '../../lib/badges-panel';
@@ -18,7 +19,7 @@ type Row = {
   kind: MemberKind;
   batchYear: number | null;
   division: number;
-  practiceActive: boolean;
+  practice: PracticeStatus;
   points: number;
   solves: number;
   hardest: number;
@@ -159,7 +160,7 @@ export default function Leaderboard() {
               <View style={styles.who}>
                 <Text style={styles.name} numberOfLines={1}>{isMe ? 'You' : item.name} <Text style={styles.detail}>{memberLabel(item.kind, item.batchYear, Date.now() / 1000)}</Text></Text>
                 <Text style={styles.detail}>{solvesText(item.solves)} · max <Rating value={item.hardest} /></Text>
-                <View style={common.row}><StandingTags division={item.division} practiceActive={item.practiceActive} /></View>
+                <View style={common.row}><StandingTags division={item.division} practice={item.practice} /></View>
               </View>
               <Text style={styles.points}>{item.points}</Text>
             </Pressable>

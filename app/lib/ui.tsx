@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { divisionLabel } from 'shared/divisions';
+import { divisionLabel, PRACTICE_LABELS, type PracticeStatus } from 'shared/divisions';
 import { HANDLE_HELP } from 'shared/judges';
 import type { Platform } from 'shared/types';
 import { ratingColor } from 'shared/rating-color';
@@ -167,11 +167,13 @@ export function SelectPill({ label, value, options, empty, onChange }: { label: 
   );
 }
 
-export function StandingTags({ division, practiceActive }: { division: number; practiceActive: boolean }) {
+const PRACTICE_TONES = { not_member: 'muted', active: 'lime', inactive: 'pink' } as const;
+
+export function StandingTags({ division, practice }: { division: number; practice: PracticeStatus }) {
   return (
     <>
       <Pill tone="muted" label={divisionLabel(division)} />
-      <Pill tone={practiceActive ? 'lime' : 'pink'} label={practiceActive ? 'Active' : 'Inactive'} />
+      <Pill tone={PRACTICE_TONES[practice]} label={PRACTICE_LABELS[practice]} />
     </>
   );
 }

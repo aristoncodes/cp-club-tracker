@@ -672,7 +672,7 @@ Contest pushes, POTD and upsolve reminders leave out members in an active exam w
 
 ## Redesign
 
-Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments, 0029 divisions. 0030 plans. 0031 read indexes. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
+Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments, 0029 divisions. 0030 plans. 0031 read indexes. 0032 membership. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
 
 ```sql
 -- push queue (0021, task 57). push_errors already exists (0003) and is reused
@@ -731,6 +731,9 @@ CREATE INDEX problem_topics_essential_of ON problem_topics (platform, problem_id
 CREATE INDEX problems_by_estimate ON problems (est_rating, platform, stars, ladder, problem_id) WHERE est_rating IS NOT NULL;  -- Problems list, problem of the day
 ALTER TABLE sync_state ADD COLUMN marker TEXT;   -- cf lane: last handle visited; rivals lane: week|newest solve row|adjustments
 CREATE TABLE plan_benchmarks (target INTEGER PRIMARY KEY, built_at INTEGER NOT NULL, benchmark TEXT NOT NULL);  -- My plan benchmark, once a day per target
+
+-- membership (0032, task 89): 0 = not a member yet (everyone to start with). Only the practice tag reads it.
+ALTER TABLE users ADD COLUMN club_member INTEGER NOT NULL DEFAULT 0;
 
 -- my plan (0030, task 88). day and rest_day: 0 = Monday ... 6 = Sunday; carried = 0, or the day the problem was moved from + 1
 CREATE TABLE plans (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, week_start INTEGER NOT NULL, target INTEGER NOT NULL,

@@ -382,7 +382,7 @@ function leaderboardQueries(db: D1Database, { start, previousStart }: PeriodWind
   return [
     db
       .prepare(
-        `SELECT u.id AS userId, u.name, u.username, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.division_override AS divisionOverride, ${recentSolves(now, 'u.id', activeCap)} AS recent,
+        `SELECT u.id AS userId, u.name, u.username, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.division_override AS divisionOverride, u.club_member AS clubMember, ${recentSolves(now, 'u.id', activeCap)} AS recent,
                 SUM(s.points) + ${adjustmentSum('u.id', '?1')} AS points, COUNT(*) AS solves, MAX(s.rp) AS hardest
          FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?1 AND s.points > 0 AND (?3 IS NULL OR s.platform = ?3) ${forMembers(2)}`,
       )
@@ -419,7 +419,7 @@ studentRoutes.get('/leaderboard', async (c) => {
       const settings = await getSettings(db, now);
       const [current, previous] = leaderboardQueries(db, window, batch, platform, now, settings.inactive_solves_30d);
       const [{ results: rows }, before] = await Promise.all([
-        current.all<{ userId: number; points: number; cfRating: number | null; divisionOverride: number | null; recent: number | null }>(),
+        current.all<{ userId: number; points: number; cfRating: number | null; divisionOverride: number | null; clubMember: number; recent: number | null }>(),
         remember(`board-before:${key}`, BOARD_BEFORE_SECONDS, now, async () => new Map(withRanks((await previous.all<{ userId: number; points: number }>()).results).map((row) => [row.userId, row.rank]))),
       ]);
       return withRanks(rows).map((row) => {
@@ -549,10 +549,10 @@ studentRoutes.get('/users/:id', async (c) => {
   const today = istDay(now);
   const profile = await db
     .prepare(
-      'SELECT id, name, username, batch_year AS batchYear, kind, cf_rating AS cfRating, division_override AS divisionOverride, cf_rating_history AS ratingHistory FROM users WHERE id = ? AND active = 1',
+      'SELECT id, name, username, batch_year AS batchYear, kind, cf_rating AS cfRating, division_override AS divisionOverride, club_member AS clubMember, cf_rating_history AS ratingHistory FROM users WHERE id = ? AND active = 1',
     )
     .bind(id)
-    .first<{ ratingHistory: string | null; cfRating: number | null; divisionOverride: number | null }>();
+    .first<{ ratingHistory: string | null; cfRating: number | null; divisionOverride: number | null; clubMember: number }>();
   if (!profile) return c.json({ error: 'Student not found' }, 404);
 
   const tagQuery = (order: string, limit: number) =>
@@ -609,11 +609,11 @@ studentRoutes.get('/users/:id', async (c) => {
       .bind(id),
   ]);
   const heatmap = days.results as { day: number; count: number }[];
-  const { ratingHistory, divisionOverride, ...rest } = profile;
+  const { ratingHistory, divisionOverride, clubMember, ...rest } = profile;
   const { solves30d, ...totals } = stats.results[0] as { solves30d: number };
   return c.json({
     ...rest,
-    ...standing({ cfRating: profile.cfRating, divisionOverride, recent: solves30d }, (await getSettings(db, now)).inactive_solves_30d),
+    ...standing({ cfRating: profile.cfRating, divisionOverride, clubMember, recent: solves30d }, (await getSettings(db, now)).inactive_solves_30d),
     ratingHistory: JSON.parse(ratingHistory ?? '[]'),
     handles: handles.results,
     stats: totals,

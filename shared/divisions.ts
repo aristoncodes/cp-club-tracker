@@ -23,5 +23,10 @@ export const divisionFor = (rating: number | null, override: number | null = nul
 
 export const divisionLabel = (division: number) => `Div ${division}`;
 
-// Whether a member solved enough distinct problems in the last 30 days. Not users.active, which means an enabled account.
-export const practiceActive = (solvesLast30Days: number, threshold: number = SETTING_DEFAULTS.inactive_solves_30d) => solvesLast30Days >= threshold;
+export type PracticeStatus = 'not_member' | 'active' | 'inactive';
+
+// The practice tag: only an admin-chosen member can be Active (at least `threshold` distinct solves in the last 30 days) or Inactive. Not users.active, which means an enabled account.
+export const practiceStatus = (member: boolean, solvesLast30Days: number, threshold: number = SETTING_DEFAULTS.inactive_solves_30d): PracticeStatus =>
+  !member ? 'not_member' : solvesLast30Days >= threshold ? 'active' : 'inactive';
+
+export const PRACTICE_LABELS: Record<PracticeStatus, string> = { not_member: 'Not a member yet', active: 'Active', inactive: 'Inactive' };

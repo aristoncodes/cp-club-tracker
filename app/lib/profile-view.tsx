@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Polyline, Rect } from 'react-native-svg';
 import { memberLabel, type MemberKind } from 'shared/batch';
+import type { PracticeStatus } from 'shared/divisions';
 import { ratingColor } from 'shared/rating-color';
 import { contestResult, type ContestOutcome } from 'shared/reasons';
 import { formatIST, heatmapWeeks, solvesText } from 'shared/time';
@@ -20,7 +21,7 @@ type UserProfile = {
   kind: MemberKind;
   cfRating: number | null;
   division: number;
-  practiceActive: boolean;
+  practice: PracticeStatus;
   ratingHistory: RatingPoint[];
   handles: { platform: string; handle: string; rating: number | null; approved: number }[];
   stats: { monthPoints: number; monthSolves: number; totalSolves: number; loggedSolves: number };
@@ -164,7 +165,7 @@ export function ProfileView({ id, own }: { id: number; own?: boolean }) {
         {profile.username ? <Text style={styles.username}>@{profile.username}</Text> : null}
         <View style={styles.chips}>
           {year ? <View style={styles.chip}><Text style={common.small}>{year}</Text></View> : null}
-          <StandingTags division={profile.division} practiceActive={profile.practiceActive} />
+          <StandingTags division={profile.division} practice={profile.practice} />
           {profile.handles.map((h) => (
             <View key={h.platform} style={styles.chip}>
               <Text style={[styles.chipCode, { color: platformColor(h.platform) }]}>{CODES[h.platform]} </Text>

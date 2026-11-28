@@ -40,8 +40,8 @@ adminRoutes.get('/students', async (c) => {
   const db = c.env.DB;
   const now = Math.floor(Date.now() / 1000);
   const settings = await getSettings(db, now);
-  const [users, handles] = await db.batch<{ cfRating: number | null; divisionOverride: number | null; recent: number | null }>([
-    db.prepare(`SELECT u.id, u.email, u.name, u.username, u.batch_year AS batchYear, u.kind, u.role, u.active, u.cf_rating AS cfRating, u.division_override AS divisionOverride, ${recentSolves(now, 'u.id', settings.inactive_solves_30d)} AS recent FROM users u ORDER BY u.name`),
+  const [users, handles] = await db.batch<{ cfRating: number | null; divisionOverride: number | null; clubMember: number; recent: number | null }>([
+    db.prepare(`SELECT u.id, u.email, u.name, u.username, u.batch_year AS batchYear, u.kind, u.role, u.active, u.cf_rating AS cfRating, u.division_override AS divisionOverride, u.club_member AS clubMember, ${recentSolves(now, 'u.id', settings.inactive_solves_30d)} AS recent FROM users u ORDER BY u.name`),
     db.prepare(
       `SELECT h.user_id AS userId, h.platform, h.handle, h.status, h.broken,
               (SELECT COUNT(*) FROM solves s WHERE s.user_id = h.user_id AND s.platform = h.platform) AS solved
@@ -61,6 +61,20 @@ adminRoutes.patch('/students/:id/division', async (c) => {
   if (user.divisionOverride === division) return c.json({ ok: true });
   await adminWrite(c, { area: 'members', action: division === null ? 'set division to Auto' : `set division to ${divisionLabel(division)}`, target: user.email, before: user.divisionOverride, after: division }, [
     c.env.DB.prepare('UPDATE users SET division_override = ? WHERE id = ?').bind(division, id),
+  ]);
+  return c.json({ ok: true });
+});
+
+// Who counts as a club member for the practice tag only; it changes nothing else. Can be undone.
+adminRoutes.patch('/students/:id/member', async (c) => {
+  const { member } = await c.req.json<{ member?: boolean }>();
+  if (typeof member !== 'boolean') return c.json({ error: 'member must be true or false' }, 400);
+  const id = Number(c.req.param('id'));
+  const user = await c.env.DB.prepare('SELECT email, club_member AS clubMember FROM users WHERE id = ?').bind(id).first<{ email: string; clubMember: number }>();
+  if (!user) return c.json({ error: 'User not found' }, 404);
+  if (user.clubMember === Number(member)) return c.json({ ok: true });
+  await adminWrite(c, { area: 'members', action: member ? 'made a club member' : 'removed as a club member', target: user.email, before: user.clubMember, after: Number(member) }, [
+    c.env.DB.prepare('UPDATE users SET club_member = ? WHERE id = ?').bind(Number(member), id),
   ]);
   return c.json({ ok: true });
 });

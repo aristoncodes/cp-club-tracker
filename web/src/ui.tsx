@@ -1,7 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom';
 import { studyYearLabel } from 'shared/batch';
-import { divisionLabel } from 'shared/divisions';
+import { divisionLabel, PRACTICE_LABELS, type PracticeStatus } from 'shared/divisions';
 import { HANDLE_HELP } from 'shared/judges';
 import type { Platform } from 'shared/types';
 import { ratingColor } from 'shared/rating-color';
@@ -233,12 +233,14 @@ export function Pill({ tone, children }: { tone: keyof typeof PILLS & string; ch
   return <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold ${PILLS[tone]}`}>{children}</span>;
 }
 
-// The division badge and the Active / Inactive practice tag, next to a member's name.
-export function StandingTags({ division, practiceActive }: { division: number; practiceActive: boolean }) {
+const PRACTICE_TONES = { not_member: 'muted', active: 'lime', inactive: 'pink' } as const;
+
+// The division badge and the practice tag, next to a member's name.
+export function StandingTags({ division, practice }: { division: number; practice: PracticeStatus }) {
   return (
     <>
       <Pill tone="muted">{divisionLabel(division)}</Pill>
-      <Pill tone={practiceActive ? 'lime' : 'pink'}>{practiceActive ? 'Active' : 'Inactive'}</Pill>
+      <Pill tone={PRACTICE_TONES[practice]}>{PRACTICE_LABELS[practice]}</Pill>
     </>
   );
 }
