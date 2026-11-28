@@ -238,13 +238,25 @@ ingestRoutes.get('/handles', async (c) => {
 
 // One write per run, however many handles it read. A run that read everyone starts the next daily pass; a handle that failed waits for the next one.
 ingestRoutes.post('/synced', async (c) => {
-  const { platform } = await c.req.json<{ platform: string }>();
+  const { platform, handles } = await c.req.json<{ platform: string; handles?: string[] }>();
   const now = Math.floor(Date.now() / 1000);
-  await c.env.DB.prepare(
-    `INSERT INTO sync_state (lane, pass_started_at, last_run_at) VALUES (?1, ?2, ?2)
-     ON CONFLICT (lane) DO UPDATE SET last_run_at = ?2, pass_started_at = CASE WHEN COALESCE(pass_started_at, 0) < ?2 - ${DAY} THEN ?2 ELSE pass_started_at END`,
-  )
-    .bind(platform, now)
-    .run();
+  const db = c.env.DB;
+  const statements = [
+    db
+      .prepare(
+        `INSERT INTO sync_state (lane, pass_started_at, last_run_at) VALUES (?1, ?2, ?2)
+         ON CONFLICT (lane) DO UPDATE SET last_run_at = ?2, pass_started_at = CASE WHEN COALESCE(pass_started_at, 0) < ?2 - ${DAY} THEN ?2 ELSE pass_started_at END`,
+      )
+      .bind(platform, now),
+  ];
+  // Daily judges: a handle read successfully has had its history import even if it had no solves, so its next solves score.
+  if (handles?.length) {
+    statements.push(
+      db
+        .prepare('UPDATE handles SET history_imported_at = ?1 WHERE platform = ?2 AND history_imported_at IS NULL AND lower(handle) IN (SELECT lower(value) FROM json_each(?3))')
+        .bind(now, platform, JSON.stringify(handles)),
+    );
+  }
+  await db.batch(statements);
   return c.json({ ok: true });
 });

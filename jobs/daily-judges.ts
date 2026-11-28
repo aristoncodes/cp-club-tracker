@@ -19,18 +19,19 @@ const sites: Record<string, (handle: string) => Promise<IngestSolve[] | null>> =
 
 // A handle or site that fails is read again in tomorrow's run.
 for (const [platform, fetchSolves] of Object.entries(sites)) {
-  let synced = 0;
+  const read: string[] = [];
   for (const handle of await getHandles(platform)) {
     try {
       const solves = await fetchSolves(handle);
       if (!solves) await postIngest('/broken', { platform, handle });
       else if (solves.length) await postIngest('/solves', solves.map((solve) => ({ ...solve, found: 'daily' })));
-      synced += 1;
+      if (solves) read.push(handle);
     } catch (err) {
       console.error(`${platform} failed for ${handle}:`, err);
       process.exitCode = 1;
     }
   }
-  await postIngest('/synced', { platform });
-  console.log(`${platform}: ${synced} handles synced`);
+  // `handles` lets a first read that found nothing still count as the history import.
+  await postIngest('/synced', { platform, handles: read });
+  console.log(`${platform}: ${read.length} handles read`);
 }

@@ -858,4 +858,14 @@ describe('daily judges', { timeout: 120_000 }, () => {
     expect((await call(ADMIN, `/admin/handles/${GUS}/cses`, 'PATCH', { status: 'approved' })).status).toBe(200);
     expect(query<{ status: string }>(`SELECT status FROM handles WHERE user_id = ${GUS} AND platform = 'cses'`)[0].status).toBe('approved');
   });
+
+  it('6. a first read that finds no solves still counts as the history import, so the next solves score', async () => {
+    sql(`INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${GUS}, 'spoj', 'h_gus_sp', 1, 'approved', 0)`);
+    sql(`INSERT INTO problems (platform, problem_id, name, rating, confidence) VALUES ('spoj', 'D_GUS', 'Rated', 1300, 'official') ON CONFLICT (platform, problem_id) DO NOTHING`);
+    expect(await ingest('/synced', { platform: 'spoj', handles: ['H_GUS_SP'] })).toBe(200);
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM handles WHERE user_id = ${GUS} AND platform = 'spoj' AND history_imported_at IS NOT NULL`)[0].n).toBe(1);
+    expect(await ingest('/solves', [solve('spoj', 'h_gus_sp', 'D_GUS')])).toBe(200);
+    expect(mine(GUS).find((s) => s.problem_id === 'D_GUS')).toMatchObject({ found: 'daily', rp: 1300 });
+    expect(mine(GUS).find((s) => s.problem_id === 'D_GUS')!.points).toBeGreaterThan(0);
+  });
 });
