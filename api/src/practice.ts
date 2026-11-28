@@ -106,12 +106,15 @@ export async function pickPotd(db: D1Database, day: number): Promise<void> {
     .all<Member>();
   const pick = db.prepare(
     `INSERT OR IGNORE INTO potd (day, division, platform, problem_id)
-     SELECT ?1, ?2, p.platform, p.problem_id FROM problems p
-     WHERE p.platform IN (SELECT value FROM json_each(?3)) AND p.est_rating BETWEEN ?4 AND ?5 AND p.name IS NOT NULL AND p.url IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM solves s WHERE s.platform = p.platform AND s.problem_id = p.problem_id AND s.user_id IN (SELECT value FROM json_each(?6)))
+     WITH band AS MATERIALIZED (
+       SELECT p.platform, p.problem_id FROM problems p
+       WHERE p.platform IN (SELECT value FROM json_each(?3)) AND p.est_rating BETWEEN ?4 AND ?5 AND p.name IS NOT NULL AND p.url IS NOT NULL
+       ORDER BY RANDOM())
+     SELECT ?1, ?2, p.platform, p.problem_id FROM band p
+     WHERE NOT EXISTS (SELECT 1 FROM solves s WHERE s.platform = p.platform AND s.problem_id = p.problem_id AND s.user_id IN (SELECT value FROM json_each(?6)))
        AND NOT EXISTS (SELECT 1 FROM cf_history h WHERE p.platform = 'cf' AND h.problem_id = p.problem_id AND h.user_id IN (SELECT value FROM json_each(?6)))
        AND NOT EXISTS (SELECT 1 FROM potd d WHERE d.platform = p.platform AND d.problem_id = p.problem_id AND d.day > ?1 - ?7)
-     ORDER BY RANDOM() LIMIT 1`,
+     LIMIT 1`,
   );
   await db.batch(
     DIVISIONS.map((division) => {

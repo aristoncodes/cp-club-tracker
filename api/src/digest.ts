@@ -28,7 +28,7 @@ digestRoutes.get('/', async (c) => {
   const [thisWeek, lastWeek, members, solves, turnout, quiet, pending, waiting, signups, current, previous] = await db.batch<Record<string, unknown>>([
     attendance(from, now),
     attendance(from - WEEK, from),
-    db.prepare(`SELECT COUNT(DISTINCT s.user_id) AS active, (SELECT COUNT(*) FROM users WHERE active = 1) AS total FROM solves s JOIN users u ON u.id = s.user_id WHERE s.solved_at >= ? AND u.active = 1`).bind(from),
+    db.prepare(`SELECT COUNT(*) AS active, (SELECT COUNT(*) FROM users WHERE active = 1) AS total FROM users u WHERE u.active = 1 AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND s.solved_at >= ?)`).bind(from),
     db.prepare('SELECT COUNT(*) AS n FROM solves s JOIN users u ON u.id = s.user_id WHERE s.solved_at >= ? AND s.points > 0 AND u.active = 1').bind(from),
     db
       .prepare(

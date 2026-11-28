@@ -4,6 +4,7 @@ import type { AssignmentSync, HealthReport, IngestContest, IngestRating, IngestS
 import { cpladderOwner, ingestAssignments } from './assignments';
 import type { AppEnv } from './auth';
 import { checkBadges } from './badges';
+import { forgetAll } from './memo';
 import { createUpsolves, type ContestProblem } from './practice';
 import { finishContest, insertSolves, reportBrokenHandle } from './records';
 import { finishCcVerify } from './verify';
@@ -193,6 +194,7 @@ ingestRoutes.post('/learn', async (c) => {
       )
       .bind(body),
   ]);
+  forgetAll();
   return c.json({ ok: true, written: results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0) });
 });
 
@@ -203,6 +205,7 @@ ingestRoutes.post('/assignments', async (c) => {
   const body = await c.req.json<AssignmentSync>();
   if (!Number.isInteger(body.startedAt)) return c.json({ error: 'startedAt is required' }, 400);
   const summary = await ingestAssignments(c.env, body, Math.floor(Date.now() / 1000));
+  forgetAll();
   return c.json(summary ?? { recordedError: true });
 });
 

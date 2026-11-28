@@ -202,7 +202,7 @@ The contest steps make no Codeforces calls. Other Codeforces calls in a run are 
 
    If the window was missed, still create the rows and skip to verify.
 3. **Verify**, for counted contests with `stage < 3` and `now ≥ end_at + 900`: POST to GitHub `actions/workflows/participation.yml/dispatches` with inputs `platform`, `contest`, `alt`, `start` and `end`, and set `stage = 3`. The Action posts to `/ingest/participation`, which marks attendance (handles it lists as present → `present`, everyone else → `absent`), keeps any RSVP reason, sends result pushes (below) and sets `stage = 4`. A contest still at `stage = 3` is dispatched again every hour, up to 24 hours after `end_at + 900`. Codeforces no longer allows filtered `contest.standings` calls, and one call per student doesn't fit the Worker's 50 subrequests, so this runs in `jobs/`.
-4. **Codeforces solves.** Runs last in every minute's cron, inside the Codeforces queue (`api/src/cf-queue.ts`), stopping after 16 handles or 48 s, 2 s apart. The handles are walked in id order, 16 a minute, with the minute number saying where the walk is (no cursor is stored), so 100 members take about 7 minutes a pass and a handle the budget cut off waits for the next pass. A handle's first fetch (`last_seen_submission` NULL) reads its rating and `user.status?handle=…&from=1&count=50`; later fetches read `count=10` and only insert submissions from `last_seen_submission` minus a 10-minute judging margin. `handles` is written only when a newer submission appears; rating history is read on a first fetch and on about one visit in 8, and written only when it changed. Keep `verdict = 'OK'`, upsert `problems`, and insert solves with `live = participantType is CONTESTANT or OUT_OF_COMPETITION`.
+4. **Codeforces solves.** Runs last in every minute's cron, inside the Codeforces queue (`api/src/cf-queue.ts`), stopping after 16 handles or 48 s, 2 s apart. The handles are walked in id order, 16 a minute, from the last handle visited (kept in `sync_state.marker` of the `cf` row, one small write a minute, so a minute reads only its own slice, about 35 rows), so 100 members take about 7 minutes a pass and a handle the budget cut off is still next in line. A handle's first fetch (`last_seen_submission` NULL) reads its rating and `user.status?handle=…&from=1&count=50`; later fetches read `count=10` and only insert submissions from `last_seen_submission` minus a 10-minute judging margin. `handles` is written only when a newer submission appears; rating history is read on a first fetch and on about one visit in 8, and written only when it changed. Keep `verdict = 'OK'`, upsert `problems`, and insert solves with `live = participantType is CONTESTANT or OUT_OF_COMPETITION`.
    `cf_rating_history` refreshes from `user.rating` once an hour per handle.
 5. **Daily at 18:30 UTC (00:00 IST):** refresh `cf_rating` for all students with one `user.info?handles=…` call.
 6. **Daily at 15:30 UTC (21:00 IST):** streak reminder to users with `notify_streak = 1`, a streak of at least 1 and no solve today.
@@ -672,7 +672,7 @@ Contest pushes, POTD and upsolve reminders leave out members in an active exam w
 
 ## Redesign
 
-Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments, 0029 divisions. 0030 plans. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
+Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments, 0029 divisions. 0030 plans. 0031 read indexes. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
 
 ```sql
 -- push queue (0021, task 57). push_errors already exists (0003) and is reused
@@ -680,13 +680,12 @@ CREATE TABLE push_queue (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind 
   payload TEXT NOT NULL, not_before INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX push_queue_due ON push_queue (not_before);
 
--- fewer sync writes (0022, task 58; built). The solves (user_id, solved_at) index is solves_by_user_time (0020). No cursor column: the Codeforces walk is positioned by the minute number
+-- fewer sync writes (0022, task 58; built). The solves (user_id, solved_at) index is solves_by_user_time (0020). 0031 adds `sync_state.marker`, where the Codeforces walk keeps its place
 CREATE TABLE sync_state (lane TEXT PRIMARY KEY, pass_started_at INTEGER, last_run_at INTEGER);
 ALTER TABLE handles ADD COLUMN last_seen_submission INTEGER;
 
 -- cron slices (0023, task 59)
 CREATE TABLE cron_runs (minute INTEGER PRIMARY KEY, finished_at INTEGER NOT NULL);
-CREATE INDEX solves_scored_time ON solves (solved_at) WHERE points > 0;
 
 -- learn (0027, tasks 63-66)
 ALTER TABLE problems ADD COLUMN est_rating INTEGER;
@@ -720,6 +719,18 @@ ALTER TABLE users ADD COLUMN notify_assignments INTEGER NOT NULL DEFAULT 1;
 -- settings rows: assignment_bonus (0029 replaces it with assignment_multiplier), assignment_default_days, assignment_sync_minute, assignment_sync_until_minute, assignment_sync_cooldown_minutes,
 -- assignment_push_delay_minutes, assignment_reminder_days, assignment_reminder_minute, assignment_stuck_percent, the four switches assignment_push / _reminders / _default_due / _home,
 -- and cpladder_owner, a text row (SQLite keeps text in the REAL `value` column); no screen edits the owner, change it with SQL.
+
+-- fewer rows read (0031). Indexes, one marker column, one cache table. Every index below is read by a query the read budget test measures
+CREATE INDEX solves_scored_by_user ON solves (user_id, solved_at, points, rp, platform) WHERE points > 0;   -- leaderboard: a member's scored solves in a window, index only
+CREATE INDEX solves_potd ON solves (solved_at, user_id) WHERE potd_division IS NOT NULL;                    -- admin: who solved the problem of the day this week
+CREATE INDEX handles_live ON handles (platform, user_id, handle, approved_at) WHERE approved_at IS NOT NULL AND broken = 0;   -- sync queue and lane lists
+CREATE INDEX handles_by_lower ON handles (platform, lower(handle), user_id, approved_at, history_imported_at) WHERE approved_at IS NOT NULL;  -- who owns a posted handle
+CREATE INDEX users_by_rival ON users (rival_id) WHERE rival_id IS NOT NULL;
+CREATE INDEX problem_topics_essential ON problem_topics (topic_id) WHERE essential = 1;                      -- Learn progress totals
+CREATE INDEX problem_topics_essential_of ON problem_topics (platform, problem_id) WHERE essential = 1;       -- "is this problem essential"
+CREATE INDEX problems_by_estimate ON problems (est_rating, platform, stars, ladder, problem_id) WHERE est_rating IS NOT NULL;  -- Problems list, problem of the day
+ALTER TABLE sync_state ADD COLUMN marker TEXT;   -- cf lane: last handle visited; rivals lane: week|newest solve row|adjustments
+CREATE TABLE plan_benchmarks (target INTEGER PRIMARY KEY, built_at INTEGER NOT NULL, benchmark TEXT NOT NULL);  -- My plan benchmark, once a day per target
 
 -- my plan (0030, task 88). day and rest_day: 0 = Monday ... 6 = Sunday; carried = 0, or the day the problem was moved from + 1
 CREATE TABLE plans (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, week_start INTEGER NOT NULL, target INTEGER NOT NULL,
@@ -837,6 +848,27 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 | My plan (a build is about 20 items; 2 carried per member a night) | ~700 |
 | **Total** | **~16,000 of 100,000** |
 
+### D1 read budget at 100 members
+
+The limit is 5M rows read a day; the aim is under 1M at 100 members. `api/src/read-budget.test.ts` runs a simulated day on a local D1 seeded with 100 members (15,000 solves, 6,000 problems with topics) and adds up `meta.rows_read` from every statement: all 1,440 cron minutes, the three 5-minute solve lanes with about 600 new solves, 200 member sessions (home screen for all, Learn for a third, feed and profile for a quarter) and 50 admin page loads. Run it with `pnpm --filter api exec vitest run src/read-budget.test.ts`; it prints the 25 biggest queries. Visits are evenly spaced, 4 minutes apart, by default, so nothing the isolate keeps (`memo.ts`) is reused across members: the pessimistic case. `ARRIVAL=bursts` puts them in four bursts of 50 sessions 12 seconds apart.
+
+| Reader | Rows/day before | After, even visits | After, bursts |
+|---|---|---|---|
+| Cron (rival check, Codeforces walk, problem of the day, nightly jobs) | 6,212,000 | 656,000 | 656,000 |
+| Ingest (lane lists, handle owner lookup, badges) | 713,000 | 484,000 | 484,000 |
+| Member and admin pages | 16,894,000 | 5,646,000 | 2,965,000 |
+| **Total** | **23,820,000** | **6,786,000** | **4,105,000** |
+
+Not yet under 1M: the member and admin pages still read too much when many members visit (Problems 1.8M, leaderboard 2.0M and the admin pages 1.0M of the even-visit day). The test fails above 7M so it cannot get worse unnoticed.
+
+What was costing rows, and the rule that follows:
+- **A row is read for every table row and index entry a statement visits, and for every row a window function, a materialized subquery or a GROUP BY sorter touches.** `ORDER BY` sorting alone is not counted. Look for `COUNT(*) OVER`, `ROW_NUMBER`, `WITH x AS (...)` read twice, and `GROUP BY` over a big window.
+- **Look up, don't scan.** The owner of a posted handle is found by `lower(handle)` (index `handles_by_lower`); the Codeforces walk, the rival check and the Learn progress totals read a slice or an index only.
+- **The rival check** keeps `week|newest solve row|adjustments` in `sync_state.marker`. A run with nothing new reads about 5 rows; a run with new solves rereads only the members who solved and the members who have them as a rival. A member picking or dropping a rival clears the marker, which makes the next run read every pair.
+- **Same for everyone, read once.** `api/src/memo.ts` keeps an answer in the isolate for a short time (leaderboard 60 s, previous period 10 min, Problems lists 5 min, problem totals 15 min); adminWrite and the Learn and assignment ingests clear it. A cold isolate just reads the database, so nothing depends on it. The leaderboard's 60 s stays inside the "about 2 minutes" rule of PRD 11.2.
+- **My plan's benchmark** is saved once a day per target rating (`plan_benchmarks`).
+- **Still the biggest readers:** a Problems page whose order depends on the member's rating (one pass over every problem that has an estimate, about 9,000 rows for 6,000 problems), a leaderboard miss (one index entry per scored solve in the window, about 10,000 for a week of 100 members), the admin pages (about 20,000 a load). The next steps, each needing a design decision: a per-day totals table kept by triggers on `solves` (leaderboard, weekly challenge, rivals), a stored `essential` column on `problems`, and a 15-minute copy of the admin overview.
+
 ### Implementation notes
 
 - **"Last synced" (task 58):** no handle carries a sync time any more, so health reads the lane rows of `sync_state`.
@@ -848,7 +880,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 - **Upsolve goal** is stored as a count of problems in contest page order (sub-problems like D1/D2 are separate positions). The picker shows the problem labels.
 - **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
 - **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes: `runCron` writes its minute row as its last step and prunes rows older than 2 days in the same batch; minutes before the first row and the last 2 minutes are not counted. Heavy-job schedule (IST, one per minute, constants in `admin-jobs.ts`): 00:00 season freeze, 00:01 plan carry-over, 01:00 at-risk, 01:01 fairness, 01:02 `stats_daily`, 02:00 member of the month (1st only), 03:00–03:29 badge sweep slices. Only at-risk, fairness and stats skip the Codeforces queue.
-- **My plan (task 88):** topics, categories and prerequisites live only in the website's `topics.json`, so `api/src/plan.ts` reads it through the edge cache like `/learn/content/:file` (about 100 KB to parse, once per call) and hands the topic-to-category pairs to SQL as a `json_each` CTE. Gaps are one aggregate query over the member's `solves` joined to `problem_topics`. The benchmark reads each active member's `cf_rating_history` with `json_each` for the first entry at or above the target, then counts that member's scored solves up to then; it runs only once at least `plan_min_members` members have reached the target, and both the view and the build run it (a first guess: a few thousand rows read for a club of 100; D1's read budget is far larger than the write budget). Nothing stores the gaps or the benchmark. The build is one batch (upsert the plan, delete today and later, insert the items from one `json_each`); the 00:01 IST carry-over is one `UPDATE … WHERE id IN (… ROW_NUMBER() …)` over all plans of the week.
+- **My plan (task 88):** topics, categories and prerequisites live only in the website's `topics.json`, so `api/src/plan.ts` reads it through the edge cache like `/learn/content/:file` (about 100 KB to parse, once per call) and hands the topic-to-category pairs to SQL as one JSON object (a category lookup in it reads no rows; joining the pairs as a table rereads them for every solve). Gaps are one aggregate query over the member's `solves` joined to `problem_topics`. The benchmark reads each active member's `cf_rating_history` with `json_each` for the first entry at or above the target, then counts that member's scored solves up to then; it runs only once at least `plan_min_members` members have reached the target. It is the same for everyone, so the view and the build use the copy in `plan_benchmarks` when it is under a day old and otherwise work it out and save it (a view can write one row; the benchmark is up to a day old). Nothing stores the gaps. The build is one batch (upsert the plan, delete today and later, insert the items from one `json_each`); the 00:01 IST carry-over is one `UPDATE … WHERE id IN (… ROW_NUMBER() …)` over all plans of the week.
 - **Club virtual standings** read Codeforces only. A designed set's standings use one `user.status` call per participant through `cf-queue.ts` (2 s gap). A designed set is a `virtual_contests` row with `cf_contest_id` 0 and `problems` as `[{index, name, problemId}]`; everyone's clock is the club start.
 - **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment. `coachScope` in `api/src/coach.ts` is the one place that says so; Group rules are JSON in `groups.rule` (`{"year":1}`, `{"min":1200,"max":1399}`, `{"unrated":true}`); ladder ranges follow PRD 8.1, with L0 = unrated.
 - **Assignments** (tasks 69-72): only `api/src/assignments.ts` knows the rules. `due_at` is the IST midnight ending the last day (NULL when the coach turns the 7-day default off). A new assignment goes to the built-in All members group with `flagged = 'group'`; its "New assignment" push is sent by the cron once `assignment_push_delay_minutes` have passed (not queued at ingest), to the group as it is then, so picking a group in those minutes works. Any coach edit clears the flag. Pushes take the `notify_assignments` preference. Sync now has no column: the cooldown is the last `ran assignment sync` row in `audit_log`, written before the dispatch, so a failed dispatch (502) still costs the cooldown. The four "when a new one arrives" switches are `settings` rows that the coach writes directly (value changes at once, no pending day), audited as rule changes. Needs a look counts only assignments still waiting for a group; problems that can't be checked are listed but never counted. Progress is the `DONE` join (solves, plus logged rows for `manual` problems matched by id or by link) on every read.

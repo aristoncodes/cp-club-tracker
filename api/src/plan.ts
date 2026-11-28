@@ -23,41 +23,56 @@ async function loadTopics(c: Context<AppEnv>): Promise<LearnTopics | null> {
 }
 const NO_CONTENT = { error: 'Learn content is not loaded yet' };
 
-const CATEGORIES = `cat(topic_id, category) AS (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))`;
+// ?1 is a JSON object of topic id to category. Looking a category up in it costs no rows; joining the pairs as a table rereads them for every solve.
+const CATEGORY = `json_extract(?1, '$."' || pt.topic_id || '"')`;
 // The first time each member's Codeforces rating reached ?2 (cf_rating_history is JSON: at, rating, contestId, delta).
 const REACHED = `reached(user_id, at) AS (
   SELECT u.id, (SELECT MIN(json_extract(j.value, '$.at')) FROM json_each(u.cf_rating_history) j WHERE json_extract(j.value, '$.rating') >= ?2)
   FROM users u WHERE u.active = 1 AND u.cf_rating_history IS NOT NULL)`;
-const TOPIC_JOIN = `JOIN problem_topics pt ON pt.platform = s.platform AND pt.problem_id = s.problem_id JOIN cat ON cat.topic_id = pt.topic_id`;
+const TOPIC_JOIN = `JOIN problem_topics pt ON pt.platform = s.platform AND pt.problem_id = s.problem_id`;
 
 type Counted = { category: string; n: number };
 
-// Your scored solves rated at least target - the "you" window, per category, and the club's median of the same count at the moment each member first reached the target.
-// Reads only. The club query runs only once enough members have reached the target.
-async function gaps(db: D1Database, userId: number, target: number, topics: LearnTopics, settings: Settings) {
-  const categories = topics.categories.map((c) => c.id);
-  const pairs = JSON.stringify(topics.topics.map((t) => [t.id, t.category]));
+type Benchmark = ReturnType<typeof benchmarkFor>;
+
+// The club's median of the "you" count at the moment each member first reached the target. The same for everyone, so a plan build saves it per target and views reuse it for a day.
+// It runs only once enough members have reached the target.
+async function clubBenchmark(db: D1Database, target: number, categories: string[], pairs: string, settings: Settings, now: number, building: boolean): Promise<Benchmark> {
+  // A build works it out fresh and saves it; a view reuses today's copy and, without one, works it out but never writes.
+  const saved = building ? null : await db.prepare('SELECT benchmark FROM plan_benchmarks WHERE target = ? AND built_at > ?').bind(target, now - DAY).first<{ benchmark: string }>();
+  if (saved) return JSON.parse(saved.benchmark) as Benchmark;
   const floor = target - settings.plan_you_below;
-  const [mine, reached] = await db.batch<Record<string, unknown>>([
-    db.prepare(`WITH ${CATEGORIES} SELECT cat.category, COUNT(DISTINCT s.platform || ':' || s.problem_id) AS n FROM solves s ${TOPIC_JOIN} WHERE s.user_id = ?2 AND s.points > 0 AND s.rp >= ?3 GROUP BY cat.category`).bind(pairs, userId, floor),
-    db.prepare(`WITH ${REACHED.replace('?2', '?1')} SELECT user_id AS userId FROM reached WHERE at IS NOT NULL`).bind(target),
-  ]);
-  const members = (reached.results as { userId: number }[]).map((r) => r.userId);
-  const counts = new Map(members.map((id) => [id, {} as Record<string, number>]));
-  if (members.length >= settings.plan_min_members) {
+  const { results: reached } = await db.prepare(`WITH ${REACHED.replace('?2', '?1')} SELECT user_id AS userId FROM reached WHERE at IS NOT NULL`).bind(target).all<{ userId: number }>();
+  const counts = new Map(reached.map((r) => [r.userId, {} as Record<string, number>]));
+  if (reached.length >= settings.plan_min_members) {
     const { results } = await db
       .prepare(
-        `WITH ${CATEGORIES}, ${REACHED}
-         SELECT s.user_id AS userId, cat.category, COUNT(DISTINCT s.platform || ':' || s.problem_id) AS n
+        `WITH ${REACHED}
+         SELECT s.user_id AS userId, ${CATEGORY} AS category, COUNT(DISTINCT s.platform || ':' || s.problem_id) AS n
          FROM reached r JOIN solves s ON s.user_id = r.user_id AND s.solved_at <= r.at AND s.points > 0 AND s.rp >= ?3 ${TOPIC_JOIN}
-         WHERE r.at IS NOT NULL GROUP BY s.user_id, cat.category`,
+         WHERE r.at IS NOT NULL AND category IS NOT NULL GROUP BY s.user_id, category`,
       )
       .bind(pairs, target, floor)
       .all<Counted & { userId: number }>();
     for (const r of results) if (counts.has(r.userId)) counts.get(r.userId)![r.category] = r.n;
   }
   const benchmark = benchmarkFor([...counts.values()], categories, target, settings.plan_min_members);
-  const you = Object.fromEntries((mine.results as Counted[]).map((r) => [r.category, r.n]));
+  if (building) await db.prepare('INSERT INTO plan_benchmarks (target, built_at, benchmark) VALUES (?1, ?2, ?3) ON CONFLICT (target) DO UPDATE SET built_at = ?2, benchmark = ?3').bind(target, now, JSON.stringify(benchmark)).run();
+  return benchmark;
+}
+
+// Your scored solves rated at least target - the "you" window, per category, against the club's benchmark.
+async function gaps(db: D1Database, userId: number, target: number, topics: LearnTopics, settings: Settings, now: number, building = false) {
+  const categories = topics.categories.map((c) => c.id);
+  const pairs = JSON.stringify(Object.fromEntries(topics.topics.map((t) => [t.id, t.category])));
+  const [{ results: mine }, benchmark] = await Promise.all([
+    db
+      .prepare(`SELECT ${CATEGORY} AS category, COUNT(DISTINCT s.platform || ':' || s.problem_id) AS n FROM solves s ${TOPIC_JOIN} WHERE s.user_id = ?2 AND s.points > 0 AND s.rp >= ?3 AND category IS NOT NULL GROUP BY category`)
+      .bind(pairs, userId, target - settings.plan_you_below)
+      .all<Counted>(),
+    clubBenchmark(db, target, categories, pairs, settings, now, building),
+  ]);
+  const you = Object.fromEntries(mine.map((r) => [r.category, r.n]));
   const rows = gapRows(categories, you, benchmark.values, settings.plan_pink_percent, settings.plan_sun_percent);
   return { rows, members: benchmark.members, fallback: benchmark.fallback, strongest: strongest(rows).map((r) => r.category) };
 }
@@ -148,7 +163,7 @@ async function buildPlan(c: Context<AppEnv>, asked: Partial<Chosen>): Promise<{ 
       .bind(rating - settings.plan_warmup_below, user.id)
       .all<Candidate>(),
   ]);
-  const gap = await gaps(db, user.id, chosen.target, topics, settings);
+  const gap = await gaps(db, user.id, chosen.target, topics, settings, now, true);
   const gapCategories = biggestGaps(gap.rows).map((r) => r.category);
   const ready = readyTopics(topics.topics, progress, chosen.target).filter((t) => gapCategories.includes(t.category));
   const pool = await candidates(db, user.id, ready.map((t) => t.id), low, high);
@@ -234,7 +249,7 @@ planRoutes.post('/learn/plan/topic', async (c) => {
 
 type ItemRow = { day: number; platform: string; problemId: string; name: string | null; url: string | null; estRating: number | null; confidence: Confidence | null; topicId: string | null; kind: PlanKind; carried: number; done: number };
 
-// Nothing here writes. A member with no plan this week gets `plan: null` and the page asks for a build.
+// Nothing here changes a plan (at most it saves the club benchmark, once a day). A member with no plan this week gets `plan: null` and the page asks for a build.
 planRoutes.get('/learn/plan', async (c) => {
   const topics = await loadTopics(c);
   if (!topics) return c.json(NO_CONTENT, 404);
@@ -292,7 +307,7 @@ planRoutes.get('/learn/plan', async (c) => {
       }),
   }));
   const done = rows.filter((r) => r.done).length;
-  const gap = await gaps(db, user.id, chosen.target, topics, settings);
+  const gap = await gaps(db, user.id, chosen.target, topics, settings, now);
   return c.json({
     rating: user.cfRating,
     peak: (peak.results[0] as { peak: number | null } | undefined)?.peak ?? null,

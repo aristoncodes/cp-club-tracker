@@ -2,9 +2,9 @@ import { divisionFor, practiceActive, PRACTICE_WINDOW_DAYS } from 'shared/divisi
 
 const DAY = 86400;
 
-// Joined once into a list query as `w`: every member's distinct solves in the window from one GROUP BY, never a count per row.
-export const recentSolvesJoin = (now: number, userColumn: string) =>
-  `LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM solves WHERE solved_at >= ${now - PRACTICE_WINDOW_DAYS * DAY} GROUP BY user_id) w ON w.user_id = ${userColumn}`;
+// A member's solves in the window, counted only up to the Active threshold: that is all the tag needs, so a row reads at most `cap` index entries.
+export const recentSolves = (now: number, userColumn: string, cap: number) =>
+  `(SELECT COUNT(*) FROM (SELECT 1 FROM solves WHERE user_id = ${userColumn} AND solved_at >= ${now - PRACTICE_WINDOW_DAYS * DAY} LIMIT ${Math.max(1, Math.floor(cap))}))`;
 
 // What a list row shows next to a name: the division, and the Active / Inactive tag.
 export const standing = (row: { cfRating: number | null; divisionOverride: number | null; recent: number | null }, threshold: number) => ({
