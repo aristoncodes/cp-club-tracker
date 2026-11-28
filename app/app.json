@@ -50,8 +50,8 @@
         "projectId": "9136a425-3c99-4b28-b939-5358a9315f2e"
       },
       "release": {
-        "version": "1.3.4",
-        "notes": "Delete your account from Settings, and change your rival any time."
+        "version": "1.4.0",
+        "notes": "New Learn tab with Problems and My plan, divisions with a daily problem for each, and 1.5x bonus points."
       }
     },
     "owner": "aristoncodes",
