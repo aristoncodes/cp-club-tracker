@@ -33,7 +33,7 @@ Current state and what's left: `PROGRESS.md`.
 | `rating-color.ts` | `ratingColor` |
 | `cf.ts` | `CfSubmission`, `cfSolves`, `isLiveSubmission` |
 | `types.ts` | Platform and ingest types, `HealthReport` |
-| `upsolve.ts` | `contestType`, `upsolveTarget`, `goalFor`, `goalHit`, `suggestRaise`, `upsolveItems`, `upsolveReminderDue` |
+| `upsolve.ts` | `contestType`, `upsolveTarget`, `TRACKED_TYPES`, `goalFor`, `goalLabels`, `goalHit`, `suggestRaise`, `upsolveItems`, `upsolveReminderDue` |
 | `potd.ts` | Bands, `potdRating`, `potdBonus` |
 | `goal.ts` | `goalLocked`, `goalSuggestion`, choices |
 | `badges.ts` | The 12 `BADGES`, `earnedBadges` |
@@ -53,7 +53,7 @@ Current state and what's left: `PROGRESS.md`.
 | `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
 | `ingest.ts` | `/ingest/*` (secret) | Health report |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
-| `practice.ts` | `/practice/*` (potd, upsolves, goal) | `createUpsolves`, `pickPotd`, `potdBonuses`, reminders |
+| `practice.ts` | `/practice/*` (potd, upsolves, goal), `/me/upsolve-goals`, `/contests/:id/upsolve-goal` | `createUpsolves` (uses `goalFor`, records `upsolve_results`), `pickPotd`, `potdBonuses`, reminders |
 | `rivals.ts` | `/me/rival` | `checkRivals` |
 | `badges.ts` | `/badges` | `checkBadges`, `sweepBadges`, `badgeStats` |
 | `duels.ts` | `/duels/*` | `checkNextDuel`, `duelHousekeeping` |

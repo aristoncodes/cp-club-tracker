@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contestType, goalFor, goalHit, sortByIndex, suggestRaise, upsolveItems, upsolveReminderDue, upsolveTarget, type ContestType } from './upsolve';
+import { contestType, defaultKey, goalFor, goalLabels, goalHit, sortByIndex, suggestRaise, upsolveItems, upsolveReminderDue, upsolveTarget, type ContestType } from './upsolve';
 
 const cases: [ContestType, number, number | null, number][] = [
   ['div4', 8, 1400, 8], ['div4', 8, 1399, 7], ['div4', 8, 1300, 7], ['div4', 8, 1299, 6], ['div4', 8, 1200, 6], ['div4', 8, 1199, 5],
@@ -85,6 +85,22 @@ describe('goalFor', () => {
   it('gives a top Starters finisher every problem', () => {
     expect(goalFor('starters', 7, null, undefined, undefined, 15)).toBe(7);
     expect(goalFor('starters', 7, null, undefined, undefined, 40)).toBe(5);
+  });
+});
+
+describe('goalLabels', () => {
+  it('uses the real problem letters in page order, sub-problems apart', () => {
+    expect(goalLabels('div2', ['2000C', '2000A', '2000D2', '2000B', '2000D1'])).toEqual(['A', 'B', 'C', 'D1', 'D2']);
+  });
+
+  it('falls back to a typical round', () => {
+    expect(goalLabels('div4')).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+    expect(goalLabels('starters')).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  });
+
+  it('shares one default between Div. 1 + 2 and Global', () => {
+    expect(defaultKey('global')).toBe('div1+2');
+    expect(defaultKey('div2')).toBe('div2');
   });
 });
 

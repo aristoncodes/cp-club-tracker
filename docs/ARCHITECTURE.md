@@ -767,7 +767,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 | GET | `/users/:id/solved?platform=&q=&rating=&topic=&sort=&page=` | student | Union of `solves` and `logged_problems`, 25 per page |
 | GET | `/me/solved.csv?…` | student | Own list only |
 | POST, PATCH, DELETE | `/me/logged(/:id)` | student | Rules in 12.3 |
-| GET, PUT | `/me/upsolve-goals` | student | Defaults per type |
+| GET, PUT | `/me/upsolve-goals` | student | GET: `{ next, contests, record, suggestion, defaults }` for the Upsolves screens (queue rows stay on `/practice/upsolves`). PUT `{ type, goal \| null }` sets or clears one default (Global shares Div. 1 + 2) |
 | PUT | `/contests/:id/upsolve-goal` | student | 409 after the start |
 | POST | `/practice/upsolves/:contestId/:problemId/add` | student | Past-goal problem into the queue |
 | GET, POST, PATCH | `/admin/coach/groups` | admin, coach | |

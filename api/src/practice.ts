@@ -3,7 +3,7 @@ import { closestTarget, GOAL_RATINGS, GOAL_TARGETS, goalLocked, goalSuggestion }
 import { potdBand, potdBonus, potdRating, POTD_BANDS } from 'shared/potd';
 import { IST_OFFSET, istDay, periodStart, solveStreak, weekStrip } from 'shared/time';
 import type { Settings } from 'shared/settings';
-import { contestType, goalFor, upsolveItems, upsolveReminderDue } from 'shared/upsolve';
+import { contestType, defaultKey, goalFor, goalHit, goalLabels, problemLetter, sortByIndex, suggestRaise, TRACKED_TYPES, upsolveItems, upsolveReminderDue, type ContestType } from 'shared/upsolve';
 import { inExamWeek } from './admin-jobs';
 import { requireUser, type AppEnv, type Bindings } from './auth';
 import { pushUsers } from './push';
@@ -34,12 +34,14 @@ export async function createUpsolves(
   if (!type || !problems.length) return;
   const { results: members } = await db
     .prepare(
-      `SELECT u.id, lower(h.handle) AS handle, ${ratingAt} AS rating
+      `SELECT u.id, lower(h.handle) AS handle, ${ratingAt} AS rating, g.goal AS contestGoal, d.goal AS defaultGoal
        FROM users u JOIN handles h ON h.user_id = u.id
+       LEFT JOIN upsolve_goals g ON g.user_id = u.id AND g.contest_id = ?2
+       LEFT JOIN upsolve_goal_defaults d ON d.user_id = u.id AND d.contest_type = ?3
        WHERE u.active = 1 AND h.platform = 'cf' AND h.approved_at IS NOT NULL`,
     )
-    .bind(contest.startAt)
-    .all<{ id: number; handle: string; rating: number | null }>();
+    .bind(contest.startAt, contest.id, defaultKey(type))
+    .all<{ id: number; handle: string; rating: number | null; contestGoal: number | null; defaultGoal: number | null }>();
   const solvedByHandle = new Map(Object.entries(solved).map(([handle, names]) => [handle.toLowerCase(), names]));
   const altByName = new Map(altProblems.map((problem) => [problem.name, problem.problemId]));
   const saveProblem = db.prepare(
@@ -47,11 +49,17 @@ export async function createUpsolves(
      ON CONFLICT (platform, problem_id) DO UPDATE SET name = excluded.name, rating = COALESCE(excluded.rating, rating), tags = COALESCE(excluded.tags, tags), url = COALESCE(excluded.url, url)`,
   );
   const saveItem = db.prepare('INSERT OR IGNORE INTO upsolves (user_id, contest_id, problem_id, alt_problem_id) VALUES (?, ?, ?, ?)');
+  const saveResult = db.prepare('INSERT OR IGNORE INTO upsolve_results (user_id, contest_id, goal, n, solved_in_contest) VALUES (?, ?, ?, ?, ?)');
   await db.batch([
     ...[...problems, ...altProblems].map((p) => saveProblem.bind(p.problemId, p.name, p.rating ?? null, p.tags ? JSON.stringify(p.tags) : null, p.url ?? null)),
-    ...members.flatMap((member) =>
-      upsolveItems(problems, goalFor(type, problems.length, member.rating), solvedByHandle.get(member.handle) ?? []).map((p) => saveItem.bind(member.id, contest.id, p.problemId, altByName.get(p.name) ?? null)),
-    ),
+    ...members.flatMap((member) => {
+      const goal = goalFor(type, problems.length, member.rating, member.contestGoal ?? undefined, member.defaultGoal ?? undefined);
+      const left = upsolveItems(problems, goal, solvedByHandle.get(member.handle) ?? []);
+      return [
+        saveResult.bind(member.id, contest.id, goal, problems.length, goal - left.length),
+        ...left.map((p) => saveItem.bind(member.id, contest.id, p.problemId, altByName.get(p.name) ?? null)),
+      ];
+    }),
   ]);
 }
 
@@ -162,6 +170,127 @@ export async function potdBonuses(
   return bonuses;
 }
 
+const RECORD_CONTESTS = 8;
+const RESULT_ROWS = 40;
+const MAX_GOAL = 20;
+const validGoal = (goal: unknown): goal is number => Number.isInteger(goal) && (goal as number) >= 1 && (goal as number) <= MAX_GOAL;
+const contestProblems = `SELECT c.id AS contestId, p.problem_id AS problemId, p.name, p.rating, p.url FROM contests c
+  JOIN problems p ON p.platform = 'cf' AND p.problem_id GLOB c.external_id || '[A-Z]*'`;
+type ListedProblem = { contestId: number; problemId: string; name: string; rating: number | null; url: string | null };
+
+export const upsolveGoalRoutes = new Hono<AppEnv>();
+upsolveGoalRoutes.use(requireUser);
+
+upsolveGoalRoutes.get('/me/upsolve-goals', async (c) => {
+  const user = c.get('user');
+  const db = c.env.DB;
+  const now = Math.floor(Date.now() / 1000);
+  const [saved, results, upcoming, queued] = await db.batch([
+    db.prepare('SELECT contest_type AS type, goal FROM upsolve_goal_defaults WHERE user_id = ?').bind(user.id),
+    db
+      .prepare(
+        `SELECT r.contest_id AS contestId, c.name, c.end_at AS endAt, r.goal, r.n, r.solved_in_contest AS solved
+         FROM upsolve_results r JOIN contests c ON c.id = r.contest_id WHERE r.user_id = ? ORDER BY c.start_at DESC LIMIT ${RESULT_ROWS}`,
+      )
+      .bind(user.id),
+    db.prepare(`SELECT id, name, start_at AS startAt FROM contests WHERE counts = 1 AND kind = 'round' AND end_at > ? AND platform IN ('cf', 'cc') ORDER BY start_at LIMIT 10`).bind(now),
+    db
+      .prepare(
+        `SELECT x.contest_id AS contestId,
+                SUM(NOT EXISTS (SELECT 1 FROM solves s WHERE s.user_id = x.user_id AND s.platform = 'cf' AND s.problem_id IN (x.problem_id, x.alt_problem_id))) AS remaining
+         FROM upsolves x WHERE x.user_id = ? GROUP BY x.contest_id`,
+      )
+      .bind(user.id),
+  ]);
+  const defaults = new Map((saved.results as { type: ContestType; goal: number }[]).map((row) => [row.type, row.goal]));
+  const rows = results.results as { contestId: number; name: string; endAt: number; goal: number; n: number; solved: number }[];
+  const nextContest = (upcoming.results as { id: number; name: string; startAt: number }[]).find((contest) => contestType(contest.name));
+  const shown = rows.slice(0, RECORD_CONTESTS);
+  const ids = [...shown.map((row) => row.contestId), ...(nextContest ? [nextContest.id] : [])];
+  const [lists, nextGoal, added] = await db.batch([
+    db.prepare(`${contestProblems} WHERE c.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)),
+    db.prepare('SELECT goal FROM upsolve_goals WHERE user_id = ? AND contest_id = ?').bind(user.id, nextContest?.id ?? 0),
+    db.prepare('SELECT problem_id AS problemId FROM upsolves WHERE user_id = ? AND added = 1').bind(user.id),
+  ]);
+  const addedIds = new Set((added.results as { problemId: string }[]).map((row) => row.problemId));
+  const problemsOf = (contestId: number) => sortByIndex((lists.results as ListedProblem[]).filter((p) => p.contestId === contestId));
+  const labelsOf = (name: string, contestId: number) => goalLabels(contestType(name)!, problemsOf(contestId).map((p) => p.problemId));
+  const labelOf = (type: ContestType) => TRACKED_TYPES.find((t) => t.type === defaultKey(type))!.label;
+  const queueLeft = new Map((queued.results as { contestId: number; remaining: number }[]).map((row) => [row.contestId, row.remaining]));
+
+  const next = nextContest && {
+    contestId: nextContest.id,
+    name: nextContest.name,
+    startAt: nextContest.startAt,
+    type: labelOf(contestType(nextContest.name)!),
+    locked: nextContest.startAt <= now,
+    labels: labelsOf(nextContest.name, nextContest.id),
+    goal: (nextGoal.results[0] as { goal: number } | undefined)?.goal ?? null,
+    defaultGoal: goalFor(contestType(nextContest.name)!, labelsOf(nextContest.name, nextContest.id).length, user.cfRating, undefined, defaults.get(defaultKey(contestType(nextContest.name)!))),
+  };
+  const contests = shown.map((row) => ({
+    contestId: row.contestId,
+    name: row.name,
+    endAt: row.endAt,
+    goal: row.goal,
+    goalLabel: labelsOf(row.name, row.contestId)[row.goal - 1] ?? String(row.goal),
+    solved: row.solved,
+    status: goalHit(row.goal, row.solved) ? 'hit' : queueLeft.get(row.contestId) === 0 ? 'cleared' : 'missed',
+    past: problemsOf(row.contestId).slice(row.goal).filter((p) => !addedIds.has(p.problemId)).map((p) => ({ problemId: p.problemId, name: p.name, rating: p.rating, url: p.url, label: problemLetter(p.problemId) })),
+  }));
+
+  let suggestion = null;
+  for (const { type } of TRACKED_TYPES) {
+    const own = rows.filter((row) => defaultKey(contestType(row.name)!) === type);
+    const goal = own.length ? suggestRaise(own.map((r) => ({ goal: r.goal, solvedInContest: r.solved })), own[0].n) : null;
+    if (goal === null) continue;
+    const labels = labelsOf(own[0].name, own[0].contestId);
+    suggestion = { type: labelOf(type), from: labels[goal - 2] ?? String(goal - 1), to: labels[goal - 1] ?? String(goal), goal };
+    break;
+  }
+
+  return c.json({
+    next,
+    contests,
+    record: shown.map((row) => ({ contestId: row.contestId, name: row.name, hit: goalHit(row.goal, row.solved) })),
+    suggestion,
+    defaults: TRACKED_TYPES.map(({ type, label }) => {
+      const options = goalLabels(type);
+      return { type, label, options, goal: defaults.get(type) ?? null, suggested: goalFor(type, options.length, user.cfRating) };
+    }),
+  });
+});
+
+upsolveGoalRoutes.put('/me/upsolve-goals', async (c) => {
+  const { type, goal } = await c.req.json<{ type?: string; goal?: number | null }>();
+  if (!TRACKED_TYPES.some((t) => t.type === type) || (goal !== null && !validGoal(goal))) return c.json({ error: 'Choose a contest type and a goal' }, 400);
+  const userId = c.get('user').id;
+  await (goal === null
+    ? c.env.DB.prepare('DELETE FROM upsolve_goal_defaults WHERE user_id = ? AND contest_type = ?').bind(userId, type)
+    : c.env.DB.prepare(
+        `INSERT INTO upsolve_goal_defaults (user_id, contest_type, goal) VALUES (?, ?, ?)
+         ON CONFLICT (user_id, contest_type) DO UPDATE SET goal = excluded.goal`,
+      ).bind(userId, type, goal)
+  ).run();
+  return c.json({ ok: true });
+});
+
+upsolveGoalRoutes.put('/contests/:id/upsolve-goal', async (c) => {
+  const { goal } = await c.req.json<{ goal?: number }>();
+  if (!validGoal(goal)) return c.json({ error: 'Choose a goal' }, 400);
+  const contest = await c.env.DB.prepare('SELECT id, name, start_at AS startAt FROM contests WHERE id = ? AND counts = 1').bind(c.req.param('id')).first<{ id: number; name: string; startAt: number }>();
+  if (!contest || !contestType(contest.name)) return c.json({ error: 'This contest has no upsolve goal' }, 404);
+  const now = Math.floor(Date.now() / 1000);
+  if (contest.startAt <= now) return c.json({ error: 'This contest has started, so its goal is locked.' }, 409);
+  await c.env.DB.prepare(
+    `INSERT INTO upsolve_goals (user_id, contest_id, goal, set_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (user_id, contest_id) DO UPDATE SET goal = excluded.goal, set_at = excluded.set_at`,
+  )
+    .bind(c.get('user').id, contest.id, goal, now)
+    .run();
+  return c.json({ ok: true });
+});
+
 export const practiceRoutes = new Hono<AppEnv>();
 practiceRoutes.use(requireUser);
 
@@ -197,7 +326,7 @@ practiceRoutes.put('/goal', async (c) => {
 
 practiceRoutes.get('/upsolves', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT x.contest_id AS contestId, c.name AS contestName, c.end_at AS endAt, x.problem_id AS problemId, p.name, p.rating, p.url,
+    `SELECT x.contest_id AS contestId, c.name AS contestName, c.end_at AS endAt, x.problem_id AS problemId, p.name, p.rating, p.url, x.added,
             EXISTS (SELECT 1 FROM solves s WHERE s.user_id = x.user_id AND s.platform = 'cf' AND s.problem_id IN (x.problem_id, x.alt_problem_id)) AS done
      FROM upsolves x JOIN contests c ON c.id = x.contest_id
      LEFT JOIN problems p ON p.platform = 'cf' AND p.problem_id = x.problem_id
@@ -269,6 +398,26 @@ practiceRoutes.get('/potd', async (c) => {
 practiceRoutes.post('/potd/reveal', async (c) => {
   await c.env.DB.prepare('INSERT OR IGNORE INTO potd_reveals (user_id, day, revealed_at) VALUES (?, ?, unixepoch())')
     .bind(c.get('user').id, istDay(Math.floor(Date.now() / 1000)))
+    .run();
+  return c.json({ ok: true });
+});
+
+practiceRoutes.post('/upsolves/:contestId/:problemId/add', async (c) => {
+  const userId = c.get('user').id;
+  const contestId = Number(c.req.param('contestId'));
+  const problemId = c.req.param('problemId');
+  const [result, list] = await c.env.DB.batch([
+    c.env.DB.prepare('SELECT goal FROM upsolve_results WHERE user_id = ? AND contest_id = ?').bind(userId, contestId),
+    c.env.DB.prepare(`${contestProblems} WHERE c.id = ?`).bind(contestId),
+  ]);
+  const goal = (result.results[0] as { goal: number } | undefined)?.goal;
+  const problem = goal === undefined ? undefined : sortByIndex(list.results as ListedProblem[]).slice(goal).find((p) => p.problemId === problemId);
+  if (!problem) return c.json({ error: 'That problem is not past your goal' }, 400);
+  await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO upsolves (user_id, contest_id, problem_id, alt_problem_id, added)
+     VALUES (?1, ?2, ?3, (SELECT p.problem_id FROM contests c JOIN problems p ON p.platform = 'cf' AND p.name = ?4 AND p.problem_id GLOB c.alt_external_id || '[A-Z]*' WHERE c.id = ?2), 1)`,
+  )
+    .bind(userId, contestId, problemId, problem.name)
     .run();
   return c.json({ ok: true });
 });
