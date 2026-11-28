@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
 import { BADGES, badgeValue, earnedBadges, reachedNewColour, type BadgeId, type BadgeStats } from 'shared/badges';
 import { IST_OFFSET, periodStart } from 'shared/time';
+import { SWEEP_SLICES, SWEEP_START_MINUTE, istMinute } from './admin-jobs';
 import { requireUser, type AppEnv, type Bindings } from './auth';
 import { pushUsers } from './push';
 
 const DAY = 86400;
 const WEEK = 7 * DAY;
-const SWEEP_MINUTES = 15;
 const GIANT_GAP = 200;
 
 // The longest run of consecutive integers in the subquery's column v.
@@ -95,10 +95,10 @@ async function awardLastWeeksTop(env: Bindings, now: number): Promise<void> {
   for (const { id } of results) await award(env, id, ['top_board'], false, now);
 }
 
-// A slice of members each minute for 15 minutes from 00:10 IST, so one run stays inside the Worker's limits.
+// One slice of members per minute across the sweep window (see the schedule in admin-jobs.ts), so one run stays inside the Worker's limits.
 export const sweepMinute = (now: number) => {
-  const minute = Math.floor((now + IST_OFFSET) % DAY / 60) - 10;
-  return minute >= 0 && minute < SWEEP_MINUTES ? minute : null;
+  const slice = istMinute(now) - SWEEP_START_MINUTE;
+  return slice >= 0 && slice < SWEEP_SLICES ? slice : null;
 };
 
 export async function sweepBadges(env: Bindings, now: number): Promise<void> {
@@ -108,7 +108,7 @@ export async function sweepBadges(env: Bindings, now: number): Promise<void> {
     await env.DB.prepare('DELETE FROM push_log WHERE minute < ?').bind(Math.floor(now / 60) - 1440).run();
     if (periodStart('day', now) === periodStart('week', now)) await awardLastWeeksTop(env, now);
   }
-  const { results } = await env.DB.prepare('SELECT id FROM users WHERE active = 1 AND id % ? = ?').bind(SWEEP_MINUTES, minute).all<{ id: number }>();
+  const { results } = await env.DB.prepare('SELECT id FROM users WHERE active = 1 AND id % ? = ?').bind(SWEEP_SLICES, minute).all<{ id: number }>();
   await checkBadges(env, results.map((row) => row.id));
 }
 

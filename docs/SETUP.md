@@ -103,6 +103,7 @@ pnpm exec wrangler deploy
 ## 8. GitHub
 
 1. Under the repo's **Settings → Secrets and variables → Actions**, add `API_URL` (your API URL) and `INGEST_SECRET`.
+   For the health check's D1 writes count, also add `CF_ACCOUNT_ID` and `CF_API_TOKEN` (an API token with Account Analytics read). Without them that one check is skipped.
 2. Push the code:
    ```bash
    git remote add origin https://github.com/your-username/your-repo.git

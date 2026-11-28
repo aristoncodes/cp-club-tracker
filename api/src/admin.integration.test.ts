@@ -416,4 +416,32 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(stubRequests.web).toBe(40);
     expect(Math.max(...perRun)).toBeLessThanOrEqual(50);
   });
+  it('12. a finished run leaves its cron_runs row and prunes old ones, and each health check fires at its threshold', async () => {
+    const at = istMinuteAt(14 * 60 + 21);
+    const minute = Math.floor(at / 60);
+    sql(`INSERT INTO cron_runs (minute, finished_at) VALUES (${minute - 2 * 1440 - 1}, 1)`);
+    await tick(at);
+    await until(() => query<{ n: number }>(`SELECT COUNT(*) AS n FROM cron_runs WHERE minute = ${minute}`)[0].n === 1, 'the cron_runs row');
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM cron_runs WHERE minute < ${minute - 2 * 1440}`)[0].n).toBe(0);
+
+    const health = async () => (await (await fetch(`${BASE}/api/ingest/health`, { headers: { 'X-Ingest-Secret': INGEST } })).json()) as { cronMissed: number; pushBacklog: number; platforms: { platform: string; lastRun: number | null }[] };
+    const now = Math.floor(Date.now() / 1000);
+    const nowMinute = Math.floor(now / 60);
+    // Rows from 1000 minutes ago to 2 minutes ago, so the minutes before the first row are not gaps.
+    const fill = (missing: string) => sql(`DELETE FROM cron_runs; INSERT INTO cron_runs (minute, finished_at) WITH RECURSIVE m(n) AS (SELECT ${nowMinute - 1000} UNION ALL SELECT n + 1 FROM m WHERE n < ${nowMinute - 2}) SELECT n, n * 60 FROM m ${missing}`);
+    fill('');
+    expect((await health()).cronMissed).toBe(0);
+    fill(`WHERE n != ${nowMinute - 500}`);
+    expect((await health()).cronMissed).toBe(1);
+
+    const queue = (count: number, age: number) => sql(`INSERT INTO push_queue (user_id, kind, token, payload, not_before) WITH RECURSIVE m(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM m WHERE n < ${count}) SELECT ${ANA}, 'expo', 't' || n, '{}', ${now - age} FROM m`);
+    queue(60, 100);
+    queue(50, 400);
+    expect((await health()).pushBacklog).toBe(50);
+    sql(`INSERT INTO push_queue (user_id, kind, token, payload, not_before) VALUES (${ANA}, 'expo', 'late', '{}', ${now - 400})`);
+    expect((await health()).pushBacklog).toBe(51);
+
+    sql(`INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${ANA}, 'leetcode', 'h_ana_lc', 1, 'approved', 0); INSERT OR REPLACE INTO sync_state (lane, last_run_at) VALUES ('leetcode', ${now - 60})`);
+    expect((await health()).platforms.find((p) => p.platform === 'leetcode')?.lastRun).toBe(now - 60);
+  });
 });

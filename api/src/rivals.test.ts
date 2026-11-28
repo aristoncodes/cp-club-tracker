@@ -17,10 +17,10 @@ describe('shouldPushPassed', () => {
 
 describe('sweepMinute', () => {
   const ist = (hour: number, minute: number) => Date.UTC(2026, 10, 5, hour, minute) / 1000 - 19800;
-  it('covers 15 minutes from 00:10 IST', () => {
-    expect(sweepMinute(ist(0, 9))).toBeNull();
-    expect(sweepMinute(ist(0, 10))).toBe(0);
-    expect(sweepMinute(ist(0, 24))).toBe(14);
-    expect(sweepMinute(ist(0, 25))).toBeNull();
+  it('covers 30 minutes from 03:00 IST', () => {
+    expect(sweepMinute(ist(2, 59))).toBeNull();
+    expect(sweepMinute(ist(3, 0))).toBe(0);
+    expect(sweepMinute(ist(3, 29))).toBe(29);
+    expect(sweepMinute(ist(3, 30))).toBeNull();
   });
 });

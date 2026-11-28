@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { isNightlyJobMinute } from './admin-jobs';
+import { sweepMinute } from './badges';
+import { missedCronMinutes } from './ingest';
 import { contestAction, isContestJobTick, isHealthJobTick, isRatingRefreshTick, isRecapTick, isSolveJobTick, isStreakReminderTick } from './cron';
 import { biggestClimbers, duelFeedText, withRanks } from './routes';
 
@@ -147,5 +150,23 @@ describe('biggestClimbers', () => {
 
   it('skips people who were not ranked before, or fell', () => {
     expect(biggestClimbers(rows([1, 2]), [{ userId: 2, rank: 1 }])).toEqual([]);
+  });
+});
+
+describe('heavy jobs and cron_runs', () => {
+  it('never puts the badge sweep in a minute with a nightly admin job', () => {
+    for (let minute = 0; minute < 1440; minute += 1) {
+      const at = Date.UTC(2026, 10, 5) / 1000 - 19800 + minute * 60;
+      expect(isNightlyJobMinute(at) && sweepMinute(at) !== null).toBe(false);
+    }
+  });
+
+  it('counts missing minutes in the last day, after the first row and before the run still going', () => {
+    const now = 1_000_000;
+    expect(missedCronMinutes(null, 0, now)).toBe(0);
+    expect(missedCronMinutes(now - 100, 99, now)).toBe(0);
+    expect(missedCronMinutes(now - 100, 98, now)).toBe(1);
+    expect(missedCronMinutes(now - 5000, 1439, now)).toBe(0);
+    expect(missedCronMinutes(now - 5000, 1438, now)).toBe(1);
   });
 });

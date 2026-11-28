@@ -13,10 +13,15 @@ const MOM_CANDIDATES = 5;
 const SEASON_BOARD = 100;
 const SESSION_REMINDER = 3600;
 
+// The heavy-job schedule, in IST minutes of the day. Each job has minutes to itself, so no run does two:
+// 00:00 season freeze, 01:00 at-risk, 01:01 fairness, 01:02 stats_daily, 02:00 member of the month (1st only),
+// then the badge sweep, one of SWEEP_SLICES member slices a minute from 03:00.
 const AT_RISK_MINUTE = 60;
 const FAIRNESS_MINUTE = 61;
 const STATS_MINUTE = 62;
 const MOM_MINUTE = 120;
+export const SWEEP_START_MINUTE = 180;
+export const SWEEP_SLICES = 30;
 
 export const istMinute = (now: number) => Math.floor(((now + IST_OFFSET) % DAY) / 60);
 export const isNightlyJobMinute = (now: number) => [AT_RISK_MINUTE, FAIRNESS_MINUTE, STATS_MINUTE].includes(istMinute(now));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HealthReport } from 'shared/types';
-import { healthProblems } from './lib';
+import { readFileSync } from 'node:fs';
+import { healthProblems, parseRowsWritten, rowsWrittenProblem } from './lib';
 
 const NOW = 1_800_000_000;
 const HOUR = 3600;
@@ -9,7 +10,7 @@ const DAY = 86400;
 const healthy: HealthReport = {
   cfHandles: 3,
   oldestCfSync: NOW - 60,
-  platforms: [{ platform: 'cf', approvedHandles: 10, lastSolve: NOW - DAY }],
+  platforms: [{ platform: 'cf', approvedHandles: 10, lastRun: NOW - 60, lastSolve: NOW - DAY }],
   latestContests: [
     { platform: 'cf', startAt: NOW + DAY },
     { platform: 'cc', startAt: NOW + DAY },
@@ -18,6 +19,8 @@ const healthy: HealthReport = {
   brokenHandles: [],
   pushErrors: [],
   potdPicks: 5,
+  cronMissed: 0,
+  pushBacklog: 0,
 };
 const runs = {
   'sync-solves': [{ createdAt: NOW - 300, conclusion: 'success' }],
@@ -37,7 +40,7 @@ describe('healthProblems', () => {
   });
 
   it('reports a platform with no solves only once enough students use it', () => {
-    const quiet = [{ platform: 'cc', approvedHandles: 5, lastSolve: NOW - 15 * DAY }];
+    const quiet = [{ platform: 'cc', approvedHandles: 5, lastRun: NOW - 60, lastSolve: NOW - 15 * DAY }];
     expect(healthProblems({ ...healthy, platforms: quiet }, runs, NOW)[0]).toContain('cc');
     expect(healthProblems({ ...healthy, platforms: [{ ...quiet[0], approvedHandles: 4 }] }, runs, NOW)).toEqual([]);
   });
@@ -49,6 +52,29 @@ describe('healthProblems', () => {
     expect(problems).toContain('cc has no upcoming');
     expect(problems).toContain('Round 1');
     expect(problems).toContain('cf:gone');
+  });
+
+  it('reports a lane not run in 10 minutes only when it has members', () => {
+    const lane = (lastRun: number | null, approvedHandles = 3) => [{ platform: 'leetcode', approvedHandles, lastRun, lastSolve: NOW - DAY }];
+    expect(healthProblems({ ...healthy, platforms: lane(NOW - 600) }, runs, NOW)).toEqual([]);
+    expect(healthProblems({ ...healthy, platforms: lane(NOW - 601) }, runs, NOW)[0]).toContain('leetcode members');
+    expect(healthProblems({ ...healthy, platforms: lane(null) }, runs, NOW)[0]).toContain('leetcode members');
+    expect(healthProblems({ ...healthy, platforms: lane(null, 0) }, runs, NOW)).toEqual([]);
+  });
+
+  it('reports cron runs that never finished and a push backlog over 50', () => {
+    expect(healthProblems({ ...healthy, cronMissed: 1 }, runs, NOW)[0]).toContain('never finished');
+    expect(healthProblems({ ...healthy, pushBacklog: 50 }, runs, NOW)).toEqual([]);
+    expect(healthProblems({ ...healthy, pushBacklog: 51 }, runs, NOW)[0]).toContain('51 push');
+  });
+
+  it("reads yesterday's D1 writes from the analytics answer and flags over 70,000", () => {
+    const fixture = JSON.parse(readFileSync(new URL('./fixtures/cf-d1-analytics.json', import.meta.url), 'utf8'));
+    expect(parseRowsWritten(fixture)).toBe(70_000);
+    expect(rowsWrittenProblem(70_000)).toEqual([]);
+    expect(rowsWrittenProblem(70_001)[0]).toContain('70001');
+    expect(parseRowsWritten({ data: { viewer: { accounts: [{ d1AnalyticsAdaptiveGroups: [] }] } } })).toBe(0);
+    expect(() => parseRowsWritten({ data: null, errors: [{ message: 'denied' }] })).toThrow('denied');
   });
 
   it('reports failing push notifications', () => {
