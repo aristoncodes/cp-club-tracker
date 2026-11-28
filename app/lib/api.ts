@@ -83,18 +83,20 @@ export type Contest = {
 export type Potd =
   | { problem: null; reason: 'needsHandle' | 'notPicked' }
   | {
-      band: number;
-      problem: { problemId: string; name: string; rating: number; url: string; tags: string[] | null };
+      division: number;
+      currentDivision: number;
+      solvedBefore: number[];
+      problem: { platform: string; problemId: string; name: string; rating: number; url: string; tags: string[] | null };
       revealed: boolean;
-      bonus: number;
+      multiplied: number;
       solvedAt: number | null;
       solvedCount: number;
-      bandCount: number;
+      divisionCount: number;
       nextAt: number;
       streak: number;
       strip: { label: string; state: 'done' | 'today' | 'other' }[];
-      bonusFull: number;
-      bonusRevealed: number;
+      multiplier: number;
+      multiplierRevealed: number;
       members: { userId: number; name: string; username: string | null; solvedAt: number | null }[];
     };
 export type Upsolve = { contestId: number; contestName: string; endAt: number; problemId: string; name: string | null; rating: number | null; url: string | null; done: number; added: number };

@@ -5,7 +5,7 @@ import { solvePoints } from 'shared/scoring';
 import { formatIST, IST_OFFSET, periodStart, solvesText } from 'shared/time';
 import type { Period } from 'shared/types';
 import { api } from '../api';
-import { Avatar, Card, ErrorText, Eyebrow, initials, Pill, platformLabel, PLATFORMS, ProgressBar, Rating, RatingChip, Tabs, useLoad, useMe } from '../ui';
+import { Avatar, Card, ErrorText, Eyebrow, initials, Pill, platformLabel, PLATFORMS, ProgressBar, Rating, RatingChip, StandingTags, Tabs, useLoad, useMe } from '../ui';
 
 type Season = { name: string; startAt: number; endAt: number };
 type Row = {
@@ -17,6 +17,8 @@ type Row = {
   kind: MemberKind;
   username: string | null;
   cfRating: number | null;
+  division: number;
+  practiceActive: boolean;
   points: number;
   solves: number;
   hardest: number;
@@ -228,7 +230,10 @@ export function Leaderboard() {
                       <Avatar userId={row.userId} name={row.name} />
                       <span className="min-w-0">
                         <span className="block truncate font-bold">{mine ? 'You' : row.name} <span className="font-normal text-muted">{memberLabel(row.kind, row.batchYear, now)}</span></span>
-                        {row.username && <span className="block truncate text-xs"><Rating value={row.cfRating}>@{row.username}</Rating></span>}
+                        <span className="flex flex-wrap items-center gap-1 text-xs">
+                          {row.username && <span className="truncate"><Rating value={row.cfRating}>@{row.username}</Rating></span>}
+                          <StandingTags division={row.division} practiceActive={row.practiceActive} />
+                        </span>
                         <span className="block text-xs text-muted sm:hidden">{solvesText(row.solves)} · max <Rating value={row.hardest} /></span>
                       </span>
                     </span>

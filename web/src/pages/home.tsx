@@ -178,7 +178,7 @@ export function Home() {
   const solvedToday = strip.length > 0 && strip.every((day) => day.state !== 'today');
   const next = contests.data?.[0];
   const upsolvesLeft = upsolves.data?.filter((row) => !row.done) ?? [];
-  const problem = potd.data && 'band' in potd.data ? potd.data : null;
+  const problem = potd.data && 'division' in potd.data ? potd.data : null;
   const waiting = me.handles.some((h) => !h.approved);
   const assignment = upNext(assignments.data);
   const showContest = !assignment && next && next.canRsvp !== 0 && !next.rsvp;

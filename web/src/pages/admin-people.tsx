@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { STUDY_YEARS, batchForStudyYear, memberChoice, memberLabel, type MemberKind } from 'shared/batch';
+import { DIVISIONS, divisionLabel } from 'shared/divisions';
 import { HANDLE_HELP, profileUrl } from 'shared/judges';
 import { formatIST, timeAgo } from 'shared/time';
 import type { Platform } from 'shared/types';
@@ -8,7 +9,7 @@ import { api } from '../api';
 import { Avatar, CellMark, ErrorText, Rating, useLoad, useMe } from '../ui';
 import { AButton, ATable, Chip, fieldClass, Modal, PageHeader, PlatformChip, Segmented, useAct } from './admin-ui';
 
-type AdminUser = { id: number; email: string; name: string; username: string | null; batchYear: number | null; kind: MemberKind; role: string; active: number; cfRating: number | null };
+type AdminUser = { id: number; email: string; name: string; username: string | null; batchYear: number | null; kind: MemberKind; role: string; active: number; cfRating: number | null; division: number; divisionOverride: number | null; practiceActive: boolean };
 type AdminHandle = { userId: number; platform: string; handle: string; status: string; broken: number; solved: number };
 
 const STATUS_CHIP = { approved: ['ok', 'Verified'], waiting: ['wait', 'Not verified'], rejected: ['problem', 'Rejected'] } as const;
@@ -75,11 +76,22 @@ export function Students() {
                 <Link to={`/u/${user.id}`} className="hover:underline">{user.name || user.email}</Link>
                 <span className="font-normal text-muted">{memberLabel(user.kind, user.batchYear, now)}</span>
                 <Chip tone={user.active ? 'ok' : 'plain'}>{user.active ? 'Active' : 'Deactivated'}</Chip>
+                <Chip tone="plain">{divisionLabel(user.division)}</Chip>
+                <Chip tone={user.practiceActive ? 'ok' : 'wait'}>{user.practiceActive ? 'Practice: Active' : 'Practice: Inactive'}</Chip>
                 {user.role === 'admin' && <Chip tone="admin">Admin</Chip>}
                 {user.role === 'coach' && <Chip tone="admin">Coach</Chip>}
               </p>
               <p className="truncate text-xs text-muted">{user.email}{user.username ? <> · <span className="handle text-violet-soft">@{user.username}</span></> : ''}</p>
             </div>
+            <select
+              aria-label={`Division for ${user.name || user.email}`}
+              className={`${fieldClass} w-auto`}
+              value={user.divisionOverride ?? ''}
+              onChange={(e) => act.run(() => api(`/admin/students/${user.id}/division`, 'PATCH', { division: e.target.value ? Number(e.target.value) : null }))}
+            >
+              <option value="">Auto</option>
+              {[...DIVISIONS].reverse().map((division) => <option key={division} value={division}>{divisionLabel(division)}</option>)}
+            </select>
             <AButton variant="secondary" small onClick={() => setRenaming(user)}>Change username</AButton>
             {user.id !== me.user.id && (user.active
               ? <AButton variant="danger" small onClick={() => act.run(() => api(`/admin/users/${user.id}`, 'PATCH', { active: false }))}>Deactivate</AButton>

@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { cfScaleRating, problemRp, solvePoints } from './scoring';
+import { bonusExtras, cfScaleRating, problemRp, solvePoints } from './scoring';
+
+describe('bonusExtras', () => {
+  it('adds half the normal points for a 1.5x bonus, to one decimal', () => {
+    expect(bonusExtras(39.2, { potd: 1.5, assignment: null })).toEqual({ potd: 19.6, assignment: 0 });
+    expect(bonusExtras(13.7, { potd: null, assignment: 1.5 })).toEqual({ potd: 0, assignment: 6.9 });
+  });
+
+  it('gives nothing extra at 1x or without a bonus', () => {
+    expect(bonusExtras(20, { potd: 1, assignment: null })).toEqual({ potd: 0, assignment: 0 });
+    expect(bonusExtras(20, { potd: null, assignment: null })).toEqual({ potd: 0, assignment: 0 });
+  });
+
+  it('applies only the biggest when a solve qualifies for both, and a tie goes to the problem of the day', () => {
+    expect(bonusExtras(20, { potd: 1.5, assignment: 2 })).toEqual({ potd: 0, assignment: 20 });
+    expect(bonusExtras(20, { potd: 1.5, assignment: 1.25 })).toEqual({ potd: 10, assignment: 0 });
+    expect(bonusExtras(20, { potd: 1.5, assignment: 1.5 })).toEqual({ potd: 10, assignment: 0 });
+    expect(bonusExtras(20, { potd: 1, assignment: 1.5 })).toEqual({ potd: 0, assignment: 10 });
+  });
+});
 
 describe('solvePoints', () => {
   it('matches the worked examples for a 1200 user', () => {

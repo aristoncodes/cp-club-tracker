@@ -221,7 +221,7 @@ export default function Home() {
   const next = contests[0];
   const assignment = upNext(assignments);
   const showContest = !assignment && next && next.canRsvp !== 0 && !next.rsvp;
-  const problem = potd && 'band' in potd ? potd : null;
+  const problem = potd && 'division' in potd ? potd : null;
   const waiting = me.handles.some((h) => !h.approved);
 
   return (

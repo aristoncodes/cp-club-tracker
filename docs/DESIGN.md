@@ -232,21 +232,22 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
   - A **"Must attend"** `sun` chip with ★ on mandatory contests.
 - **Assignment card (Up next):**
   - `violet`, with the eyebrow "UP NEXT · FROM YOUR COACH";
-  - title in display, "8 problems · due Sun, 16 Nov · +3 bonus points each";
+  - title in display, "8 problems · due Sun, 16 Nov · 1.5× points before the deadline";
   - a lime progress bar on `violet-deep` with mono `5/8`;
   - "Next: <problem>" and "See all 8".
 - **Problem row:**
   - a 28–32 px mark or tile (✓ `lime` when done, the letter, or the judge tile);
   - name (struck through and muted when done) and source;
   - a rating chip in rating colour;
-  - optional `+3` bonus (lime when earned) and an action button (Solve / Open / Done / Log it).
+  - optional `1.5×` multiplier (shows the extra points in lime once earned) and an action button (Solve / Open / Done / Log it).
 - **Problem of the day card:**
-  - a `lime` card with `ink` text and the eyebrow "PROBLEM OF THE DAY · BAND 1400–1599";
+  - a `lime` card with `ink` text and the eyebrow "PROBLEM OF THE DAY · DIV 3" (the division of the problem shown);
   - the name in display 20 (app) or 30–36 (web), and a rating chip on an `ink` pill;
-  - "Solved by N of M in your band · +5 bonus";
-  - a dashed "Reveal tags · bonus +5 → +2" chip, which opens a confirm ("Reveal tags? Your bonus drops from +5 to +2." with **Keep hidden** primary and **Reveal** outline). Revealed tags show as chips, and the bonus reads "+2 bonus · tags revealed";
-  - an `ink` button with `lime` text, "Open on Codeforces";
-  - **Practice adds:** "next in 8h 12m", a 7-day strip, and (web) a "Your band today" card: @username + "solved · time" (lime), "trying · 2 WA" (sun) or "not yet" (muted).
+  - "Solved by N of M in your division · 1.5× points", and after a solve "Solved! Next: Div 3 problem unlocked";
+  - a dashed "Reveal tags · 1.5× → 1×" chip, which opens a confirm ("Reveal tags? You'll get normal points instead of 1.5×." with **Keep hidden** primary and **Reveal** outline). Revealed tags show as chips, and the line reads "normal points · tags revealed";
+  - an `ink` button with `lime` text, "Open on Codeforces" or "Open on AtCoder";
+  - **Practice adds:** "next in 8h 12m", a 7-day strip, and (web) a "Your division today" card: @username + "solved · time" (lime), "trying · 2 WA" (sun) or "not yet" (muted).
+- **Division badge and practice tag:** a small `card-2` pill "Div 2" and a pill "Active" (`lime-tint`) or "Inactive" (`pink-tint`) beside a member's name on the profile, leaderboard rows and the admin Students list. Admin Students also has a select (Auto, Div 1–4) per member.
 - **Weekly goal ring:**
   - a 52–72 px SVG ring, with an 8 px `lime` arc on `card-2` and mono "6/7" inside, next to "7 at 1300+ · 1 to go";
   - **Editor:** two rows of 4 mono chips (count, minimum rating) and Save. It's hidden from Thursday.
@@ -395,14 +396,14 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 - Subtitle: "Everything you're meant to solve, in one place."
 - **The current assignment** as a big card:
   - violet header: "DUE IN 2 DAYS · SUN, 16 NOV", "From your coach on **CP Ladder** · for **All members**", the title, and a progress bar `5/8`;
-  - links: "Read the topic first →", "+3 bonus points per problem", "18 of 42 members finished", "Synced from CP Ladder today, 6:02 AM";
+  - links: "Read the topic first →", "1.5× points before the deadline", "18 of 42 members finished", "Synced from CP Ladder today, 6:02 AM";
   - problem rows below. A `manual` problem's button is "Log it".
 - **Side:** "Also due" (other open assignments with progress) and "Past assignments" (`✓ 7/7` lime, `5/6` sun).
 - **Empty:** "No assignments right now. Your coach adds them on CP Ladder."
 
 **Daily (`WebPracticeDaily`, `AppDaily`)**
 - Subtitle: "One problem a day, and a goal for the week."
-- The POTD card, last 7 days, the weekly goal ring with its editor, and "Your band today".
+- The POTD card, last 7 days, the weekly goal ring with its editor, and "Your division today".
 
 **Upsolves (`WebPracticeUpsolves`, `AppUpsolves`)**
 - Subtitle: "Set your goal for each contest. Whatever you miss inside it waits here."
@@ -621,7 +622,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 
 | Where | Text |
 |---|---|
-| POTD push | Problem of the day is up. A 1600 for your band. |
+| POTD push | Problem of the day is up. Your Div 3 problem is waiting. |
 | New assignment push | **New from your coach:** Prefix sums warm-up · 6 problems, due Sat |
 | Problems added push | **2 new problems** in Binary search on the answer |
 | Assignment reminder | **Due tomorrow:** Binary search on the answer · 3 left |

@@ -75,7 +75,7 @@ export async function ingestAssignments(env: Bindings, body: AssignmentSync, now
       statements.push(
         db
           .prepare(`INSERT INTO assignments (external_id, title, group_id, due_at, bonus, arrived_at, flagged) VALUES (?, ?, (SELECT id FROM groups WHERE kind = 'all'), ?, ?, ?, 'group')`)
-          .bind(a.externalId, a.title, defaultDue(now, settings), settings.assignment_bonus, now),
+          .bind(a.externalId, a.title, defaultDue(now, settings), settings.assignment_multiplier, now),
         upsertProblems.bind(problemsJson(a)),
         upsertLinks.bind(a.externalId, now, problemsJson(a)),
       );
@@ -255,7 +255,7 @@ coachAssignmentRoutes.patch('/:id', async (c) => {
   const groupId = body.groupId ?? row.groupId;
   if (!Number.isInteger(groupId) || !(await db.prepare('SELECT 1 FROM groups WHERE id = ?').bind(groupId).first())) return c.json({ error: 'Pick a group' }, 400);
   const bonus = body.bonus ?? row.bonus;
-  if (!Number.isInteger(bonus) || bonus < 0) return c.json({ error: 'The bonus must be a whole number, 0 or more' }, 400);
+  if (typeof bonus !== 'number' || !(bonus >= 1)) return c.json({ error: 'The multiplier must be a number, 1 or more' }, 400);
   let dueAt = row.dueAt;
   if (body.dueDate === null) dueAt = null;
   else if (body.dueDate !== undefined) {
@@ -302,7 +302,7 @@ coachAssignmentRoutes.post('/sync', async (c) => {
   return c.json({ ok: true });
 });
 
-// The bonus for each new scored solve: the best bonus among open assignments whose group has the member, that contain the problem, and that arrived at or before the solve and were not yet due.
+// The multiplier for each new scored solve: the best one among open assignments whose group has the member, that contain the problem, and that arrived at or before the solve and were not yet due.
 // Older solves tick a problem off but get none. Key: `${userId}:${platform}:${problemId}`.
 export async function assignmentBonuses(db: D1Database, solves: { userId: number; platform: string; problemId: string; solvedAt: number }[], now: number): Promise<Map<string, number>> {
   const bonuses = new Map<string, number>();
@@ -311,7 +311,7 @@ export async function assignmentBonuses(db: D1Database, solves: { userId: number
     .prepare(
       `SELECT a.group_id AS groupId, a.bonus, a.arrived_at AS arrivedAt, a.due_at AS dueAt, ap.platform || ':' || ap.problem_id AS key
        FROM assignments a JOIN assignment_problems ap ON ap.assignment_id = a.id
-       WHERE a.hidden = 0 AND a.bonus > 0 AND ap.platform || ':' || ap.problem_id IN (SELECT value FROM json_each(?))`,
+       WHERE a.hidden = 0 AND a.bonus > 1 AND ap.platform || ':' || ap.problem_id IN (SELECT value FROM json_each(?))`,
     )
     .bind(JSON.stringify([...new Set(solves.map((s) => `${s.platform}:${s.problemId}`))]))
     .all<{ groupId: number; bonus: number; arrivedAt: number; dueAt: number | null; key: string }>();
@@ -319,8 +319,8 @@ export async function assignmentBonuses(db: D1Database, solves: { userId: number
   const groups = await loadGroups(db, now);
   for (const solve of solves) {
     const key = `${solve.platform}:${solve.problemId}`;
-    const best = Math.max(0, ...results.filter((a) => a.key === key && a.arrivedAt <= solve.solvedAt && (a.dueAt === null || solve.solvedAt < a.dueAt) && groups.find((g) => g.id === a.groupId)?.memberIds.includes(solve.userId)).map((a) => a.bonus));
-    if (best > 0) bonuses.set(`${solve.userId}:${key}`, best);
+    const best = Math.max(1, ...results.filter((a) => a.key === key && a.arrivedAt <= solve.solvedAt && (a.dueAt === null || solve.solvedAt < a.dueAt) && groups.find((g) => g.id === a.groupId)?.memberIds.includes(solve.userId)).map((a) => a.bonus));
+    if (best > 1) bonuses.set(`${solve.userId}:${key}`, best);
   }
   return bonuses;
 }

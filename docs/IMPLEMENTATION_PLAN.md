@@ -215,6 +215,13 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md �
 84. [x] **Upsolves screens on web and app** (PRD 9.4).
     - Done when: the goal picker, default-goals editor, "Past your goal" with + Add, and the goal record show real data on both clients.
 
+### Phase K — Divisions and bonuses
+
+86. [x] **Divisions and the active tag** (PRD 9.2.1). `shared/divisions.ts` with tests first, migration `0029`, `PATCH /admin/students/:id/division` through `adminWrite`, the badge and tag on profile, leaderboard, admin Students (with the editor) and the POTD card, web and app.
+    - Done when: a division follows the rating until set by hand and stays until cleared, every set is audited, and the Inactive tag flips at the `inactive_solves_30d` setting on profile, board and Students list.
+87. [x] **Problem of the day by division and bonus multipliers** (PRD 9.1, 9.2, 11.1). Four picks a day from CP Ladder problems on `cf` and `atcoder`, the chain, reveal per problem, `bonusExtras` with the POTD and assignment multipliers (biggest only), API, push, web and app cards.
+    - Done when: on local D1 each division gets a problem in its range that nobody in it has solved, a chain solved in order earns 1.5× at each step while one solved out of order earns nothing for the early one, a revealed solve earns 1×, a solve that is also in an assignment gets only the bigger extra, and the extra keeps its decimal.
+
 ### Wrap-up
 
 85. [ ] **Final check.**

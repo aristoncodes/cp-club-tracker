@@ -307,7 +307,7 @@ Every adapter exports pure functions: `fetchX(...)` for network and `parseX(raw)
 
 ## Add-ons
 
-Rules are in `PRD.md` (§9–§11) and screens in `DESIGN.md`. This section is the design for them. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
+Rules are in `PRD.md` (§9–§11) and screens in `DESIGN.md`. This section is the design for them. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments, 0029 divisions. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
 
 ### New files
 
@@ -468,9 +468,12 @@ CREATE TABLE push_log (                      -- event-driven pushes only; schedu
 ```ts
 upsolveTarget(contestType, n, rating, divisionPercentile?): number // PRD table, clamped to 2…n
 contestType(name): 'div4' | 'div3' | 'div2' | 'educational' | 'div1+2' | 'global' | 'starters' | null
-potdBand(rating): number                                           // lower edge of the band; unrated → 0
-potdRating(band): number                                           // lower edge + 200; band 0 → 1000
-potdBonus(revealedBeforeSolve): 5 | 2
+divisionFor(rating, override): 1 | 2 | 3 | 4                       // override wins; unrated → 4
+practiceActive(solvesLast30Days, threshold): boolean               // not users.active
+potdChain(own): Division[]                                         // own, then up to 1
+potdChainBonus(problemDivision, own, chainDivisionsToday): boolean // j == own, or j + 1 already counted today
+potdMultiplier(revealedBeforeSolve): 1.5 | 1
+bonusExtras(normal, { potd, assignment }): { potd, assignment }    // extra = normal x (m - 1), 1 decimal; only the biggest applies, a tie goes to potd
 decideDuel({ start, end, problem, a, b, now, gaveUp? }): { status: 'live' | 'checking' | 'judging' | 'won' | 'draw', winner?, submissionId?, time? }
 duelRange(difficulty, ratingA, ratingB): { min, max }
 elo(rA, rB, outcome): { a, b }
@@ -523,7 +526,7 @@ All IST times below are daily unless noted, and fire through `isDailyTick`.
 |---|---|
 | Every minute | Send due announcements; expire invites older than 10 minutes; start `queued` duels when a slot is free; move finished virtuals on; run the badge sweep slice if due; process the queue above |
 | Every 5 minutes | Rival check: push on a change to "rival ahead this week", at most once a day |
-| 00:00 | After the rating refresh, pick each band's problem for the new day with one SQL statement per band: rated exactly `potdRating(band)`, `contest_at` older than 3 months, and not in `cf_history` for anyone in the band |
+| 00:00 | After the rating refresh, pick each division's problem for the new day with one SQL statement per division (`pickPotd`): a CP Ladder problem on `cf` or `atcoder` with `est_rating` inside `POTD_RANGES[division]`, not solved (in `solves`, or `cf_history` for `cf`) by anyone in the division, and not a problem of the day in the last 90 days |
 | 03:00–03:29 IST | Nightly badge sweep, one thirtieth of members a minute (`id % 30`); clear old `push_log` rows; on Mondays, award last week's #1 |
 | 08:00 | Problem-of-the-day push (`notify_practice`) |
 | Every 5 minutes | Upsolve reminders at end + 2 days and + 6 days (`notify_practice`), using `contests.upsolve_pushes` |
@@ -545,8 +548,9 @@ Picks run in the Worker, not an Action, because GitHub's timing is unreliable an
 | POST | /announcements/seen | student | Sets `inbox_seen_at` |
 | GET, POST | /admin/announcements | admin | List with seen counts; create |
 | PATCH, DELETE | /admin/announcements/:id | admin | PATCH sets or clears the pin; DELETE cancels one still scheduled |
-| GET | /practice/potd | student | My band's problem, N of M, bonus left, next time, 7-day strip, band members' status. Tags only if revealed |
-| POST | /practice/potd/reveal | student | Saved once with `INSERT OR IGNORE` |
+| GET | /practice/potd | student | My current problem in the chain (the first unsolved one from my division up), `solvedBefore` (the divisions already solved today), N of M in my division, the multiplier still available, next time, 7-day strip, my division's members' status. Tags only if revealed or solved |
+| POST | /practice/potd/reveal | student | Body `{ division }`, one of my chain; saved once per (member, day, division) with `INSERT OR IGNORE` |
+| PATCH | /admin/students/:id/division | admin | `{ division: 1-4 \| null }`; null clears it back to Auto; through `adminWrite` |
 | GET | /practice/upsolves | student | Lists grouped by contest, with done state |
 | GET, PUT | /practice/goal | student | Current goal, progress and suggestion; 409 from Thursday |
 | PUT | /me/rival | student | `{ userId }`; any time |
@@ -611,7 +615,7 @@ Runs the statements and one `audit_log` insert in a single `D1.batch`, so a writ
 
 ### Settings (`api/src/settings.ts`)
 
-`getSettings(db)` reads the table, with defaults from one object in `shared/settings.ts`, the only place those numbers exist. `effectiveValue` picks `pending_value` once `pending_from` has passed, so no job is needed to apply a change. `solvePoints` and `potdBonus` take their values as arguments. The per-minute cron reads settings once per run.
+`getSettings(db)` reads the table, with defaults from one object in `shared/settings.ts`, the only place those numbers exist. `effectiveValue` picks `pending_value` once `pending_from` has passed, so no job is needed to apply a change. `solvePoints`, `potdMultiplier` and `practiceActive` take their values as arguments. The per-minute cron reads settings once per run.
 
 ### API (`/api/admin/*`)
 
@@ -668,7 +672,7 @@ Contest pushes, POTD and upsolve reminders leave out members in an active exam w
 
 ## Redesign
 
-Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
+Rules are in `PRD.md` and looks in `DESIGN.md`. No new dependencies. Each block of schema below becomes one migration file, written and tested locally in its task, and shown for approval before it touches production. Numbers are fixed now so tasks can be built in parallel: 0021 push queue, 0022 sync state, 0023 cron runs, 0024 coach, 0025 record, 0026 upsolve goals, 0027 learn, 0028 assignments, 0029 divisions. Nothing has reached production yet, so a gap while a number is unbuilt is fine locally.
 
 ```sql
 -- push queue (0021, task 57). push_errors already exists (0003) and is reused
@@ -711,9 +715,9 @@ CREATE TABLE assignment_problems (assignment_id INTEGER, platform TEXT, problem_
   manual INTEGER NOT NULL DEFAULT 0, added_at INTEGER NOT NULL, PRIMARY KEY (assignment_id, platform, problem_id)) WITHOUT ROWID;
 CREATE TABLE cpladder_syncs (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER,
   ok INTEGER, summary TEXT, error TEXT);  -- summary: JSON {new, changed, unchanged, gone, problems, added}; shown on Coach > Assignments
-ALTER TABLE solves ADD COLUMN assignment_bonus INTEGER NOT NULL DEFAULT 0;  -- already inside points
+ALTER TABLE solves ADD COLUMN assignment_bonus INTEGER NOT NULL DEFAULT 0;  -- extra points, already inside points (a decimal since 0029)
 ALTER TABLE users ADD COLUMN notify_assignments INTEGER NOT NULL DEFAULT 1;
--- settings rows: assignment_bonus, assignment_default_days, assignment_sync_minute, assignment_sync_until_minute, assignment_sync_cooldown_minutes,
+-- settings rows: assignment_bonus (0029 replaces it with assignment_multiplier), assignment_default_days, assignment_sync_minute, assignment_sync_until_minute, assignment_sync_cooldown_minutes,
 -- assignment_push_delay_minutes, assignment_reminder_days, assignment_reminder_minute, assignment_stuck_percent, the four switches assignment_push / _reminders / _default_due / _home,
 -- and cpladder_owner, a text row (SQLite keeps text in the REAL `value` column); no screen edits the owner, change it with SQL.
 
@@ -734,6 +738,26 @@ ALTER TABLE upsolves ADD COLUMN added INTEGER NOT NULL DEFAULT 0;  -- 1 = added 
 CREATE TABLE upsolve_results (user_id INTEGER, contest_id INTEGER, goal INTEGER NOT NULL, n INTEGER NOT NULL,
   solved_in_contest INTEGER NOT NULL, PRIMARY KEY (user_id, contest_id)) WITHOUT ROWID;
 ```
+
+### Divisions, practice tag and problem of the day by division (0029, tasks 86-87)
+
+```sql
+ALTER TABLE users ADD COLUMN division_override INTEGER CHECK (division_override BETWEEN 1 AND 4); -- NULL = from the Codeforces rating
+INSERT INTO settings (key, value) VALUES ('inactive_solves_30d', 30), ('potd_multiplier', 1.5), ('potd_multiplier_revealed', 1), ('assignment_multiplier', 1.5);
+DELETE FROM settings WHERE key IN ('potd_bonus', 'potd_bonus_revealed', 'assignment_bonus');
+DROP TABLE potd; CREATE TABLE potd (day INTEGER, division INTEGER, platform TEXT, problem_id TEXT, PRIMARY KEY (day, division)) WITHOUT ROWID;
+DROP TABLE potd_reveals; CREATE TABLE potd_reveals (user_id INTEGER, day INTEGER, division INTEGER, revealed_at INTEGER, PRIMARY KEY (user_id, day, division)) WITHOUT ROWID;
+ALTER TABLE solves ADD COLUMN potd_division INTEGER;     -- the division of the day's problem this solve counted for in the chain; 0 = an old band-era solve
+UPDATE solves SET potd_division = 0 WHERE potd_bonus > 0;
+UPDATE assignments SET bonus = CASE WHEN bonus > 0 THEN 1.5 ELSE 1 END; -- `bonus` is now the multiplier
+```
+
+- **Notes:**
+  - `solves.potd_bonus` and `solves.assignment_bonus` keep the *extra points* (decimals; INTEGER affinity keeps non-integral values, tested). `potd_division IS NOT NULL` is what streaks, badges and the engagement KPIs now read, because a revealed solve has an extra of 0.
+  - The old band rows of `potd` and `potd_reveals` are dropped: only today's picks and reveals were ever read back. The 90-day repeat check starts from the first new pick.
+  - `insertSolves` calls `potdSolves` (which solves are in the member's unlocked chain, reading the day's picks, members' divisions, earlier chain solves and reveals in four statements), then `bonusExtras(normal, { potd, assignment })` decides which single extra is stored.
+  - The Active / Inactive tag and division are returned by `/leaderboard`, `/users/:id` and `/admin/students` through `api/src/standing.ts`: one `LEFT JOIN (SELECT user_id, COUNT(*) ... GROUP BY user_id)` over `solves` in the window per list, never a count per row.
+  - Learn problems share the `problems` table: a problem of the day is a row with `est_rating`, on `cf` or `atcoder`, with a name and URL.
 
 ### Shared functions (tests first)
 - `shared/upsolve.ts` (exists; gains):

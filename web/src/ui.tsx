@@ -1,6 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom';
 import { studyYearLabel } from 'shared/batch';
+import { divisionLabel } from 'shared/divisions';
 import { HANDLE_HELP } from 'shared/judges';
 import type { Platform } from 'shared/types';
 import { ratingColor } from 'shared/rating-color';
@@ -230,6 +231,16 @@ export function HandleHelp({ platform }: { platform: Platform }) {
 
 export function Pill({ tone, children }: { tone: keyof typeof PILLS & string; children: ReactNode }) {
   return <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold ${PILLS[tone]}`}>{children}</span>;
+}
+
+// The division badge and the Active / Inactive practice tag, next to a member's name.
+export function StandingTags({ division, practiceActive }: { division: number; practiceActive: boolean }) {
+  return (
+    <>
+      <Pill tone="muted">{divisionLabel(division)}</Pill>
+      <Pill tone={practiceActive ? 'lime' : 'pink'}>{practiceActive ? 'Active' : 'Inactive'}</Pill>
+    </>
+  );
 }
 
 const RSVP_PILLS = {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { potdBandLabel } from 'shared/potd';
+import { divisionLabel } from 'shared/divisions';
 import { ratingColor } from 'shared/rating-color';
 import { theme } from '../theme';
 import { api, type Potd } from './api';
@@ -35,12 +35,12 @@ export function PotdCard({ data, onChange }: { data: Potd; onChange: () => void 
       </View>
     );
   }
-  const { problem } = data;
+  const { problem, currentDivision } = data;
 
   async function reveal() {
     setError('');
     try {
-      await api('/practice/potd/reveal', 'POST');
+      await api('/practice/potd/reveal', 'POST', { division: currentDivision });
       setConfirming(false);
       onChange();
     } catch (err) {
@@ -50,24 +50,25 @@ export function PotdCard({ data, onChange }: { data: Potd; onChange: () => void 
 
   return (
     <View style={styles.card}>
-      <Text style={styles.eyebrow}>PROBLEM OF THE DAY · {potdBandLabel(data.band)}</Text>
+      <Text style={styles.eyebrow}>PROBLEM OF THE DAY · {divisionLabel(data.currentDivision).toUpperCase()}</Text>
       <View style={styles.titleRow}>
         <Text style={styles.title}>{problem.name}</Text>
         <Text style={[styles.rating, { color: ratingColor(problem.rating) }]}>{problem.rating}</Text>
       </View>
       <Text style={styles.line}>
-        {data.solvedAt ? `Solved · streak ${data.streak} · ` : ''}Solved by {data.solvedCount} of {data.bandCount} in your band ·{' '}
-        {data.revealed ? <Text><Text style={styles.faded}>+{data.bonusRevealed}</Text> bonus · tags revealed</Text> : `+${data.bonus} bonus`}
+        {data.solvedBefore.length > 0 && !data.solvedAt ? `Solved! Next: ${divisionLabel(data.currentDivision)} problem unlocked · ` : ''}
+        {data.solvedAt ? `Solved · streak ${data.streak} · ` : ''}Solved by {data.solvedCount} of {data.divisionCount} in your division ·{' '}
+        {data.revealed ? 'normal points · tags revealed' : `${data.multiplied}× points`}
       </Text>
       {problem.tags ? (
         <View style={styles.tags}>{problem.tags.map((tag) => <Text key={tag} style={styles.tag}>{tag}</Text>)}</View>
       ) : !confirming ? (
         <Pressable accessibilityRole="button" onPress={() => setConfirming(true)} style={styles.reveal}>
-          <Text style={styles.revealText}>Reveal tags · bonus +{data.bonusFull} → +{data.bonusRevealed}</Text>
+          <Text style={styles.revealText}>Reveal tags · {data.multiplier}× → {data.multiplierRevealed}×</Text>
         </Pressable>
       ) : (
         <View style={styles.confirm}>
-          <Text style={common.bold}>Reveal tags? Your bonus drops from +{data.bonusFull} to +{data.bonusRevealed}.</Text>
+          <Text style={common.bold}>Reveal tags? You'll get normal points instead of {data.multiplier}×.</Text>
           <View style={common.row}>
             <Button title="Keep hidden" flex onPress={() => setConfirming(false)} />
             <Button title="Reveal" flex variant="secondary" onPress={reveal} />

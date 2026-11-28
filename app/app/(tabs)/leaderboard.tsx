@@ -6,7 +6,7 @@ import { solvesText } from 'shared/time';
 import { api, type Me } from '../../lib/api';
 import { BadgesPanel } from '../../lib/badges-panel';
 import { FeedPanel } from '../../lib/feed-panel';
-import { Avatar, AvatarButton, common, initials, Rating, SectionTabs } from '../../lib/ui';
+import { Avatar, AvatarButton, common, initials, Rating, SectionTabs, StandingTags } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Period = 'day' | 'week' | 'month' | 'season';
@@ -17,6 +17,8 @@ type Row = {
   name: string;
   kind: MemberKind;
   batchYear: number | null;
+  division: number;
+  practiceActive: boolean;
   points: number;
   solves: number;
   hardest: number;
@@ -157,6 +159,7 @@ export default function Leaderboard() {
               <View style={styles.who}>
                 <Text style={styles.name} numberOfLines={1}>{isMe ? 'You' : item.name} <Text style={styles.detail}>{memberLabel(item.kind, item.batchYear, Date.now() / 1000)}</Text></Text>
                 <Text style={styles.detail}>{solvesText(item.solves)} · max <Rating value={item.hardest} /></Text>
+                <View style={common.row}><StandingTags division={item.division} practiceActive={item.practiceActive} /></View>
               </View>
               <Text style={styles.points}>{item.points}</Text>
             </Pressable>

@@ -895,7 +895,7 @@ describe('assignments', { timeout: 120_000 }, () => {
 
     expect(await sync([making('ext-a', 'Dynamic Programming', 0, 35), making('ext-b', 'Short set', 0, 5)])).toMatchObject({ new: 2, changed: 0, unchanged: 0, gone: 0, problems: 40 });
     const all = query<{ id: number }>(`SELECT id FROM groups WHERE kind = 'all'`)[0].id;
-    expect(row('ext-a')).toMatchObject({ group_id: all, flagged: 'group', hidden: 0, sent_at: null, bonus: 3 });
+    expect(row('ext-a')).toMatchObject({ group_id: all, flagged: 'group', hidden: 0, sent_at: null, bonus: 1.5 });
     expect(row('ext-a').due_at! - Math.floor(Date.now() / 1000)).toBeGreaterThan(6 * DAY);
     expect(countProblems('ext-a')).toBe(35);
     expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM problems WHERE platform = 'atcoder' AND problem_id = 'dp_a' AND name = 'Frog 1' AND est_rating = 900`)[0].n).toBe(1);
@@ -964,15 +964,15 @@ describe('assignments', { timeout: 120_000 }, () => {
     const logged = auditCount();
     expect((await edit(fresh, { groupId: 99999 })).status).toBe(400);
     expect((await edit(fresh, { bonus: -1 })).status).toBe(400);
-    expect((await edit(fresh, { bonus: 1.5 })).status).toBe(400);
+    expect((await edit(fresh, { bonus: 0.5 })).status).toBe(400);
     expect((await edit(fresh, { dueDate: 'next week' })).status).toBe(400);
     expect((await edit(424242, { bonus: 1 })).status).toBe(404);
     expect(auditCount()).toBe(logged);
-    expect((await edit(fresh, { groupId: TEAM, dueDate: '2031-01-10', bonus: 5 })).status).toBe(200);
-    expect(row('ext-c')).toMatchObject({ group_id: TEAM, flagged: null, bonus: 5, due_at: istDateStart('2031-01-10') + DAY });
+    expect((await edit(fresh, { groupId: TEAM, dueDate: '2031-01-10', bonus: 2 })).status).toBe(200);
+    expect(row('ext-c')).toMatchObject({ group_id: TEAM, flagged: null, bonus: 2, due_at: istDateStart('2031-01-10') + DAY });
     expect(auditCount()).toBe(logged + 1);
     expect(query<{ admin_id: number; action: string; target: string; before: string; after: string }>('SELECT admin_id, action, target, before, after FROM audit_log ORDER BY id DESC LIMIT 1')[0]).toMatchObject({ admin_id: COACH, action: 'edited assignment', target: 'Fresh one' });
-    expect(JSON.parse(query<{ after: string }>('SELECT after FROM audit_log ORDER BY id DESC LIMIT 1')[0].after)).toEqual({ groupId: TEAM, dueAt: istDateStart('2031-01-10') + DAY, bonus: 5 });
+    expect(JSON.parse(query<{ after: string }>('SELECT after FROM audit_log ORDER BY id DESC LIMIT 1')[0].after)).toEqual({ groupId: TEAM, dueAt: istDateStart('2031-01-10') + DAY, bonus: 2 });
     expect(await count()).toBe(0);
     expect((await edit(fresh, { dueDate: null })).status).toBe(200);
     expect(row('ext-c').due_at).toBeNull();
@@ -1017,25 +1017,27 @@ describe('assignments', { timeout: 120_000 }, () => {
       INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${AMY}, 'cf', 'asg_h_amy', 1, 'approved', 1), (${BOB}, 'cf', 'asg_h_bob', 1, 'approved', 1), (${DAN}, 'cf', 'asg_h_dan', 1, 'approved', 1)`);
     await sync([four, second, older]);
     const [fourId, secondId, oldId] = [idOf('ext-f'), idOf('ext-g'), idOf('ext-h')];
-    for (const [id, body] of [[fourId, { groupId: TEAM }], [secondId, { groupId: TEAM, bonus: 5 }], [oldId, { groupId: TEAM, dueDate: '2020-01-01' }]] as const) expect((await call(ADMIN, `/admin/coach/assignments/${id}`, 'PATCH', body)).status).toBe(200);
+    for (const [id, body] of [[fourId, { groupId: TEAM }], [secondId, { groupId: TEAM, bonus: 2 }], [oldId, { groupId: TEAM, dueDate: '2020-01-01' }]] as const) expect((await call(ADMIN, `/admin/coach/assignments/${id}`, 'PATCH', body)).status).toBe(200);
 
-    // Solves: AMY's was before the assignment arrived, BOB's after; DAN is not in the group; 7002A is in two assignments (3 and 5); 7004A is past its deadline.
+    // Solves: AMY's was before the assignment arrived, BOB's after; DAN is not in the group; 7002A is in two assignments (1.5x and 2x, the best applies); 7004A is past its deadline.
     const arrived = row('ext-f').arrived_at;
     await ingest('/solves', [solve('asg_h_amy', '7001A', arrived - 3600), solve('asg_h_bob', '7001A', arrived + 1), solve('asg_h_dan', '7001A', arrived + 1), solve('asg_h_bob', '7002A', arrived + 1), solve('asg_h_bob', '7004A', arrived + 1)]);
     const stored = (user: number, problem: string) => query<{ assignment_bonus: number; points: number }>(`SELECT assignment_bonus, points FROM solves WHERE user_id = ${user} AND problem_id = '${problem}'`)[0];
     expect(stored(AMY, '7001A').assignment_bonus).toBe(0);
-    expect(stored(BOB, '7001A').assignment_bonus).toBe(3);
-    expect(stored(BOB, '7001A').points - stored(AMY, '7001A').points).toBe(3);
+    // The extra is half the normal points at 1.5x, and all of them at 2x; it sits inside points.
+    const earned = stored(BOB, '7001A').assignment_bonus;
+    expect(earned).toBeGreaterThan(0);
+    expect(earned).toBeCloseTo((stored(BOB, '7001A').points - earned) * 0.5, 1);
     expect(stored(DAN, '7001A').assignment_bonus).toBe(0);
-    expect(stored(BOB, '7002A').assignment_bonus).toBe(5);
+    expect(stored(BOB, '7002A').assignment_bonus).toBeCloseTo(stored(BOB, '7002A').points - stored(BOB, '7002A').assignment_bonus, 1);
     expect(stored(BOB, '7004A').assignment_bonus).toBe(0);
 
     // The member's list: ticked problems, earned bonus, "N of M finished"; a manual problem is ticked by logging it.
     const mine = async (user: number) => (await call(user, '/practice/assignments')).json;
     const card = (json: { open: { title: string }[] }, title: string) => json.open.find((a) => a.title === title) as any;
     let view = await mine(BOB);
-    expect(card(view, 'Four')).toMatchObject({ group: 'Team', bonus: 3, done: 2, total: 4, finished: 0, members: 3 });
-    expect(card(view, 'Four').problems.map((p: { problemId: string; done: boolean; bonusEarned: number; manual: boolean }) => [p.problemId, p.done, p.bonusEarned, p.manual])).toEqual([['7001A', true, 3, false], ['7002A', true, 5, false], ['7003A', false, 0, false], ['usaco-7', false, 0, true]]);
+    expect(card(view, 'Four')).toMatchObject({ group: 'Team', bonus: 1.5, done: 2, total: 4, finished: 0, members: 3 });
+    expect(card(view, 'Four').problems.map((p: { problemId: string; done: boolean; bonusEarned: number; manual: boolean }) => [p.problemId, p.done, p.bonusEarned, p.manual])).toEqual([['7001A', true, earned, false], ['7002A', true, stored(BOB, '7002A').assignment_bonus, false], ['7003A', false, 0, false], ['usaco-7', false, 0, true]]);
     expect(view.past).toEqual([expect.objectContaining({ title: 'Old one', done: 1, total: 1 })]);
     expect(view.home).toBe(true);
     expect(view.syncedAt).toBeGreaterThan(0);
@@ -1046,7 +1048,7 @@ describe('assignments', { timeout: 120_000 }, () => {
     await ingest('/solves', [solve('asg_h_bob', '7003A', arrived + 2)]);
     view = await mine(BOB);
     expect(card(view, 'Four')).toMatchObject({ done: 4, finished: 1, members: 3 });
-    expect(stored(BOB, '7003A').assignment_bonus).toBe(3);
+    expect(stored(BOB, '7003A').assignment_bonus).toBeGreaterThan(0);
 
     // The feed, the Learn chip and the Home card follow.
     const finished = ((await call(BOB, '/feed')).json as { kind: string; userId: number; text?: string }[]).find((item) => item.kind === 'assignment');
@@ -1072,7 +1074,7 @@ describe('assignments', { timeout: 120_000 }, () => {
     expect((await mine(BOB)).open.map((a: { title: string }) => a.title)).toEqual(['Second']);
     await sync([{ ...four, problems: four.problems.slice(1) }, second, older]);
     expect(card(await mine(BOB), 'Four')).toMatchObject({ total: 3, done: 3 });
-    expect(stored(BOB, '7001A').assignment_bonus).toBe(3);
+    expect(stored(BOB, '7001A').assignment_bonus).toBe(earned);
   });
 
   it('72. the progress grid matches a hand count, and a nudge reaches only members who have not started, once a day', async () => {
@@ -1120,5 +1122,121 @@ describe('assignments', { timeout: 120_000 }, () => {
     expect((await call(COACH, `/admin/coach/assignments/${id}`, 'PATCH', { dueDate: '2031-02-01' })).status).toBe(200);
     expect(query<{ reminders_sent: number }>(`SELECT reminders_sent FROM assignments WHERE id = ${id}`)[0].reminders_sent).toBe(0);
     expect((await progress()).json.counts).toEqual({ finished: 1, halfway: 3, notStarted: 0 });
+  });
+});
+
+describe('divisions', { timeout: 120_000 }, () => {
+  const D4 = 500;
+  const D1 = 501;
+  const D3 = 502;
+  const when = (i: number) => NOW - 100 - i;
+  const solvesFor = (user: number, count: number, prefix: string) =>
+    sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count}) INSERT INTO solves (user_id, platform, problem_id, solved_at, live, rp, points) SELECT ${user}, 'cf', '${prefix}' || i, ${NOW} - 100 - i, 0, 800, 1 FROM n`);
+
+  it('86. a division follows the rating until an admin sets it by hand, and every set or clear is audited', async () => {
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES
+      (${D4}, 'd4@test.dev', 'Dee Four', 'deefour', ${BATCH}, 'student', 1100, 'done', 1),
+      (${D1}, 'd1@test.dev', 'Dan One', 'danone', ${BATCH}, 'student', 1950, 'done', 1),
+      (${D3}, 'd3@test.dev', 'Dot Three', 'dotthree', ${BATCH}, 'student', 1200, 'done', 1)`);
+    const division = async (user: number) => (await call(user, `/users/${user}`)).json.division as number;
+    expect([await division(D4), await division(D1), await division(D3)]).toEqual([4, 1, 3]);
+    expect((await call(D4, `/admin/students/${D4}/division`, 'PATCH', { division: 2 })).status).toBe(403);
+    expect((await call(ADMIN, `/admin/students/${D4}/division`, 'PATCH', { division: 5 })).status).toBe(400);
+    expect((await call(ADMIN, '/admin/students/424242/division', 'PATCH', { division: 2 })).status).toBe(404);
+
+    const before = auditCount();
+    expect((await call(ADMIN, `/admin/students/${D4}/division`, 'PATCH', { division: 1 })).status).toBe(200);
+    expect(auditCount()).toBe(before + 1);
+    sql(`UPDATE users SET cf_rating = 1300 WHERE id = ${D4}`);
+    expect(await division(D4)).toBe(1);
+    const listed = (await call(ADMIN, '/admin/students')).json.users.find((u: { id: number }) => u.id === D4);
+    expect(listed).toMatchObject({ division: 1, divisionOverride: 1 });
+    expect((await call(ADMIN, `/admin/students/${D4}/division`, 'PATCH', { division: null })).status).toBe(200);
+    expect(auditCount()).toBe(before + 2);
+    expect(await division(D4)).toBe(3);
+    sql(`UPDATE users SET cf_rating = 1100 WHERE id = ${D4}`);
+    expect(await division(D4)).toBe(4);
+  });
+
+  it('86b. Inactive means under 30 distinct solves in the last 30 days, on the profile, the board and the Students list, and the 30 is a setting', async () => {
+    const tag = async () => (await call(D4, `/users/${D4}`)).json.practiceActive as boolean;
+    solvesFor(D4, 29, 'Z');
+    sql(`INSERT INTO solves (user_id, platform, problem_id, solved_at, live, rp, points) VALUES (${D4}, 'cf', 'OLD', ${NOW - 31 * DAY}, 0, 800, 1)`);
+    expect(await tag()).toBe(false);
+    sql(`INSERT INTO solves (user_id, platform, problem_id, solved_at, live, rp, points) VALUES (${D4}, 'cf', 'Z30', ${when(30)}, 0, 800, 1)`);
+    expect(await tag()).toBe(true);
+    const board = (await call(D4, '/leaderboard?period=month')).json as { userId: number; division: number; practiceActive: boolean }[];
+    expect(board.find((r) => r.userId === D4)).toMatchObject({ division: 4, practiceActive: true });
+    const listed = (await call(ADMIN, '/admin/students')).json.users as { id: number; practiceActive: boolean }[];
+    expect([listed.find((u) => u.id === D4)?.practiceActive, listed.find((u) => u.id === D1)?.practiceActive]).toEqual([true, false]);
+    sql(`UPDATE settings SET value = 31 WHERE key = 'inactive_solves_30d'`);
+    expect(await tag()).toBe(false);
+    sql(`UPDATE settings SET value = 30 WHERE key = 'inactive_solves_30d'`);
+  });
+
+  it('87. one problem a day per division from the CP Ladder; a solve in the unlocked chain earns 1.5x points, tags revealed first earn 1x, and the extra keeps its decimal', async () => {
+    sql(`UPDATE problems SET est_rating = NULL`);
+    await learn([row('P4A', 1000, []), row('P4B', 1200, []), row('P4C', 1250, []), row('P3A', 1400, []), row('P2A', 1600, []), row('P1A', 2000, []), row('P0X', 2500, []), { ...row('S3', 1400, []), platform: 'spoj' }]);
+    const M4 = 510;
+    const M4B = 511;
+    const M2 = 512;
+    const M3 = 513;
+    const day = Math.floor((NOW + IST) / DAY);
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES
+      (${M4}, 'm4@test.dev', 'M Four', 'mfour', ${BATCH}, 'student', 1000, 'done', 1), (${M4B}, 'm4b@test.dev', 'M Four B', 'mfourb', ${BATCH}, 'student', 1000, 'done', 1),
+      (${M2}, 'm2@test.dev', 'M Two', 'mtwo', ${BATCH}, 'student', 1500, 'done', 1), (${M3}, 'm3@test.dev', 'M Three', 'mthree', ${BATCH}, 'student', 1000, 'done', 1);
+     INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES
+      (${M4}, 'cf', 'h_m4', 1, 'approved', 1), (${M4B}, 'cf', 'h_m4b', 1, 'approved', 1), (${M2}, 'cf', 'h_m2', 1, 'approved', 1), (${M3}, 'cf', 'h_m3', 1, 'approved', 1);
+     INSERT INTO solves (user_id, platform, problem_id, solved_at, live, rp, points) VALUES (${M4}, 'cf', 'P4B', ${NOW - 3 * DAY}, 0, 1200, 1);
+     DELETE FROM potd;
+     INSERT INTO potd (day, division, platform, problem_id) VALUES (${day - 1}, 4, 'cf', 'P4C');`);
+
+    // The pick: ranges, judges we sync, never solved by the division, never used in the last 90 days.
+    await tick(TODAY_START + 12 * 3600);
+    await until(() => query<{ n: number }>(`SELECT COUNT(*) AS n FROM potd WHERE day = ${day}`)[0].n === 4, 'the picks');
+    expect(query<{ division: number; problem_id: string }>(`SELECT division, problem_id FROM potd WHERE day = ${day} ORDER BY division`)).toEqual([
+      { division: 1, problem_id: 'P1A' }, { division: 2, problem_id: 'P2A' }, { division: 3, problem_id: 'P3A' }, { division: 4, problem_id: 'P4A' },
+    ]);
+
+    const at = TODAY_START + 5;
+    const pts = (user: number, problem: string) => query<{ points: number; potd_bonus: number; potd_division: number | null }>(`SELECT points, potd_bonus, potd_division FROM solves WHERE user_id = ${user} AND problem_id = '${problem}'`)[0];
+    // Solving the Div 3 problem before the Div 4 one earns nothing for it; the Div 4 one still counts.
+    await ingest('/solves', [solve('h_m4', 'P3A', at, 1400), solve('h_m4', 'P4A', at + 1, 1000)]);
+    expect(pts(M4, 'P3A')).toEqual({ points: 39.2, potd_bonus: 0, potd_division: null });
+    expect(pts(M4, 'P4A')).toEqual({ points: 15, potd_bonus: 5, potd_division: 4 });
+
+    // In order, each step of the chain is multiplied; the extra is a decimal and the column keeps it.
+    await ingest('/solves', [solve('h_m4b', 'P3A', at + 3, 1400), solve('h_m4b', 'P4A', at + 2, 1000)]);
+    expect(pts(M4B, 'P4A')).toEqual({ points: 15, potd_bonus: 5, potd_division: 4 });
+    expect(pts(M4B, 'P3A')).toEqual({ points: 58.8, potd_bonus: 19.6, potd_division: 3 });
+    expect(query<{ t: string }>(`SELECT typeof(potd_bonus) AS t FROM solves WHERE user_id = ${M4B} AND problem_id = 'P3A'`)[0].t).toBe('real');
+    const card = (await call(M4B, '/practice/potd')).json;
+    expect(card).toMatchObject({ division: 4, currentDivision: 2, solvedBefore: [4, 3], problem: { problemId: 'P2A' }, multiplier: 1.5, solvedAt: null });
+    await ingest('/solves', [solve('h_m4b', 'P2A', at + 4, 1600)]);
+    expect(pts(M4B, 'P2A')).toEqual({ points: 76.8, potd_bonus: 25.6, potd_division: 2 });
+
+    // A Div 2 member starts at their own problem, then unlocks Div 1; lower divisions never count.
+    await ingest('/solves', [solve('h_m2', 'P3A', at + 5, 1400), solve('h_m2', 'P2A', at + 6, 1600), solve('h_m2', 'P1A', at + 7, 2000)]);
+    expect(pts(M2, 'P3A').potd_division).toBeNull();
+    expect(pts(M2, 'P2A')).toEqual({ points: 48, potd_bonus: 16, potd_division: 2 });
+    expect(pts(M2, 'P1A')).toEqual({ points: 120, potd_bonus: 40, potd_division: 1 });
+    expect((await call(M2, '/practice/potd')).json).toMatchObject({ currentDivision: 1, solvedAt: at + 7 });
+
+    // Revealing tags first gives normal points (1x) and still unlocks the next problem; a reveal outside the chain is refused.
+    expect((await call(M2, '/practice/potd/reveal', 'POST', { division: 4 })).status).toBe(400);
+    expect((await call(M3, '/practice/potd/reveal', 'POST', { division: 4 })).status).toBe(200);
+    expect((await call(M3, '/practice/potd/reveal', 'POST', { division: 4 })).status).toBe(200);
+    await ingest('/solves', [solve('h_m3', 'P4A', Math.floor(Date.now() / 1000) + 2, 1000)]);
+    expect(pts(M3, 'P4A')).toEqual({ points: 10, potd_bonus: 0, potd_division: 4 });
+    expect((await call(M3, '/practice/potd')).json).toMatchObject({ currentDivision: 3, solvedBefore: [4] });
+
+    // A solve that is both today's problem and in an assignment gets only the bigger extra (the assignment at 2x), and still unlocks the chain.
+    const M5 = 514;
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES (${M5}, 'm5@test.dev', 'M Five', 'mfive', ${BATCH}, 'student', 1000, 'done', 1);
+      INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${M5}, 'cf', 'h_m5', 1, 'approved', 1);
+      INSERT INTO assignments (id, external_id, title, group_id, bonus, arrived_at, hidden) VALUES (9501, 't87', 'Stack', (SELECT id FROM groups WHERE kind = 'all'), 2, 1, 0);
+      INSERT INTO assignment_problems (assignment_id, platform, problem_id, position, added_at) VALUES (9501, 'cf', 'P4A', 0, 1)`);
+    await ingest('/solves', [solve('h_m5', 'P4A', at + 8, 1000)]);
+    expect(query<{ points: number; potd_bonus: number; assignment_bonus: number; potd_division: number }>(`SELECT points, potd_bonus, assignment_bonus, potd_division FROM solves WHERE user_id = ${M5}`)[0]).toEqual({ points: 20, potd_bonus: 0, assignment_bonus: 10, potd_division: 4 });
   });
 });
