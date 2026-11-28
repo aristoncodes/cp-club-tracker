@@ -379,14 +379,15 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 
 **Problems (`WebProblems`)**
 - Subtitle: "Every problem on one Codeforces-style rating scale."
-- **Filter bar:** search, Ladder, Rating, Topic, Status, More filters (source, stars, hide ratings).
-- A count with "Clear filters"; Sort and Shuffle.
-- **Table:** Problem · Topic · Source (judge chip) · Stars · Club · Rating, with a bookmark on each row. "Show 30 more".
+- **Desktop (lg+):** two columns. A sticky 272 px "Filters" sidebar (scrolls on its own) with compact 36 px controls: search, Ladder, Min/Max rating side by side, Topic, Status, Source, Stars, and a lime "Clear" link when any filter is set.
+- **Mobile:** the list is full width. Search and a "Filters (n)" button sit above it; the button opens the filter panel inline.
+- **List:** the count, Hide ratings, Sort and Shuffle on top. Rows: Problem · Topic (first two, "+n") · Source (judge chip) · Stars · Club · Rating, with a bookmark on each row. "Show 30 more".
 
 **Map (`WebLearnMap`)**
-- Subtitle: "Which topic needs which. Left to right is the order to learn them."
-- Category chips, columns by ladder, a legend (✓ Done ◐ In progress ○ Not started ▣ Selected).
-- A side panel with Needs / Leads to and "Open topic". In the app, the map is a vertical list per ladder.
+- Subtitle: "Which topic needs which. Pick a ladder; topics run in the order to learn them."
+- A ladder selector (L0–L6 with name and colour accent; starts on your ladder), compact category chips and a legend (✓ Done ◐ In progress ○ Not started ▣ Selected ▢ Needs / leads to).
+- One ladder at a time: topics in learning order in a wrapping grid (1 column on mobile, 2–3 on desktop) under category headings, with full titles, status mark and stars. The selected topic's needs and leads-to get a violet outline.
+- A Needs / Leads to / "Open topic" card: a sticky right column on desktop, below the grid on mobile. In the app, the map is a vertical list per ladder.
 
 ## 9. Practice
 
