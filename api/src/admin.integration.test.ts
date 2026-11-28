@@ -389,6 +389,42 @@ describe('admin', { timeout: 120_000 }, () => {
     expect((await call(COACH, '/admin/members')).status).toBe(403);
   });
 
+  it('68. year and ladder groups follow a member with nobody editing them, and every coach write is audited', async () => {
+    const { batchForStudyYear } = await import('shared/batch');
+    const COACH = 71;
+    sql(`INSERT INTO users (id, email, name, username, role, onboarding_step, created_at) VALUES (${COACH}, 'coach3@test.dev', 'Kit Coach', 'kit', 'coach', 'done', 1)`);
+    type Listed = { id: number; name: string; kind: string; members: number; handles: string[]; memberIds?: number[] };
+    const list = async () => ((await call(COACH, '/admin/coach/groups')).json.groups as Listed[]);
+    const size = (groups: Listed[], name: string) => groups.find((g) => g.name === name)!.members;
+    expect((await call(ANA, '/admin/coach/groups')).status).toBe(403);
+    sql(`UPDATE users SET batch_year = ${batchForStudyYear(2, NOW)}, cf_rating = 1250 WHERE id = ${ANA}`);
+    const before = await list();
+    sql(`UPDATE users SET batch_year = ${batchForStudyYear(3, NOW)}, cf_rating = 1450 WHERE id = ${ANA}`);
+    const after = await list();
+    expect(size(after, '2nd year')).toBe(size(before, '2nd year') - 1);
+    expect(size(after, '3rd year')).toBe(size(before, '3rd year') + 1);
+    expect(size(after, 'L2 Pupil to Specialist')).toBe(size(before, 'L2 Pupil to Specialist') - 1);
+    expect(size(after, 'L3 Specialist to Expert')).toBe(size(before, 'L3 Specialist to Expert') + 1);
+    expect(after.find((g) => g.name === 'All members')!.kind).toBe('all');
+    const logged = auditCount();
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: ' ', memberIds: [ANA] })).status).toBe(400);
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: 'Empty' })).status).toBe(400);
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: 'Bad', handles: ['no spaces!'] })).status).toBe(400);
+    expect(auditCount()).toBe(logged);
+    expect((await call(COACH, '/admin/coach/groups', 'POST', { name: 'Pair', memberIds: [ANA], handles: ['H_BEN', 'outsider_x'] })).status).toBe(200);
+    expect(auditCount()).toBe(logged + 1);
+    const pair = (await list()).find((g) => g.name === 'Pair')!;
+    expect(pair).toMatchObject({ kind: 'custom', members: 2, handles: ['outsider_x'] });
+    expect([...pair.memberIds!].sort()).toEqual([ANA, BEN]);
+    expect((await call(COACH, `/admin/coach/groups/${pair.id}`, 'PATCH', { name: 'Duo', memberIds: [BEN] })).status).toBe(200);
+    expect(auditCount()).toBe(logged + 2);
+    const duo = (await list()).find((g) => g.id === pair.id)!;
+    expect(duo).toMatchObject({ name: 'Duo', members: 1, memberIds: [BEN], handles: ['outsider_x'] });
+    expect(query<{ admin_id: number; action: string }>('SELECT admin_id, action FROM audit_log ORDER BY id DESC LIMIT 1')[0]).toEqual({ admin_id: COACH, action: 'edited group' });
+    expect((await call(COACH, `/admin/coach/groups/${after[0].id}`, 'PATCH', { name: 'Everyone' })).status).toBe(400);
+    expect(auditCount()).toBe(logged + 2);
+  });
+
   it('coaches and alumni need only Codeforces, and are never tracked for attendance', async () => {
     const COACH = 6;
     sql(`INSERT INTO users (id, email, name, username, created_at) VALUES (${COACH}, 'coach@test.dev', 'Cora Coach', 'cora', 1); INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${COACH}, 'cf', 'h_cora', 1, 'approved', 1)`);

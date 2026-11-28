@@ -5,6 +5,8 @@ import { Avatar, ErrorText, Logo, useLoad, type ShellContext } from '../ui';
 
 type Counts = { inbox: number; handles: number; atRisk: number; fairness: number };
 
+const COACH_ITEMS = [{ to: 'coach/groups', label: 'Groups' }];
+
 const GROUPS: { title: string; items: { to: string; label: string; count?: keyof Counts; urgent?: boolean }[] }[] = [
   {
     title: 'Run the club',
@@ -19,6 +21,7 @@ const GROUPS: { title: string; items: { to: string; label: string; count?: keyof
       { to: 'sessions', label: 'Sessions' },
     ],
   },
+  { title: 'Coach · new', items: COACH_ITEMS },
   {
     title: 'Engagement',
     items: [
@@ -44,8 +47,8 @@ const GROUPS: { title: string; items: { to: string; label: string; count?: keyof
   },
 ];
 
-const COACH_GROUPS: typeof GROUPS = [{ title: 'Club', items: [{ to: 'members', label: 'Members' }, { to: 'attendance', label: 'Attendance' }] }];
-const COACH_HOME = 'members';
+const COACH_GROUPS: typeof GROUPS = [{ title: 'Coach', items: COACH_ITEMS }, { title: 'Club', items: [{ to: 'members', label: 'Members' }, { to: 'attendance', label: 'Attendance' }] }];
+const COACH_HOME = 'coach/groups';
 
 function Sidebar({ me, counts, onNavigate }: { me: Me; counts: Counts | null; onNavigate: () => void }) {
   const coach = me.user.role === 'coach';
@@ -58,7 +61,7 @@ function Sidebar({ me, counts, onNavigate }: { me: Me; counts: Counts | null; on
       <nav aria-label="Admin" className="flex flex-1 flex-col gap-4">
         {(coach ? COACH_GROUPS : GROUPS).map((group) => (
           <div key={group.title} className="flex flex-col gap-0.5">
-            <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.08em] text-faint uppercase">{group.title}</p>
+            <p className={`mb-1 px-3 text-[11px] font-bold tracking-[0.08em] uppercase ${group.title === 'Coach · new' ? 'text-lime' : 'text-faint'}`}>{group.title}</p>
             {group.items.map((item) => {
               const count = item.count && counts ? counts[item.count] : 0;
               return (

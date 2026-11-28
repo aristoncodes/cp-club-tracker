@@ -61,7 +61,7 @@ Current state and what's left: `PROGRESS.md`.
 | `recap.ts` | `/recap` | `sendRecapPush` |
 | `virtuals.ts` | `/virtuals`, `/admin/virtuals` | `nextVirtualRead`, `recordVirtual`, `finishVirtual` |
 | `digest.ts` | `/admin/digest` | |
-| `coach.ts` | | `loadGroups`; `coachScope`: the members a coach may see (null for admins) |
+| `coach.ts` | `/admin/coach/groups` (list, create, edit custom groups) | `loadGroups`; `coachScope`: the members a coach may see (null for admins) |
 | `admin-club.ts` | `/admin/` overview, members, at-risk, attendance, exam-weeks, contests, sessions | |
 | `admin-engage.ts` | `/admin/` engagement, fairness, seasons, member-of-month, reports, rules | |
 | `admin-jobs.ts` | | Nightly at-risk, fairness, stats; member of the month; season freeze; session reminders; `inExamWeek` |
@@ -102,7 +102,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 - `ui.tsx`: shared pieces (`Button`, `Card`, `Banner`, `Tabs`, `SectionLayout` (header + link tabs for a section), `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
 - `api.ts`: `api()`, `signOut()` and shared types. `index.css`: tokens.
 - URLs: `/learn`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
-- `pages/`: `home`, `learn`, `leaderboard`, `practice` (Assignments, Daily, Upsolves, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins; admins make coaches on Members), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
+- `pages/`: `home`, `learn`, `leaderboard`, `practice` (Assignments, Daily, Upsolves, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins; admins make coaches on Members), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest), `admin-coach` (Groups, at `/admin/coach/groups`).
 
 ## app/ (Expo; pushed screens use the same paths as web where possible)
 
