@@ -2,10 +2,10 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
-import { problemLetter } from 'shared/upsolve';
-import { api, type Goal, type Me, type Potd, type Upsolve } from '../../lib/api';
+import { api, type Goal, type Me, type Potd } from '../../lib/api';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
-import { Button, common, RatingChip, SectionTabs } from '../../lib/ui';
+import { UpsolvesPanel } from '../../lib/upsolves-panel';
+import { Button, common, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Section = 'assignments' | 'daily' | 'upsolves' | 'saved';
@@ -84,7 +84,6 @@ export default function Practice() {
   }, [params.section]);
   const [potd, setPotd] = useState<Potd | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
-  const [upsolves, setUpsolves] = useState<Upsolve[]>([]);
   const [weakTags, setWeakTags] = useState<string[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -94,15 +93,13 @@ export default function Practice() {
     setRefreshing(true);
     try {
       const me = await api<Me>('/me');
-      const [nextPotd, nextGoal, nextUpsolves, profile] = await Promise.all([
+      const [nextPotd, nextGoal, profile] = await Promise.all([
         api<Potd>('/practice/potd'),
         api<Goal>('/practice/goal'),
-        api<Upsolve[]>('/practice/upsolves'),
         api<{ weakTags: { tag: string }[] }>(`/users/${me.user.id}`),
       ]);
       setPotd(nextPotd);
       setGoal(nextGoal);
-      setUpsolves(nextUpsolves);
       setWeakTags(profile.weakTags.map((t) => t.tag));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load Practice.');
@@ -117,7 +114,6 @@ export default function Practice() {
     }, [load]),
   );
 
-  const contests = [...new Set(upsolves.map((row) => row.contestId))];
   return (
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}>
       <Text style={common.title}>Practice</Text>
@@ -153,31 +149,7 @@ export default function Practice() {
       ) : null}
       {goal ? <GoalEditor key={String(goal.goal?.target)} data={goal} onChange={load} /> : null}
       </> : null}
-      {section === 'upsolves' ? (
-      <View style={common.card}>
-        <View style={common.between}>
-          <Text style={common.heading}>Upsolve</Text>
-          <Text style={common.small}>{upsolves.filter((row) => !row.done).length} left</Text>
-        </View>
-        {upsolves.length === 0 && !refreshing ? <Text style={common.muted}>Your upsolves appear after your next counted Codeforces round.</Text> : null}
-        {contests.map((id) => {
-          const items = upsolves.filter((row) => row.contestId === id);
-          return (
-            <View key={id} style={styles.group}>
-              <Text style={common.label}>{items[0].contestName.toUpperCase()}</Text>
-              {items.map((item) => (
-                <Pressable key={item.problemId} accessibilityRole="link" disabled={!item.url} onPress={() => item.url && Linking.openURL(item.url)} style={[styles.upsolve, item.done ? styles.upsolveDone : null]}>
-                  <View style={[styles.letter, item.done ? styles.letterDone : null]}><Text style={[styles.letterText, item.done ? styles.chipTextOn : null]}>{item.done ? '✓' : problemLetter(item.problemId)}</Text></View>
-                  <Text style={[common.bold, styles.grow, item.done ? styles.struck : null]} numberOfLines={1}>{item.name ?? item.problemId}</Text>
-                  {item.rating ? <RatingChip value={item.rating} /> : null}
-                  <Text style={common.link}>Open</Text>
-                </Pressable>
-              ))}
-            </View>
-          );
-        })}
-      </View>
-      ) : null}
+      {section === 'upsolves' ? <UpsolvesPanel /> : null}
       {section === 'daily' && weakTags.length ? (
         <View style={common.card}>
           <Text style={common.heading}>Train a weak topic</Text>
@@ -205,14 +177,6 @@ const styles = StyleSheet.create({
   stripDone: { backgroundColor: theme.lime },
   stripToday: { borderWidth: 2, borderStyle: 'dashed', borderColor: theme.lime },
   stripMark: { color: theme.muted, fontFamily: theme.font.bold, fontSize: 12 },
-  group: { gap: 8 },
-  upsolve: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  upsolveDone: { opacity: 0.65 },
-  letter: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.card2 },
-  letterDone: { backgroundColor: theme.lime },
-  letterText: { color: theme.text, fontFamily: theme.font.monoHeavy, fontSize: 12 },
-  grow: { flex: 1 },
-  struck: { textDecorationLine: 'line-through' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tag: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999, borderWidth: 2, borderColor: theme.line },
 });

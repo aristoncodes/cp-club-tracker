@@ -212,7 +212,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: `goalFor`, `goalHit` and `suggestRaise` pass their tests and the migration applies on a populated local D1.
 83. [x] **Goals API and queue building** (PRD 9.4). Includes the CodeChef Starters top-20% fallback.
     - Done when: for a verified Codeforces round on local D1, a member with a contest goal, one with only a default, and one with neither each get the right queue; a goal change after the start is refused; + Add works.
-84. [ ] **Upsolves screens on web and app** (PRD 9.4).
+84. [x] **Upsolves screens on web and app** (PRD 9.4).
     - Done when: the goal picker, default-goals editor, "Past your goal" with + Add, and the goal record show real data on both clients.
 
 ### Wrap-up
