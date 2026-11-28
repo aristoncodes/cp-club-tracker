@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isNightlyJobMinute } from './admin-jobs';
+import { isNightlyJobMinute, istMinute, SWEEP_SLICES, SWEEP_START_MINUTE } from './admin-jobs';
 import { sweepMinute } from './badges';
 import { missedCronMinutes } from './ingest';
-import { contestAction, isContestJobTick, isHealthJobTick, isRatingRefreshTick, isRecapTick, isSolveJobTick, isStreakReminderTick } from './cron';
+import { contestAction, isContestJobTick, isHealthJobTick, isJudgesJobTick, isRatingRefreshTick, isRecapTick, isSolveJobTick, isStreakReminderTick } from './cron';
 import { biggestClimbers, duelFeedText, withRanks } from './routes';
 
 const START = 2_000_000_000;
@@ -137,6 +137,14 @@ describe('job ticks', () => {
     expect(isContestJobTick(1800)).toBe(false);
     expect(isHealthJobTick(1800)).toBe(true);
     expect(isHealthJobTick(1860)).toBe(false);
+  });
+
+  it('starts the daily judges job at 03:40 IST, after the badge sweep', () => {
+    const at = 22 * 3600 + 10 * 60;
+    expect(isJudgesJobTick(at)).toBe(true);
+    expect(isJudgesJobTick(at + 60)).toBe(false);
+    expect(istMinute(at)).toBe(220);
+    expect(istMinute(at)).toBeGreaterThanOrEqual(SWEEP_START_MINUTE + SWEEP_SLICES);
   });
 });
 

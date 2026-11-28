@@ -10,6 +10,7 @@ export type SolvedRow = {
   name: string;
   url: string | null;
   rating: number | null;
+  estimated: boolean;
   topics: string[];
   solvedAt: number;
   points: number;
@@ -87,6 +88,7 @@ function LogProblem({ row, onClose, onSaved }: { row: SolvedRow | null; onClose:
           <div className="mt-3 flex flex-col gap-3">
             <label className={label}>Rating
               <input className={inputClass} inputMode="numeric" value={form.rating} onChange={(e) => set({ rating: e.target.value.replace(/\D/g, '') })} />
+              {row?.estimated && form.rating === String(row.rating) && <span className="text-xs font-normal text-muted">from CP Ladder</span>}
             </label>
             <label className={label}>Topics, separated by commas
               <input className={inputClass} value={form.topics} onChange={(e) => set({ topics: e.target.value })} />
@@ -177,7 +179,7 @@ export function ProfileSolved({ id }: { id: string }) {
                     {row.code && <span className="handle block text-xs text-muted">{row.code}</span>}
                   </td>
                   <td className="px-3"><span className="handle rounded-full bg-card-2 px-2 py-0.5 text-xs" style={{ color: JUDGES[row.judge as keyof typeof JUDGES]?.colour }}>{JUDGES[row.judge as keyof typeof JUDGES]?.code ?? judgeName(row.judge)}</span></td>
-                  <td className="px-3">{row.rating ? <RatingChip value={row.rating} /> : <span className="text-muted">—</span>}</td>
+                  <td className="px-3">{row.rating ? <RatingChip value={row.rating} estimated={row.estimated} /> : <span className="text-muted">—</span>}</td>
                   <td className="max-w-[200px] px-3 text-xs text-muted">{row.topics.join(', ')}</td>
                   <td className="px-3 whitespace-nowrap">
                     {istDate(row.solvedAt)}

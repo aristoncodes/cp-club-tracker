@@ -6,7 +6,7 @@ import { theme } from '../theme';
 import { api } from './api';
 import { Button, common } from './ui';
 
-export type LoggedRow = { loggedId: number; judge: string; name: string; url: string | null; solvedAt: number; rating: number | null; topics: string[]; solutionUrl: string | null };
+export type LoggedRow = { loggedId: number; judge: string; name: string; url: string | null; solvedAt: number; rating: number | null; estimated: boolean; topics: string[]; solutionUrl: string | null };
 
 // The Log a problem bottom sheet; with `row` it edits that logged problem.
 export function LogSheet({ row, onClose, onSaved }: { row: LoggedRow | null; onClose: () => void; onSaved: () => void }) {
@@ -62,6 +62,7 @@ export function LogSheet({ row, onClose, onSaved }: { row: LoggedRow | null; onC
           <TextInput style={[common.input, common.mono]} value={form.date} onChangeText={(date) => set({ date })} autoCapitalize="none" autoCorrect={false} />
           <Text style={common.label}>RATING (OPTIONAL)</Text>
           <TextInput style={common.input} value={form.rating} onChangeText={(rating) => set({ rating: rating.replace(/\D/g, '') })} keyboardType="number-pad" />
+          {row?.estimated && form.rating === String(row.rating) ? <Text style={common.small}>from CP Ladder</Text> : null}
           <Text style={common.label}>TOPICS, SEPARATED BY COMMAS (OPTIONAL)</Text>
           <TextInput style={common.input} value={form.topics} onChangeText={(topics) => set({ topics })} />
           <Text style={common.label}>SOLUTION LINK (OPTIONAL)</Text>

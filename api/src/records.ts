@@ -1,3 +1,4 @@
+import { judgeName } from 'shared/judges';
 import { problemRp, solvePoints } from 'shared/scoring';
 import type { IngestSolve } from 'shared/types';
 import type { Bindings } from './auth';
@@ -12,11 +13,11 @@ import { getSettings } from './settings';
 export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promise<number[]> {
   const { results: handles } = await db
     .prepare(
-      `SELECT h.platform, lower(h.handle) AS handle, h.user_id AS userId, h.approved_at AS approvedAt, u.cf_rating AS cfRating
+      `SELECT h.platform, lower(h.handle) AS handle, h.user_id AS userId, h.approved_at AS approvedAt, u.cf_rating AS cfRating, h.history_imported_at AS historyImportedAt
        FROM handles h JOIN users u ON u.id = h.user_id
        WHERE h.approved_at IS NOT NULL AND u.active = 1`,
     )
-    .all<{ platform: string; handle: string; userId: number; approvedAt: number; cfRating: number | null }>();
+    .all<{ platform: string; handle: string; userId: number; approvedAt: number; cfRating: number | null; historyImportedAt: number | null }>();
   const byHandle = new Map(handles.map((h) => [`${h.platform}:${h.handle}`, h]));
 
   const upsertProblem = db.prepare(
@@ -40,26 +41,46 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
   const oldestFirst = [...solves].sort((a, b) => a.solvedAt - b.solvedAt);
   const scoringCf = oldestFirst.flatMap((s) => {
     const owner = byHandle.get(`cf:${s.handle.toLowerCase()}`);
-    return s.platform === 'cf' && owner && s.solvedAt >= owner.approvedAt ? [{ userId: owner.userId, rating: owner.cfRating, problemId: s.problemId, solvedAt: s.solvedAt }] : [];
+    return s.platform === 'cf' && !s.via && owner && s.solvedAt >= owner.approvedAt ? [{ userId: owner.userId, rating: owner.cfRating, problemId: s.problemId, solvedAt: s.solvedAt }] : [];
   });
+  // Daily judges score only with an official rating or a CP Ladder estimate, so those come from `problems`.
+  const dailyKeys = oldestFirst.filter((s) => s.found === 'daily').map((s) => `${s.platform}:${s.problemId}`);
+  const { results: known } = dailyKeys.length
+    ? await db
+        .prepare(
+          `SELECT j.value AS key, p.rating, p.est_rating AS estimate FROM json_each(?) j
+           JOIN problems p ON p.platform = substr(j.value, 1, instr(j.value, ':') - 1) AND p.problem_id = substr(j.value, instr(j.value, ':') + 1)`,
+        )
+        .bind(JSON.stringify(dailyKeys))
+        .all<{ key: string; rating: number | string | null; estimate: number | null }>()
+    : { results: [] };
+  const ratings = new Map(known.map((k) => [k.key, k]));
+  // A daily-judge handle's first sync is history; it is marked synced in the same batch.
+  const firstSyncs = new Map<string, [number, string]>();
   const settings = await getSettings(db);
   const bonuses = await potdBonuses(db, scoringCf, settings);
   const solvers: (number | null)[] = [];
   const statements = oldestFirst.flatMap((s) => {
-    const owner = byHandle.get(`${s.platform}:${s.handle.toLowerCase()}`);
+    const owner = byHandle.get(`${s.via ?? s.platform}:${s.handle.toLowerCase()}`);
     if (!owner) return [];
     solvers.push(null, owner.userId, ...(s.platform === 'cf' ? [null] : []), null);
-    const rp = problemRp(s.platform, s.rating ?? null);
-    const scores = s.solvedAt >= owner.approvedAt;
+    const official = ratings.get(`${s.platform}:${s.problemId}`);
+    const rp = problemRp(s.platform, s.rating ?? official?.rating ?? null, official?.estimate);
+    const first = s.found === 'daily' && owner.historyImportedAt === null;
+    if (first) firstSyncs.set(`${owner.userId}:${owner.platform}`, [owner.userId, owner.platform]);
+    const scores = s.solvedAt >= owner.approvedAt && !first;
     const bonus = scores && s.platform === 'cf' ? (bonuses.get(`${owner.userId}:${s.problemId}`) ?? 0) : 0;
     return [
       upsertProblem.bind(s.platform, s.problemId, s.name ?? null, s.rating ?? null, s.tags ? JSON.stringify(s.tags) : null, s.url ?? null, owner.userId, s.platform, s.problemId),
-      insertSolve.bind(owner.userId, s.platform, s.problemId, s.solvedAt, s.live ? 1 : 0, rp, scores ? solvePoints(rp, owner.cfRating, s.live, settings.live_multiplier) + bonus : 0, bonus, s.fingerprint ?? null, scores ? (s.live ? 'live' : 'sync') : 'history'),
+      insertSolve.bind(owner.userId, s.platform, s.problemId, s.solvedAt, s.live ? 1 : 0, rp, scores ? solvePoints(rp, owner.cfRating, s.live, settings.live_multiplier) + bonus : 0, bonus, s.fingerprint ?? null, scores ? (s.live ? 'live' : (s.found ?? 'sync')) : 'history'),
       ...(s.platform === 'cf' ? [remember.bind(owner.userId, s.problemId)] : []),
       unlog.bind(owner.userId, s.platform, s.problemId),
     ];
   });
   if (!statements.length) return [];
+  for (const [userId, platform] of firstSyncs.values()) {
+    statements.push(db.prepare('UPDATE handles SET history_imported_at = unixepoch() WHERE user_id = ? AND platform = ?').bind(userId, platform));
+  }
   const results = await db.batch(statements);
   return [...new Set(solvers.filter((userId, index): userId is number => userId !== null && results[index].meta.changes > 0))];
 }
@@ -72,7 +93,7 @@ export async function reportBrokenHandle(env: Bindings, platform: string, handle
   await pushUsers(
     env,
     'handle',
-    results.map(({ userId }) => ({ userId, title: 'Your handle is wrong', body: `We can't find "${handle}" on ${platform === 'cf' ? 'Codeforces' : platform}. Please update it in your profile.`, data: { path: '/profile' } })),
+    results.map(({ userId }) => ({ userId, title: 'Your handle is wrong', body: `We can't find "${handle}" on ${judgeName(platform)}. Please update it in your profile.`, data: { path: '/profile' } })),
   );
 }
 

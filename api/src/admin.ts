@@ -1,4 +1,6 @@
 import { Hono, type Context } from 'hono';
+import { JUDGES } from 'shared/judges';
+import type { Platform } from 'shared/types';
 import { normalizeUsername, usernameError } from './accounts';
 import { adminWrite } from './admin-write';
 import type { AppEnv } from './auth';
@@ -71,7 +73,7 @@ adminRoutes.patch('/handles/:userId/:platform', async (c) => {
   if (!handle) return c.json({ error: 'Handle not found' }, 404);
   if (handle.status === status) return c.json({ ok: true });
   await adminWrite(c, { area: 'handles', action: `set handle to ${status}`, target: `${platform}:${handle.handle}`, before: handle.status, after: status }, [setHandleStatus(c, userId, platform, status)]);
-  if (status === 'approved') backfill(c, platform, handle.handle);
+  if (status === 'approved' && JUDGES[platform as Platform].sync === 'live') backfill(c, platform, handle.handle);
   return c.json({ ok: true });
 });
 

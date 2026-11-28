@@ -10,7 +10,7 @@ import { getSettings } from './settings';
 import { approveHandle, AUTO_VERIFIED, startVerify, verifyHandle, VerifyError } from './verify';
 import { isTracked } from 'shared/batch';
 
-const PLATFORMS = ['cf', 'cc', 'atcoder', 'leetcode'];
+const PLATFORMS = ['cf', 'cc', 'atcoder', 'leetcode', 'cses', 'spoj', 'vjudge', 'uva'];
 const MEMBER_KINDS = ['student', 'coach', 'alumni'];
 const REASON_TYPES = ['exams', 'travel', 'illness', 'clash', 'forgot', 'other'];
 const PERIODS = ['day', 'week', 'month', 'season'];

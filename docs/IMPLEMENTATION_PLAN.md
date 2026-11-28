@@ -192,13 +192,13 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: `normaliseProblemLink`, `mapVjudge` and the scoring cases pass in tests.
 75. [x] **SPOJ adapter.**
     - Done when: the parser returns the solved list from a fixture in `jobs/fixtures/` and the adapter keeps to 1 request/s.
-76. [ ] **VJudge and UVa adapters.** VJudge spike done (2026-11-28): `vjudge.net/user/solveDetail/<name>` is public JSON (no dates), fixture `jobs/fixtures/vjudge-solve-detail.json`. (UVa adapter done; VJudge spike: solved list is public JSON at `/user/solveDetail/<name>`, adapter still to build.) Spike VJudge first (it may sit behind Cloudflare or a login); report before building.
+76. [x] **VJudge and UVa adapters.** VJudge: `vjudge.net/user/solveDetail/<name>` is public JSON (no dates), fixture `jobs/fixtures/vjudge-solve-detail.json`.
     - Done when: both parsers return the solved lists from fixtures, VJudge problems map to their real judge, and UVa solves carry dates.
 77. [ ] **CSES adapter.** Spike first: confirm a signed-in account can read another user's statistics, report, wait.
     - Blocked: CSES credentials.
     - Done when: the parser returns the solved list from a fixture, and a signed-in run reads a real user's solves.
-78. [ ] **Daily judges job and Settings handles** (PRD 5, 12.4). `jobs/daily-judges.ts`, workflow, Worker dispatch, handle linking and approval for CSES, SPOJ, VJudge and UVa.
-    - Done when: a run over approved handles posts solves with `found: 'daily'`, one site at a time at 1 request/s, and a CSES link is cut down to its user number.
+78. [x] **Daily judges job and Settings handles** (PRD 5, 12.4). `jobs/daily-judges.ts`, workflow, Worker dispatch, handle linking and approval for CSES, SPOJ, VJudge and UVa.
+    - Done when: a run over approved handles posts solves with `found: 'daily'`, one site at a time at 1 request/s, and a CSES link is cut down to its user number. (Done without the CSES reader: it is one more line in `sites` in `jobs/daily-judges.ts` once task 77 has credentials.)
 79. [x] **Problems solved: API, web tab, CSV** (PRD 12.2).
     - Done when: for a member with solves on 5 judges and 2 logged problems on local D1, every count matches a hand count, filters narrow correctly, and the CSV has every filtered row.
 80. [x] **Log a problem** (PRD 12.3), on web and app.

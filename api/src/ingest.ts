@@ -92,6 +92,12 @@ ingestRoutes.post('/solves', async (c) => {
   return c.json({ ok: true });
 });
 
+ingestRoutes.post('/broken', async (c) => {
+  const { platform, handle } = await c.req.json<{ platform: string; handle: string }>();
+  await reportBrokenHandle(c.env, platform, handle);
+  return c.json({ ok: true });
+});
+
 ingestRoutes.post('/ratings', async (c) => {
   const ratings = await c.req.json<IngestRating[]>();
   const update = c.env.DB.prepare('UPDATE handles SET rating = ? WHERE platform = ? AND lower(handle) = lower(?)');

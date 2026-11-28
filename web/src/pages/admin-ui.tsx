@@ -132,6 +132,10 @@ const PLATFORM_CHIPS: Record<string, [string, string]> = {
   cc: ['bg-[#2A1A0E] text-orange', 'CodeChef'],
   leetcode: ['bg-sun-tint text-sun', 'LeetCode'],
   atcoder: ['bg-card-2 text-white', 'AtCoder'],
+  cses: ['bg-card-2 text-[#C4B5FD]', 'CSES'],
+  spoj: ['bg-card-2 text-[#4ADE80]', 'SPOJ'],
+  vjudge: ['bg-card-2 text-[#FF8FBF]', 'VJudge'],
+  uva: ['bg-card-2 text-[#7DD3FC]', 'UVa'],
   other: ['bg-violet-tint text-violet-soft', 'Club'],
 };
 

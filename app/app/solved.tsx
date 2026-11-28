@@ -90,7 +90,7 @@ export default function SolvedScreen() {
               <Text style={common.bold} numberOfLines={1}>{row.name}</Text>
               <Text style={common.small} numberOfLines={1}>{[row.code, row.found === 'logged' ? null : formatIST(row.solvedAt).split(' · ')[1], row.points ? `+${row.points}` : '0'].filter(Boolean).join(' · ')}</Text>
             </View>
-            {row.rating ? <RatingChip value={row.rating} /> : null}
+            {row.rating ? <RatingChip value={row.rating} estimated={row.estimated} /> : null}
           </Pressable>
         </View>
       ))}

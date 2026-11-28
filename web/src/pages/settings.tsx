@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { isTracked, MEMBER_CHOICES, memberChoice, memberFromChoice } from 'shared/batch';
+import { JUDGES } from 'shared/judges';
 import { api, signOut, type Me } from '../api';
-import { Avatar, Button, Card, ErrorText, inputClass, Pill, PLATFORMS, Toggle, useMe } from '../ui';
+import { Avatar, Button, Card, DAILY_HANDLES, ErrorText, inputClass, Pill, PLATFORMS, Toggle, useMe } from '../ui';
 
-const TILE_COLORS: Record<string, string> = { cf: 'bg-cf-blue', cc: 'bg-orange', atcoder: 'bg-text', leetcode: 'bg-sun' };
-const TILE_CODES: Record<string, string> = { cf: 'CF', cc: 'CC', atcoder: 'AC', leetcode: 'LC' };
 const SWITCHES = [
   { key: 'notifyHour', title: '1 hour before', detail: 'A reminder before each counted contest.' },
   { key: 'notifyRsvp', title: '5 min RSVP', detail: 'Tell us if you are giving it.' },
@@ -30,7 +29,7 @@ function useSecondsLeft(deadline?: number | null): number {
   return deadline ? Math.max(0, deadline - now) : 0;
 }
 
-function HandleRow({ platform, me, onChange }: { platform: (typeof PLATFORMS)[number]; me: Me; onChange: () => void }) {
+function HandleRow({ platform, me, onChange }: { platform: (typeof PLATFORMS)[number] | (typeof DAILY_HANDLES)[number]; me: Me; onChange: () => void }) {
   const linked = me.handles.find((h) => h.platform === platform.id);
   const [editing, setEditing] = useState(!linked);
   const [value, setValue] = useState(linked?.handle ?? '');
@@ -82,10 +81,10 @@ function HandleRow({ platform, me, onChange }: { platform: (typeof PLATFORMS)[nu
 
   return (
     <div className="flex flex-wrap items-center gap-3 border-t border-line py-3 first:border-0">
-      <span className={`handle flex size-10 shrink-0 items-center justify-center rounded-xl text-sm text-ink ${TILE_COLORS[platform.id]}`}>{TILE_CODES[platform.id]}</span>
+      <span className="handle flex size-10 shrink-0 items-center justify-center rounded-xl text-sm text-ink" style={{ background: JUDGES[platform.id as keyof typeof JUDGES].colour }}>{JUDGES[platform.id as keyof typeof JUDGES].tile}</span>
       <div className="min-w-0 flex-1 basis-32">
         <p className="font-bold">{platform.label}</p>
-        <p className="text-xs text-muted">{platform.required && (platform.id !== 'cc' || isTracked(me.user.kind, me.user.batchYear, Date.now() / 1000)) ? 'Required' : 'Optional'}</p>
+        <p className="text-xs text-muted">{platform.required && (platform.id !== 'cc' || isTracked(me.user.kind, me.user.batchYear, Date.now() / 1000)) ? 'Required' : 'Optional'}{'hint' in platform && ` · ${platform.hint}`}</p>
       </div>
       {editing ? (
         <div className="flex items-center gap-2">
@@ -95,7 +94,7 @@ function HandleRow({ platform, me, onChange }: { platform: (typeof PLATFORMS)[nu
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <span className="handle">@{linked?.handle}</span>
-          <Pill tone={linked?.status === 'rejected' ? 'pink' : linked?.approved ? 'lime' : 'sun'}>{linked?.status === 'rejected' ? 'Rejected — contact an admin' : linked?.approved ? 'Verified' : 'Not verified'}</Pill>
+          <Pill tone={linked?.status === 'rejected' ? 'pink' : linked?.approved ? 'lime' : 'sun'}>{linked?.status === 'rejected' ? 'Rejected — contact an admin' : linked?.approved ? 'Verified' : 'hint' in platform ? 'Waiting for approval' : 'Not verified'}</Pill>
           <button className="min-h-11 cursor-pointer px-2 font-bold text-lime hover:underline" onClick={() => setEditing(true)}>Edit</button>
         </div>
       )}
@@ -362,7 +361,7 @@ export function Settings() {
       </Card>
       <Card>
         <h2 id="handles" className="display mb-1 scroll-mt-4 text-xl">Coding handles</h2>
-        {PLATFORMS.map((platform) => <HandleRow key={platform.id} platform={platform} me={me} onChange={reload} />)}
+        {[...PLATFORMS, ...DAILY_HANDLES].map((platform) => <HandleRow key={platform.id} platform={platform} me={me} onChange={reload} />)}
       </Card>
       <Card>
         <h2 className="display mb-1 text-xl">Notifications</h2>

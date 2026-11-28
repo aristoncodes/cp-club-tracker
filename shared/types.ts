@@ -26,6 +26,9 @@ export type IngestSolve = {
   solvedAt: number;
   live: boolean;
   fingerprint?: string;
+  // Set by daily judges. `via` is the platform of the handle when the problem is on another judge (a VJudge solve of a SPOJ problem).
+  found?: 'daily';
+  via?: Platform;
 };
 
 export type HealthReport = {

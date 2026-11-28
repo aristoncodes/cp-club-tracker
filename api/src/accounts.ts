@@ -14,7 +14,7 @@ export function usernameError(username: string): string | null {
   return null;
 }
 
-const PROFILE_LINK = /^(?:https?:\/\/)?(?:www\.)?(?:codeforces\.com\/profile|codechef\.com\/users|atcoder\.jp\/users|leetcode\.com(?:\/u)?)\/([^/?#\s]+)\/?(?:[?#].*)?$/i;
+const PROFILE_LINK = /^(?:https?:\/\/)?(?:www\.)?(?:codeforces\.com\/profile|codechef\.com\/users|atcoder\.jp\/users|cses\.fi\/(?:problemset\/)?user|spoj\.com\/users|vjudge\.net\/user|leetcode\.com(?:\/u)?)\/([^/?#\s]+)\/?(?:[?#].*)?$/i;
 
 // Members often paste their profile link; only the handle at the end of it is useful.
 export function handleFromInput(input: string): string {

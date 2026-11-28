@@ -6,11 +6,16 @@ import { api, clearSession, type Me } from '../lib/api';
 import { Button, common, Pill, platformColor, PLATFORM_NAMES, ScreenHeader, Toggle } from '../lib/ui';
 import { theme } from '../theme';
 
-const PLATFORMS = [
+// The last four are daily judges: read once a day, and approved by a coordinator.
+const PLATFORMS: { id: string; required: boolean; code: string; hint?: string }[] = [
   { id: 'cf', required: true, code: 'CF' },
   { id: 'cc', required: true, code: 'CC' },
   { id: 'leetcode', required: false, code: 'LC' },
   { id: 'atcoder', required: false, code: 'AC' },
+  { id: 'cses', required: false, code: 'CS', hint: 'the digits in cses.fi/user/316452 · synced once a day' },
+  { id: 'spoj', required: false, code: 'SP', hint: 'synced once a day' },
+  { id: 'vjudge', required: false, code: 'VJ', hint: 'adds UVa, LightOJ and others you solved there' },
+  { id: 'uva', required: false, code: 'UV', hint: 'your uHunt username · synced once a day' },
 ];
 const SWITCHES = [
   { key: 'notifyHour', title: '1 hour before', detail: 'A reminder before each counted contest.' },
@@ -92,9 +97,9 @@ function HandleRow({ platform, me, onChange }: { platform: (typeof PLATFORMS)[nu
         <View style={[styles.platformTile, { backgroundColor: platformColor(platform.id) }]}><Text style={styles.platformCode}>{platform.code}</Text></View>
         <View style={styles.flex}>
           <Text style={common.bold}>{PLATFORM_NAMES[platform.id]}</Text>
-          <Text style={common.small}>{linked ? `@${linked.handle}` : platform.required && (platform.id !== 'cc' || isTracked(me.user.kind, me.user.batchYear, Date.now() / 1000)) ? 'Required' : 'Optional'}</Text>
+          <Text style={common.small}>{linked ? `@${linked.handle}` : platform.required && (platform.id !== 'cc' || isTracked(me.user.kind, me.user.batchYear, Date.now() / 1000)) ? 'Required' : `Optional${platform.hint ? ` · ${platform.hint}` : ''}`}</Text>
         </View>
-        {linked ? <Pill tone={linked.status === 'rejected' ? 'pink' : linked.approved ? 'lime' : 'sun'} label={linked.status === 'rejected' ? 'Rejected — contact an admin' : linked.approved ? 'Verified' : 'Not verified'} /> : null}
+        {linked ? <Pill tone={linked.status === 'rejected' ? 'pink' : linked.approved ? 'lime' : 'sun'} label={linked.status === 'rejected' ? 'Rejected — contact an admin' : linked.approved ? 'Verified' : platform.hint ? 'Waiting for approval' : 'Not verified'} /> : null}
         {!editing ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`${linked ? 'Edit' : 'Link'} ${PLATFORM_NAMES[platform.id]}`} hitSlop={12} onPress={() => setEditing(true)}>
             <Text style={common.link}>{linked ? 'Edit' : 'Link'}</Text>
