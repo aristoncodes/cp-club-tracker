@@ -64,6 +64,7 @@ learnRoutes.get('/learn/topic/:id', async (c) => {
 });
 
 const PAGE = 30;
+const MAX_PAGE = 1000;
 const solvedBy = 'EXISTS (SELECT 1 FROM solves s WHERE s.user_id = ?1 AND s.platform = p.platform AND s.problem_id = p.problem_id)';
 const essential = 'EXISTS (SELECT 1 FROM problem_topics t WHERE t.essential = 1 AND t.platform = p.platform AND t.problem_id = p.problem_id)';
 const inAssignment = 'EXISTS (SELECT 1 FROM assignment_problems ap WHERE ap.assignment_id IN (SELECT value FROM json_each(?2)) AND ap.platform = p.platform AND ap.problem_id = p.problem_id)';
@@ -110,8 +111,10 @@ learnRoutes.get('/learn/problems', async (c) => {
   const db = c.env.DB;
   const filter = problemFilter(q, user.id, await openAssignmentIds(db, user.id, Math.floor(Date.now() / 1000)), forYou(user.cfRating).anchor);
   // The seed keeps a shuffle stable from page to page.
-  const order = q.sort === 'shuffle' ? `((p.rowid + ${Math.floor(filter.number('seed') ?? 1)}) * 2654435761) % 4294967296` : (SORTS[q.sort ?? ''] ?? SORTS.foryou);
-  const page = Math.max(0, Math.floor(filter.number('page') ?? 0));
+  // Both come from the URL as text, so they are clamped to whole numbers SQL can take.
+  const seed = Math.abs(Math.floor(filter.number('seed') ?? 1)) % 1_000_000;
+  const order = q.sort === 'shuffle' ? `((p.rowid + ${seed}) * 2654435761) % 4294967296` : (SORTS[q.sort ?? ''] ?? SORTS.foryou);
+  const page = Math.min(MAX_PAGE, Math.max(0, Math.floor(filter.number('page') ?? 0)));
   const from = `FROM problems p WHERE ${filter.where}`;
   const [count, rows] = await db.batch<Record<string, unknown>>([
     db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...filter.binds),

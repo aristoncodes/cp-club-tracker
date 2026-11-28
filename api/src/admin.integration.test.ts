@@ -720,6 +720,8 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(await ids('assignment=1')).toEqual(['QV3']);
     expect((await find('assignment=1')).items[0].assignment).toBe(1);
     expect((await call(OTHER, '/learn/problems?assignment=1')).json.total).toBe(0);
+    // Out-of-range paging and seeds from the URL give an empty or shuffled page, never an error.
+    for (const query of ['page=1e400', 'page=-5', 'sort=shuffle&seed=1e400', 'sort=shuffle&seed=-3', 'min=abc']) expect((await call(ME, `/learn/problems?topic=tv&${query}`)).status, query).toBe(200);
     // Counts for the pills: a rating of 1487 is on L3 (1400–1700); L3 essentials not yet solved are V1 and V3.
     expect((await call(ME, '/learn/picks')).json).toMatchObject({ ladder: 3, min: 1400, max: 1700, essentialsLeft: 2, inAssignment: 1 });
     sql(`DELETE FROM assignment_problems WHERE assignment_id IN (9701, 9702); DELETE FROM assignments WHERE id IN (9701, 9702); DELETE FROM group_members WHERE group_id = 970; DELETE FROM groups WHERE id = 970;
