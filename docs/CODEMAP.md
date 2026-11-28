@@ -107,7 +107,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 
 - `app/_layout.tsx`: root, fonts, notification routing (`pushPath` maps old and new web paths to screens). `app/(tabs)/`: five tabs `index` (Home), `learn` (empty state until Phase G), `practice` (Assignments · Daily · Upsolves · Saved), `compete` (Contests · Duels · Virtuals), `leaderboard` (Board: Rankings · Feed · Badges). Each takes a `section` param to open a section.
 - Pushed screens in `app/`: `profile`, `user/[id]`, `settings`, `reason`, `announcements`, `badges`, `recap`, `duel/new`, `duel/[id]`, `virtual/[id]`, `login`, `signup`.
-- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `duel-cards.tsx`, `badge-tile.tsx`, `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`. Tokens: `theme.ts`.
+- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `duel-cards.tsx`, `badge-tile.tsx`, `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`, `log-sheet.tsx` (Log a problem bottom sheet). Tokens: `theme.ts`.
 
 ## Things that are easy to get wrong
 

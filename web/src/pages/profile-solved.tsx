@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { foundText, JUDGES, judgeName, type Found } from 'shared/judges';
+import { foundText, JUDGES, judgeName, LOGGED_JUDGES, normaliseProblemLink, type Found } from 'shared/judges';
 import { istDate } from 'shared/time';
 import { api, download } from '../api';
 import { Button, ErrorText, inputClass, RatingChip, useLoad } from '../ui';
@@ -27,12 +27,92 @@ const NOTE =
 
 export const counterLabel = (id: string) => (id === 'logged' ? 'Logged by you' : judgeName(id));
 
+function LogProblem({ row, onClose, onSaved }: { row: SolvedRow | null; onClose: () => void; onSaved: () => void }) {
+  const [form, setForm] = useState({
+    url: row?.url ?? '',
+    judge: row && row.judge in LOGGED_JUDGES ? row.judge : 'usaco',
+    name: row?.name ?? '',
+    date: istDate(row?.solvedAt ?? Date.now() / 1000),
+    rating: row?.rating ? String(row.rating) : '',
+    topics: row?.topics.join(', ') ?? '',
+    solutionUrl: row?.solutionUrl ?? '',
+  });
+  const [error, setError] = useState('');
+  const link = form.url.trim() ? normaliseProblemLink(form.url) : null;
+  const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
+  const save = () => {
+    const body = {
+      url: form.url,
+      judge: form.judge,
+      name: form.name,
+      date: form.date,
+      rating: form.rating ? Number(form.rating) : null,
+      topics: form.topics.split(',').map((t) => t.trim()).filter(Boolean),
+      solutionUrl: form.solutionUrl,
+    };
+    // Left empty on a new problem, rating and topics are filled in from the problems we know.
+    if (!row && !body.topics.length) delete (body as Partial<typeof body>).topics;
+    if (!row && body.rating === null) delete (body as Partial<typeof body>).rating;
+    (row?.loggedId ? api(`/me/logged/${row.loggedId}`, 'PATCH', body) : api('/me/logged', 'POST', body)).then(onSaved).catch((err: Error) => setError(err.message));
+  };
+  const label = 'flex flex-col gap-1 text-xs font-bold text-muted';
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <div role="dialog" aria-label="Log a problem" onClick={(e) => e.stopPropagation()} className="flex max-h-full w-[520px] max-w-full flex-col gap-4 overflow-y-auto rounded-[22px] border border-line bg-card p-6">
+        <div>
+          <h2 className="display text-[22px]">{row ? 'Edit problem' : 'Log a problem'}</h2>
+          <p className="text-sm text-muted">For problems on sites we don't sync. They stay in your record and don't give points.</p>
+        </div>
+        <label className={label}>Problem link
+          <input className={inputClass} value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder="Paste the problem link" />
+        </label>
+        {link && <p className="text-sm"><span className="rounded-full bg-lime-tint px-3 py-1 font-bold text-lime">{judgeName(link.judge)}{link.problemId ? ` · ${link.problemId}` : ''}</span></p>}
+        {!link && (
+          <label className={label}>Judge
+            <select className={inputClass} value={form.judge} onChange={(e) => set({ judge: e.target.value })}>
+              {Object.entries(LOGGED_JUDGES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </label>
+        )}
+        {!link?.problemId && (
+          <label className={label}>Problem name
+            <input className={inputClass} value={form.name} onChange={(e) => set({ name: e.target.value })} />
+          </label>
+        )}
+        <label className={label}>Date solved
+          <input type="date" className={inputClass} value={form.date} max={istDate(Date.now() / 1000)} onChange={(e) => set({ date: e.target.value })} />
+        </label>
+        <details className="flex flex-col gap-3">
+          <summary className="cursor-pointer text-sm font-bold text-muted">More (optional)</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <label className={label}>Rating
+              <input className={inputClass} inputMode="numeric" value={form.rating} onChange={(e) => set({ rating: e.target.value.replace(/\D/g, '') })} />
+            </label>
+            <label className={label}>Topics, separated by commas
+              <input className={inputClass} value={form.topics} onChange={(e) => set({ topics: e.target.value })} />
+            </label>
+            <label className={label}>Solution link
+              <input className={inputClass} value={form.solutionUrl} onChange={(e) => set({ solutionUrl: e.target.value })} />
+            </label>
+          </div>
+        </details>
+        {error && <p className="text-sm text-pink-text">{error}</p>}
+        <div className="flex items-center gap-3">
+          <Button onClick={save}>Save</Button>
+          <button className="cursor-pointer font-bold text-muted hover:text-text" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ProfileSolved({ id }: { id: string }) {
   const [filter, setFilter] = useState({ platform: '', q: '', rating: '', topic: '', sort: 'new', page: 1 });
   const search = new URLSearchParams(Object.entries(filter).map(([k, v]) => [k, String(v)]).filter(([, v]) => v && v !== '1'));
-  const { data, error } = useLoad(() => api<Solved>(`/users/${id}/solved?${search}`), [id, search.toString()]);
+  const { data, error, reload } = useLoad(() => api<Solved>(`/users/${id}/solved?${search}`), [id, search.toString()]);
   const set = (change: Partial<typeof filter>) => setFilter({ ...filter, page: 1, ...change });
   const [failed, setFailed] = useState('');
+  const [editing, setEditing] = useState<SolvedRow | 'new' | null>(null);
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!data) return null;
@@ -43,8 +123,9 @@ export function ProfileSolved({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-4">
       {own && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={() => download(`/me/solved.csv?${search}`, 'problems-solved.csv').catch((err: Error) => setFailed(err.message))}>Download CSV</Button>
+          <Button onClick={() => setEditing('new')}>Log a problem</Button>
         </div>
       )}
       {failed && <ErrorText>{failed}</ErrorText>}
@@ -86,7 +167,7 @@ export function ProfileSolved({ id }: { id: string }) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] border-separate border-spacing-y-1.5 text-left">
             <thead className="text-xs text-muted">
-              <tr>{['Problem', 'Judge', 'Rating', 'Topics', 'Solved', 'Points'].map((h) => <th key={h} className="px-3 font-bold">{h}</th>)}</tr>
+              <tr>{['Problem', 'Judge', 'Rating', 'Topics', 'Solved', 'Points', ''].map((h) => <th key={h} className="px-3 font-bold">{h}</th>)}</tr>
             </thead>
             <tbody>
               {data.rows.map((row) => (
@@ -102,7 +183,18 @@ export function ProfileSolved({ id }: { id: string }) {
                     {istDate(row.solvedAt)}
                     <span className="block text-[11px] text-muted">{foundText(row.found, row.judge, own)}</span>
                   </td>
-                  <td className={`num rounded-r-2xl px-3 ${row.points ? 'text-lime' : 'text-muted'}`}>{row.points ? `+${row.points}` : 0}</td>
+                  <td className={`num px-3 ${row.points ? 'text-lime' : 'text-muted'}`}>{row.points ? `+${row.points}` : 0}</td>
+                  <td className="rounded-r-2xl px-3">
+                    {own && row.loggedId && (
+                      <details className="relative">
+                        <summary aria-label="Actions" className="cursor-pointer list-none px-2 font-bold text-muted">⋯</summary>
+                        <div className="absolute right-0 z-10 flex flex-col rounded-2xl border border-line bg-card p-1">
+                          <button className="cursor-pointer rounded-xl px-4 py-2 text-left font-bold hover:bg-card-2" onClick={() => setEditing(row)}>Edit</button>
+                          <button className="cursor-pointer rounded-xl px-4 py-2 text-left font-bold text-pink-text hover:bg-card-2" onClick={() => window.confirm('Remove from your record?') && api(`/me/logged/${row.loggedId}`, 'DELETE').then(reload).catch((err: Error) => setFailed(err.message))}>Delete</button>
+                        </div>
+                      </details>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -119,6 +211,7 @@ export function ProfileSolved({ id }: { id: string }) {
         </span>
       </div>
       <p className="text-xs text-muted">{NOTE}</p>
+      {editing && <LogProblem row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} />}
     </div>
   );
 }
