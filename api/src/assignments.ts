@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { judgeName } from 'shared/judges';
 import type { Settings } from 'shared/settings';
-import { formatIST, istDateStart, periodStart } from 'shared/time';
+import { formatIST, istDateStart, istDay, periodStart } from 'shared/time';
 import type { AssignmentSync, IngestAssignment } from 'shared/types';
+import { inExamWeek } from './admin-jobs';
 import { adminWrite } from './admin-write';
-import type { AppEnv, Bindings } from './auth';
+import { requireUser, type AppEnv, type Bindings } from './auth';
 import { loadGroups } from './coach';
 import { dispatchWorkflow } from './cron';
 import { pushUsers } from './push';
@@ -12,6 +13,8 @@ import { getSettings } from './settings';
 
 const DAY = 86400;
 const HOUR = 3600;
+const PAST_SHOWN = 10;
+const FEED_ASSIGNMENT_DAYS = 30;
 
 // The last day of the deadline counts in full, so due_at is the IST midnight that ends it.
 const defaultDue = (now: number, settings: Settings) => (settings.assignment_default_due ? periodStart('day', now) + (settings.assignment_default_days + 1) * DAY : null);
@@ -297,3 +300,154 @@ coachAssignmentRoutes.post('/sync', async (c) => {
   }
   return c.json({ ok: true });
 });
+
+// The bonus for each new scored solve: the best bonus among open assignments whose group has the member, that contain the problem, and that arrived at or before the solve and were not yet due.
+// Older solves tick a problem off but get none. Key: `${userId}:${platform}:${problemId}`.
+export async function assignmentBonuses(db: D1Database, solves: { userId: number; platform: string; problemId: string; solvedAt: number }[], now: number): Promise<Map<string, number>> {
+  const bonuses = new Map<string, number>();
+  if (!solves.length) return bonuses;
+  const { results } = await db
+    .prepare(
+      `SELECT a.group_id AS groupId, a.bonus, a.arrived_at AS arrivedAt, a.due_at AS dueAt, ap.platform || ':' || ap.problem_id AS key
+       FROM assignments a JOIN assignment_problems ap ON ap.assignment_id = a.id
+       WHERE a.hidden = 0 AND a.bonus > 0 AND ap.platform || ':' || ap.problem_id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(JSON.stringify([...new Set(solves.map((s) => `${s.platform}:${s.problemId}`))]))
+    .all<{ groupId: number; bonus: number; arrivedAt: number; dueAt: number | null; key: string }>();
+  if (!results.length) return bonuses;
+  const groups = await loadGroups(db, now);
+  for (const solve of solves) {
+    const key = `${solve.platform}:${solve.problemId}`;
+    const best = Math.max(0, ...results.filter((a) => a.key === key && a.arrivedAt <= solve.solvedAt && (a.dueAt === null || solve.solvedAt < a.dueAt) && groups.find((g) => g.id === a.groupId)?.memberIds.includes(solve.userId)).map((a) => a.bonus));
+    if (best > 0) bonuses.set(`${solve.userId}:${key}`, best);
+  }
+  return bonuses;
+}
+
+type MemberProblem = { platform: string; problemId: string; name: string; url: string | null; rating: number | null; manual: boolean; done: boolean; bonusEarned: number };
+
+export const assignmentRoutes = new Hono<AppEnv>();
+assignmentRoutes.use(requireUser);
+
+// Open and past assignments for the groups the member is in. Progress is joined from solves and logged problems on every call.
+assignmentRoutes.get('/', async (c) => {
+  const db = c.env.DB;
+  const userId = c.get('user').id;
+  const now = clock();
+  const [groups, settings] = await Promise.all([loadGroups(db, now), getSettings(db, now)]);
+  const mine = groups.filter((g) => g.memberIds.includes(userId));
+  const [list, sync] = await db.batch<Record<string, any>>([
+    db
+      .prepare('SELECT id, title, group_id AS groupId, due_at AS dueAt, bonus, arrived_at AS arrivedAt FROM assignments WHERE hidden = 0 AND group_id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(mine.map((g) => g.id))),
+    db.prepare('SELECT MAX(finished_at) AS at FROM cpladder_syncs WHERE ok = 1'),
+  ]);
+  const ids = list.results.map((a) => a.id);
+  const [problems, mineDone] = await db.batch<Record<string, any>>([
+    db
+      .prepare(
+        `SELECT ap.assignment_id AS assignmentId, ap.platform, ap.problem_id AS problemId, ap.manual, COALESCE(p.name, ap.problem_id) AS name, p.url, COALESCE(p.rating, p.est_rating) AS rating
+         FROM assignment_problems ap LEFT JOIN problems p ON p.platform = ap.platform AND p.problem_id = ap.problem_id
+         WHERE ap.assignment_id IN (SELECT value FROM json_each(?)) ORDER BY ap.assignment_id, ap.position`,
+      )
+      .bind(JSON.stringify(ids)),
+    db.prepare(`SELECT assignmentId, key, bonus FROM (${DONE}) WHERE userId = ?2`).bind(JSON.stringify(ids), userId),
+  ]);
+  const counts = await doneCounts(db, ids);
+  const cards = list.results.map((a) => {
+    const group = mine.find((g) => g.id === a.groupId)!;
+    const rows: MemberProblem[] = problems.results
+      .filter((p) => p.assignmentId === a.id)
+      .map((p) => {
+        const done = mineDone.results.find((d) => d.assignmentId === a.id && d.key === `${p.platform}:${p.problemId}`);
+        return { platform: p.platform, problemId: p.problemId, name: p.name, url: p.url, rating: p.rating, manual: !!p.manual, done: !!done, bonusEarned: done?.bonus ?? 0 };
+      });
+    return {
+      id: a.id,
+      title: a.title,
+      group: group.name,
+      dueAt: a.dueAt,
+      bonus: a.bonus,
+      done: rows.filter((p) => p.done).length,
+      total: rows.length,
+      finished: finishedCount(counts, a.id, group.memberIds, rows.length),
+      members: group.memberIds.length,
+      problems: rows,
+    };
+  });
+  const isOpen = (a: { dueAt: number | null }) => a.dueAt === null || a.dueAt > now;
+  return c.json({
+    syncedAt: sync.results[0]?.at ?? null,
+    home: !!settings.assignment_home,
+    open: cards.filter(isOpen).sort((x, y) => (x.dueAt ?? Infinity) - (y.dueAt ?? Infinity)),
+    past: cards
+      .filter((a) => !isOpen(a))
+      .sort((x, y) => y.dueAt! - x.dueAt!)
+      .slice(0, PAST_SHOWN)
+      .map(({ id, title, dueAt, done, total }) => ({ id, title, dueAt, done, total })),
+  });
+});
+
+// The open assignment this member can see that has a problem in the topic, for the chip on its Learn page.
+export async function topicAssignment(db: D1Database, userId: number, topic: string, now: number): Promise<{ id: number; title: string } | null> {
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT a.id, a.title, a.group_id AS groupId FROM assignments a JOIN assignment_problems ap ON ap.assignment_id = a.id
+       JOIN problem_topics pt ON pt.platform = ap.platform AND pt.problem_id = ap.problem_id AND pt.topic_id = ?1
+       WHERE a.hidden = 0 AND (a.due_at IS NULL OR a.due_at > ?2) ORDER BY a.arrived_at DESC`,
+    )
+    .bind(topic, now)
+    .all<{ id: number; title: string; groupId: number }>();
+  if (!results.length) return null;
+  const groups = await loadGroups(db, now);
+  const found = results.find((a) => groups.find((g) => g.id === a.groupId)?.memberIds.includes(userId));
+  return found ? { id: found.id, title: found.title } : null;
+}
+
+// Finished assignments for the feed: members who have done every problem, dated by their last problem (not before the assignment arrived).
+export async function finishedAssignments(db: D1Database, before: number, now: number): Promise<{ userId: number; name: string; username: string | null; title: string; id: number; at: number }[]> {
+  const { results: recent } = await db.prepare('SELECT id, title, arrived_at AS arrivedAt, (SELECT COUNT(*) FROM assignment_problems WHERE assignment_id = assignments.id) AS total FROM assignments WHERE hidden = 0 AND arrived_at > ?').bind(now - FEED_ASSIGNMENT_DAYS * DAY).all<{ id: number; title: string; arrivedAt: number; total: number }>();
+  if (!recent.length) return [];
+  const { results } = await db
+    .prepare(`SELECT d.assignmentId, d.userId, COUNT(DISTINCT d.key) AS done, MAX(d.at) AS at, u.name, u.username FROM (${DONE}) d JOIN users u ON u.id = d.userId WHERE u.active = 1 GROUP BY d.assignmentId, d.userId`)
+    .bind(JSON.stringify(recent.map((a) => a.id)))
+    .all<{ assignmentId: number; userId: number; done: number; at: number; name: string; username: string | null }>();
+  return results.flatMap((r) => {
+    const a = recent.find((x) => x.id === r.assignmentId)!;
+    const at = Math.max(r.at, a.arrivedAt);
+    return a.total > 0 && r.done >= a.total && at < before ? [{ userId: r.userId, name: r.name, username: r.username, title: a.title, id: a.id, at }] : [];
+  });
+}
+
+// At the reminder time each day: 2 days before the deadline, and on its last day, to members of the group with problems left.
+export async function sendAssignmentReminders(env: Bindings, now: number, settings: Settings): Promise<void> {
+  if (!settings.assignment_reminders || Math.floor((now - periodStart('day', now)) / 60) !== settings.assignment_reminder_minute) return;
+  const db = env.DB;
+  const { results } = await db
+    .prepare('SELECT id, title, group_id AS groupId, due_at AS dueAt, reminders_sent AS sent FROM assignments WHERE hidden = 0 AND sent_at IS NOT NULL AND due_at > ?')
+    .bind(now)
+    .all<{ id: number; title: string; groupId: number; dueAt: number; sent: number }>();
+  const due = results.flatMap((a) => {
+    const daysLeft = istDay(a.dueAt - 1) - istDay(now);
+    const bit = daysLeft === settings.assignment_reminder_days ? 1 : daysLeft === 0 ? 2 : 0;
+    return bit && !(a.sent & bit) ? [{ ...a, bit, daysLeft }] : [];
+  });
+  if (!due.length) return;
+  const [groups, counts, { results: totals }] = await Promise.all([
+    loadGroups(db, now),
+    doneCounts(db, due.map((a) => a.id)),
+    db.prepare('SELECT assignment_id AS id, COUNT(*) AS n FROM assignment_problems WHERE assignment_id IN (SELECT value FROM json_each(?)) GROUP BY assignment_id').bind(JSON.stringify(due.map((a) => a.id))).all<{ id: number; n: number }>(),
+  ]);
+  for (const a of due) {
+    const claimed = await db.prepare('UPDATE assignments SET reminders_sent = reminders_sent | ?1 WHERE id = ?2 AND reminders_sent & ?1 = 0 RETURNING id').bind(a.bit, a.id).first();
+    if (!claimed) continue;
+    const total = totals.find((t) => t.id === a.id)?.n ?? 0;
+    const members = groups.find((g) => g.id === a.groupId)?.memberIds ?? [];
+    const { results: resting } = await db.prepare(`SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?)) AND COALESCE(batch_year, 0) NOT IN (${inExamWeek('mute_practice', now)})`).bind(JSON.stringify(members)).all<{ id: number }>();
+    const messages = resting.flatMap(({ id: userId }) => {
+      const left = total - (counts.find((r) => r.assignmentId === a.id && r.userId === userId)?.done ?? 0);
+      return left > 0 ? [{ userId, title: a.daysLeft === 0 ? 'Due today' : `Due in ${a.daysLeft} days`, body: `${a.title} · ${left} left`, data: { path: '/practice' } }] : [];
+    });
+    await pushUsers(env, `assignment_reminder_${a.id}_${a.bit}`, messages, { preference: 'notify_assignments' });
+  }
+}

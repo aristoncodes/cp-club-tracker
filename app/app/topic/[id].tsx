@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LADDERS, topicState, type Resource } from 'shared/learn';
@@ -7,7 +7,7 @@ import { Mark, openTopic, ProblemRow, Stars, useLearn, type TopicProblem } from 
 import { Avatar, common, ScreenHeader } from '../../lib/ui';
 import { theme } from '../../theme';
 
-type TopicData = { problems: TopicProblem[]; finishers: { count: number; people: { id: number; name: string; username: string | null }[] } };
+type TopicData = { assignment: { id: number; title: string } | null; problems: TopicProblem[]; finishers: { count: number; people: { id: number; name: string; username: string | null }[] } };
 
 const SHOWN = 30;
 const tag = (r: Resource) => (r.kind === 'book' ? 'Book' : r.stars >= 4 ? 'Start here' : r.kind[0].toUpperCase() + r.kind.slice(1));
@@ -43,6 +43,7 @@ export default function Topic() {
         <>
           <Text style={common.title}>{topic.title}</Text>
           <Text style={common.muted}><Stars n={topic.stars} />{topic.stars >= 4 ? ' Must-know' : ''} · {LADDERS[topic.ladder].code} · learn at {topic.minRating || LADDERS[topic.ladder].target || 'any rating'}</Text>
+          {data?.assignment ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/practice', params: { section: 'assignments' } })}><Text style={common.link}>In your coach's assignment</Text></Pressable> : null}
           <View style={common.card}>
             <Text style={common.heading}>1 · Read</Text>
             {resources.length ? resources.map((r) => (

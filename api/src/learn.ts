@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { ladderFor, type TopicProgress } from 'shared/learn';
+import { topicAssignment } from './assignments';
 import { requireUser, type AppEnv } from './auth';
 
 const FINISHERS_SHOWN = 8;
@@ -56,7 +57,7 @@ learnRoutes.get('/learn/topic/:id', async (c) => {
       )
       .bind(topic),
   ]);
-  return c.json({ problems: problems.results, finishers: { count: finishers.results.length, people: finishers.results.slice(0, FINISHERS_SHOWN) } });
+  return c.json({ problems: problems.results, finishers: { count: finishers.results.length, people: finishers.results.slice(0, FINISHERS_SHOWN) }, assignment: await topicAssignment(db, userId, topic, Math.floor(Date.now() / 1000)) });
 });
 
 const PAGE = 30;

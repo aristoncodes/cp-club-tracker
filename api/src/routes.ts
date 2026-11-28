@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { CHALLENGE_MIN_RATING, CHALLENGE_TARGET } from 'shared/scoring';
 import { IST_OFFSET, istDay, periodStart, solveStreak } from 'shared/time';
 import type { Period } from 'shared/types';
+import { finishedAssignments } from './assignments';
 import { canFinishOnboarding, handleFromInput, normalizeUsername, usernameError } from './accounts';
 import { requireUser, type AppEnv } from './auth';
 import { pushUsers } from './push';
@@ -515,7 +516,8 @@ studentRoutes.get('/feed', async (c) => {
     const text = duelFeedText(row);
     return { kind: 'duel', id: row.id, userId: row.winnerId ?? row.aId, solvedAt: row.finishedAt, text, name: '', username: null, platform: 'cf', problemId: `duel-${row.id}`, problemName: text, url: null, tags: [], rp: row.rating ?? 0, points: 0, live: 0 };
   });
-  return c.json([...solveItems, ...duelItems].sort((x, y) => y.solvedAt - x.solvedAt).slice(0, FEED_SIZE));
+  const assignmentItems = (await finishedAssignments(db, before, Math.floor(Date.now() / 1000))).map((a) => ({ kind: 'assignment', userId: a.userId, solvedAt: a.at, text: a.title, name: a.name, username: a.username, platform: 'cf', problemId: `assignment-${a.id}-${a.userId}`, problemName: a.title, url: null, tags: [], rp: 0, points: 0, live: 0 }));
+  return c.json([...solveItems, ...duelItems, ...assignmentItems].sort((x, y) => y.solvedAt - x.solvedAt).slice(0, FEED_SIZE));
 });
 
 // A profile is looked up by id or by username; usernames always contain a letter.

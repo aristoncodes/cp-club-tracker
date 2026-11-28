@@ -730,7 +730,7 @@ describe('assignments', { timeout: 120_000 }, () => {
   const post = async (body: unknown) => (await fetch(`${BASE}/api/ingest/assignments`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(body) })).json() as Promise<Record<string, number>>;
   const sync = (assignments: unknown[]) => post({ startedAt: Math.floor(Date.now() / 1000), assignments });
   const idOf = (externalId: string) => query<{ id: number }>(`SELECT id FROM assignments WHERE external_id = '${externalId}'`)[0].id;
-  const row = (externalId: string) => query<{ id: number; title: string; group_id: number; flagged: string | null; hidden: number; sent_at: number | null; due_at: number | null; bonus: number }>(`SELECT * FROM assignments WHERE external_id = '${externalId}'`)[0];
+  const row = (externalId: string) => query<{ id: number; title: string; group_id: number; flagged: string | null; hidden: number; sent_at: number | null; due_at: number | null; bonus: number; arrived_at: number }>(`SELECT * FROM assignments WHERE external_id = '${externalId}'`)[0];
   const countProblems = (externalId: string) => query<{ n: number }>(`SELECT COUNT(*) AS n FROM assignment_problems WHERE assignment_id = ${idOf(externalId)}`)[0].n;
   const pushedTo = (type: string) => query<{ user_id: number }>(`SELECT user_id FROM push_log WHERE type = '${type}' ORDER BY user_id`).map((r) => r.user_id);
   const later = () => tick(Math.floor(Date.now() / 1000) + 400);
@@ -854,5 +854,75 @@ describe('assignments', { timeout: 120_000 }, () => {
     const usaco = { ...making('ext-e', 'Manual one', 0, 0), problems: [{ platform: 'usaco', problemId: 'usaco-1', name: 'Haybales', url: 'https://usaco.org/x', estRating: null, confidence: null, manual: true }] };
     await sync([making('ext-a', 'DP (renamed)', 0, 34), making('ext-b', 'Short set', 0, 5), making('ext-c', 'Fresh one', 5, 9), making('ext-d', 'No deadline', 9, 11), usaco]);
     expect((await list()).manual).toEqual([{ id: idOf('ext-e'), title: 'Manual one', problems: ['Haybales'] }]);
+  });
+
+  it('71. a solve after arrival gets the bonus once and older solves only tick off; lists, chip, feed and reminders reach the right members', async () => {
+    const EVE = 204;
+    const cf = (id: string) => ({ platform: 'cf', problemId: id, name: `Problem ${id}`, url: `https://codeforces.com/problemset/problem/${id.slice(0, 4)}/A`, estRating: 1000, confidence: 'official' as const, manual: false });
+    const usaco = { platform: 'usaco', problemId: 'usaco-7', name: 'Haybales 7', url: 'https://usaco.org/p7', estRating: null, confidence: null, manual: true };
+    const four = { externalId: 'ext-f', title: 'Four', problems: [cf('7001A'), cf('7002A'), cf('7003A'), usaco] };
+    const second = { externalId: 'ext-g', title: 'Second', problems: [cf('7002A')] };
+    const older = { externalId: 'ext-h', title: 'Old one', problems: [cf('7004A')] };
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES (${EVE}, 'eve@asg.dev', 'Eve', 'asg_eve', ${OTHER_BATCH}, 'student', 1200, 'done', 1);
+      INSERT INTO group_members (group_id, user_id) VALUES (${TEAM}, ${EVE});
+      INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${AMY}, 'cf', 'asg_h_amy', 1, 'approved', 1), (${BOB}, 'cf', 'asg_h_bob', 1, 'approved', 1), (${DAN}, 'cf', 'asg_h_dan', 1, 'approved', 1)`);
+    await sync([four, second, older]);
+    const [fourId, secondId, oldId] = [idOf('ext-f'), idOf('ext-g'), idOf('ext-h')];
+    for (const [id, body] of [[fourId, { groupId: TEAM }], [secondId, { groupId: TEAM, bonus: 5 }], [oldId, { groupId: TEAM, dueDate: '2020-01-01' }]] as const) expect((await call(ADMIN, `/admin/coach/assignments/${id}`, 'PATCH', body)).status).toBe(200);
+
+    // Solves: AMY's was before the assignment arrived, BOB's after; DAN is not in the group; 7002A is in two assignments (3 and 5); 7004A is past its deadline.
+    const arrived = row('ext-f').arrived_at;
+    await ingest('/solves', [solve('asg_h_amy', '7001A', arrived - 3600), solve('asg_h_bob', '7001A', arrived + 1), solve('asg_h_dan', '7001A', arrived + 1), solve('asg_h_bob', '7002A', arrived + 1), solve('asg_h_bob', '7004A', arrived + 1)]);
+    const stored = (user: number, problem: string) => query<{ assignment_bonus: number; points: number }>(`SELECT assignment_bonus, points FROM solves WHERE user_id = ${user} AND problem_id = '${problem}'`)[0];
+    expect(stored(AMY, '7001A').assignment_bonus).toBe(0);
+    expect(stored(BOB, '7001A').assignment_bonus).toBe(3);
+    expect(stored(BOB, '7001A').points - stored(AMY, '7001A').points).toBe(3);
+    expect(stored(DAN, '7001A').assignment_bonus).toBe(0);
+    expect(stored(BOB, '7002A').assignment_bonus).toBe(5);
+    expect(stored(BOB, '7004A').assignment_bonus).toBe(0);
+
+    // The member's list: ticked problems, earned bonus, "N of M finished"; a manual problem is ticked by logging it.
+    const mine = async (user: number) => (await call(user, '/practice/assignments')).json;
+    const card = (json: { open: { title: string }[] }, title: string) => json.open.find((a) => a.title === title) as any;
+    let view = await mine(BOB);
+    expect(card(view, 'Four')).toMatchObject({ group: 'Team', bonus: 3, done: 2, total: 4, finished: 0, members: 3 });
+    expect(card(view, 'Four').problems.map((p: { problemId: string; done: boolean; bonusEarned: number; manual: boolean }) => [p.problemId, p.done, p.bonusEarned, p.manual])).toEqual([['7001A', true, 3, false], ['7002A', true, 5, false], ['7003A', false, 0, false], ['usaco-7', false, 0, true]]);
+    expect(view.past).toEqual([expect.objectContaining({ title: 'Old one', done: 1, total: 1 })]);
+    expect(view.home).toBe(true);
+    expect(view.syncedAt).toBeGreaterThan(0);
+    expect(card(await mine(AMY), 'Four')).toMatchObject({ done: 1 });
+    expect((await mine(DAN)).open).toEqual([]);
+    expect((await call(BOB, '/me/logged', 'POST', { url: 'https://usaco.org/p7', name: 'Haybales 7', date: istDate(NOW) })).status).toBe(201);
+    expect(card(await mine(BOB), 'Four')).toMatchObject({ done: 3 });
+    await ingest('/solves', [solve('asg_h_bob', '7003A', arrived + 2)]);
+    view = await mine(BOB);
+    expect(card(view, 'Four')).toMatchObject({ done: 4, finished: 1, members: 3 });
+    expect(stored(BOB, '7003A').assignment_bonus).toBe(3);
+
+    // The feed, the Learn chip and the Home card follow.
+    const finished = ((await call(BOB, '/feed')).json as { kind: string; userId: number; text?: string }[]).find((item) => item.kind === 'assignment');
+    expect(finished).toMatchObject({ userId: BOB, text: 'Four' });
+    sql(`INSERT INTO problem_topics (platform, problem_id, topic_id, essential) VALUES ('cf', '7003A', 'tp71', 1)`);
+    expect((await call(AMY, '/learn/topic/tp71')).json.assignment).toMatchObject({ title: 'Four' });
+    expect((await call(DAN, '/learn/topic/tp71')).json.assignment).toBeNull();
+
+    // Reminders: 2 days before and on the last day at 20:00 IST, only to members with problems left and not in an exam week. EVE is in one.
+    const week = (await call(ADMIN, '/admin/exam-weeks', 'POST', { name: 'Asg exams', from: NOW - DAY, to: NOW + 2 * DAY, batches: [OTHER_BATCH] })).json;
+    sql(`UPDATE assignments SET due_at = ${TODAY_START + 3 * DAY}, sent_at = 1 WHERE id = ${fourId}`);
+    await tick(istMinuteAt(1200));
+    expect(pushedTo(`assignment_reminder_${fourId}_1`)).toEqual([AMY]);
+    sql(`UPDATE assignments SET due_at = ${TODAY_START + DAY} WHERE id = ${fourId}`);
+    await tick(istMinuteAt(1200));
+    expect(pushedTo(`assignment_reminder_${fourId}_2`)).toEqual([AMY]);
+    await tick(istMinuteAt(1200));
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM push_log WHERE type LIKE 'assignment_reminder_${fourId}_%'`)[0].n).toBe(2);
+    expect((await call(ADMIN, `/admin/exam-weeks/${week.id}`, 'DELETE')).status).toBe(200);
+
+    // Gone from CP Ladder it disappears; a removed problem goes but the bonus already earned stays.
+    await sync([second, older]);
+    expect((await mine(BOB)).open.map((a: { title: string }) => a.title)).toEqual(['Second']);
+    await sync([{ ...four, problems: four.problems.slice(1) }, second, older]);
+    expect(card(await mine(BOB), 'Four')).toMatchObject({ total: 3, done: 3 });
+    expect(stored(BOB, '7001A').assignment_bonus).toBe(3);
   });
 });

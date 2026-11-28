@@ -7,7 +7,7 @@ import { api } from './api';
 import { Avatar, Rating } from './ui';
 
 type FeedItem = {
-  kind: 'solve' | 'duel';
+  kind: 'solve' | 'duel' | 'assignment';
   id?: number;
   text?: string;
   userId: number;
@@ -83,7 +83,15 @@ export function FeedPanel() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}
         onEndReached={loadMore}
         ListEmptyComponent={refreshing ? undefined : <Text style={styles.muted}>No solves yet. Be the first on the board.</Text>}
-        renderItem={({ item }) => item.kind === 'duel' ? (
+        renderItem={({ item }) => item.kind === 'assignment' ? (
+          <Pressable style={styles.row} onPress={() => router.push({ pathname: '/user/[id]', params: { id: String(item.userId) } })}>
+            <Avatar userId={item.userId} name={item.name} />
+            <View style={styles.main}>
+              <Text style={styles.line}><Text style={styles.name}>{item.name.split(' ')[0]}</Text> finished an assignment: {item.text}</Text>
+              <Text style={styles.small}>{timeAgo(item.solvedAt, now)}</Text>
+            </View>
+          </Pressable>
+        ) : item.kind === 'duel' ? (
           <Pressable style={styles.row} onPress={() => router.push({ pathname: '/duel/[id]', params: { id: String(item.id) } })}>
             <View style={styles.main}>
               <Text style={styles.line}>{item.text}</Text>

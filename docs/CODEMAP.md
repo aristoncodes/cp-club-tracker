@@ -70,12 +70,12 @@ Current state and what's left: `PROGRESS.md`.
 | `admin-write.ts` | | `adminWrite`: the only way admin routes write |
 | `settings.ts` | | `getSettings` |
 | `solved.ts` | `/users/:id/solved`, `/me/solved.csv`, `/me/logged` | The record: solves and logged problems as one list |
-| `assignments.ts` | `/ingest/assignments` (mounted in `ingest.ts`), `/admin/coach/assignments` (list with sync status and Needs a look, `PATCH` group, deadline and bonus, `PUT switches`, `POST sync`, `GET count`) | `DONE` (the join that says what is done: solves, and logged rows for `manual` problems; progress is never stored), `doneCounts`, `ingestAssignments` (writes only changed rows, records `cpladder_syncs`), `sendNewAssignmentPushes`, `assignmentSyncDue` (06:00 IST sync and its hourly retry) |
+| `assignments.ts` | `/ingest/assignments` (mounted in `ingest.ts`), `/admin/coach/assignments` (list with sync status and Needs a look, `PATCH` group, deadline and bonus, `PUT switches`, `POST sync`, `GET count`), `/practice/assignments` (a member's open and past assignments with progress) | `DONE` (the join that says what is done: solves, and logged rows for `manual` problems; progress is never stored), `doneCounts`, `assignmentBonuses` (used by `insertSolves`), `topicAssignment` (Learn chip), `finishedAssignments` (feed), `sendAssignmentReminders`, `ingestAssignments` (writes only changed rows, records `cpladder_syncs`), `sendNewAssignmentPushes`, `assignmentSyncDue` (06:00 IST sync and its hourly retry) |
 | `cron.ts` | | `runCron` (per-minute dispatcher, writes `cron_runs` last), `contestAction`, tick checks, `dispatchWorkflow`, streak and meal pushes |
 | `verify.ts` | | `startVerify` (random problem), `verifyHandle` (Codeforces check, CodeChef dispatch), `finishCcVerify`, `approveHandle` |
 | `cf-queue.ts` | | `runCfQueue`: the only starter of Worker Codeforces calls; walks handles by minute number, writes `sync_state` once per pass; `refreshRatings` |
 | `cf.ts` | | Codeforces client with the 2 s gap |
-| `records.ts` | | `insertSolves` (points, bonus, history), `finishContest`, `createAttendanceRows` |
+| `records.ts` | | `insertSolves` (points, potd and assignment bonus, history), `finishContest`, `createAttendanceRows` |
 | `push.ts` | | `pushUsers` (preference and per-minute limit; enqueues into `push_queue`), `drainPushQueue` (called from `runCron`) |
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
@@ -114,13 +114,13 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 
 - `app/_layout.tsx`: root, fonts, notification routing (`pushPath` maps old and new web paths to screens). `app/(tabs)/`: five tabs `index` (Home), `learn` (ladders and topic list; topics open the pushed `topic/[id]`), `practice` (Assignments · Daily · Upsolves · Saved), `compete` (Contests · Duels · Virtuals), `leaderboard` (Board: Rankings · Feed · Badges). Each takes a `section` param to open a section.
 - Pushed screens in `app/`: `profile`, `solved` (Problems solved), `user/[id]`, `settings`, `reason`, `announcements`, `badges`, `recap`, `duel/new`, `duel/[id]`, `virtual/[id]`, `login`, `signup`.
-- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `upsolves-panel.tsx` (Practice > Upsolves: next-contest picker, contest sections, defaults sheet), `duel-cards.tsx`, `badge-tile.tsx`, `learn-cards.tsx` (`useLearn`, Home ladder card, marks, problem row with bookmark, Practice › Saved panel), `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`. Tokens: `theme.ts`.
+- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `upsolves-panel.tsx` (Practice > Upsolves: next-contest picker, contest sections, defaults sheet), `duel-cards.tsx`, `badge-tile.tsx`, `assignments-panel.tsx` (Practice › Assignments and the Home Up next card), `learn-cards.tsx` (`useLearn`, Home ladder card, marks, problem row with bookmark, Practice › Saved panel), `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`. Tokens: `theme.ts`.
 
 ## Things that are easy to get wrong
 
 - Only `cf-queue.ts` may start a Codeforces call in the Worker; request handlers record what they want.
 - Duel winners come only from submission data, through `decideDuel`.
-- Points are set once at insert in `insertSolves`, and the problem-of-the-day bonus is part of them.
+- Points are set once at insert in `insertSolves`, and the problem-of-the-day and assignment bonuses are part of them.
 - Web and app have separate UI code, so a screen change usually means both.
 - Admin writes go through `adminWrite`, and thresholds come from `settings`.
 - `eas update` needs the `EXPO_PUBLIC_*` values exported by hand (`SETUP.md`).

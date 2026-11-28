@@ -5,7 +5,7 @@ import { api } from '../api';
 import { Avatar, Button, Card, ErrorText, platformLabel, RatingChip } from '../ui';
 
 type FeedItem = {
-  kind: 'solve' | 'duel';
+  kind: 'solve' | 'duel' | 'assignment';
   id?: number;
   text?: string;
   userId: number;
@@ -56,7 +56,16 @@ export function Feed() {
       {items?.length === 0 && <Card><p className="text-muted">No solves yet. Be the first on the board.</p></Card>}
       {!!items?.length && (
         <Card className="flex flex-col gap-4">
-          {items.map((item) => item.kind === 'duel' ? (
+          {items.map((item) => item.kind === 'assignment' ? (
+            <div key={item.problemId} className="flex items-center gap-3">
+              <Avatar userId={item.userId} name={item.name} />
+              <div className="min-w-0 flex-1">
+                <p><Link to={`/u/${item.userId}`} className="font-bold hover:underline">{item.name}</Link>{item.username ? <span className="handle text-xs text-muted"> @{item.username}</span> : null} finished an assignment: {item.text}</p>
+                <p className="text-xs text-muted">{timeAgo(item.solvedAt, now)}</p>
+              </div>
+              <span className="shrink-0 rounded-full bg-lime px-2 py-0.5 text-xs font-extrabold text-ink">✓</span>
+            </div>
+          ) : item.kind === 'duel' ? (
             <Link key={`duel-${item.id}`} to={`/compete/duel/${item.id}`} className="flex items-center gap-3 hover:underline">
               <span className="num flex size-9 shrink-0 items-center justify-center rounded-full bg-pink text-xs text-ink">VS</span>
               <div className="min-w-0 flex-1">

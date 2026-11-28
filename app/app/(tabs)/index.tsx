@@ -6,6 +6,7 @@ import { RSVP_REASONS } from 'shared/reasons';
 import { solvePoints } from 'shared/scoring';
 import { formatIST, IST_OFFSET, istDay, weekStrip } from 'shared/time';
 import { ApiError, api, clearSession, getSession, type Announcement, type Me, type Goal, type Potd, type Rival, type Upsolve } from '../../lib/api';
+import { type MemberAssignments, UpNextCard, upNext } from '../../lib/assignments-panel';
 import { Celebration } from '../../lib/badge-tile';
 import { GoalRing } from '../../lib/practice-cards';
 import { LadderCard } from '../../lib/learn-cards';
@@ -151,6 +152,7 @@ export default function Home() {
   const [upsolves, setUpsolves] = useState<Upsolve[]>([]);
   const [rival, setRival] = useState<Rival | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
+  const [assignments, setAssignments] = useState<MemberAssignments | null>(null);
   const [destination, setDestination] = useState<Destination>(null);
   const [error, setError] = useState('');
 
@@ -161,7 +163,7 @@ export default function Home() {
       const meData = await api<Me>('/me');
       if (meData.user.onboardingStep !== 'done') return setDestination('signup');
       registerPushToken().catch(console.warn);
-      const [upcoming, week, userProfile, inbox, nextPotd, nextUpsolves, nextRival, nextGoal] = await Promise.all([
+      const [upcoming, week, userProfile, inbox, nextPotd, nextUpsolves, nextRival, nextGoal, nextAssignments] = await Promise.all([
         api<Contest[]>('/contests/upcoming'),
         api<Standing[]>('/leaderboard?period=week'),
         api<Profile>(`/users/${meData.user.id}`),
@@ -170,9 +172,11 @@ export default function Home() {
         api<Upsolve[]>('/practice/upsolves'),
         api<Rival>('/me/rival'),
         api<Goal>('/practice/goal'),
+        api<MemberAssignments>('/practice/assignments'),
       ]);
       setRival(nextRival);
       setGoal(nextGoal);
+      setAssignments(nextAssignments);
       setPinned(inbox.pinned);
       setPotd(nextPotd);
       setUpsolves(nextUpsolves);
@@ -215,7 +219,8 @@ export default function Home() {
   const solvedToday = weekStrip(profile?.heatmap ?? [], today).every((day) => day.state !== 'today');
   const upsolvesLeft = upsolves.filter((row) => !row.done);
   const next = contests[0];
-  const showContest = next && next.canRsvp !== 0 && !next.rsvp;
+  const assignment = upNext(assignments);
+  const showContest = !assignment && next && next.canRsvp !== 0 && !next.rsvp;
   const problem = potd && 'band' in potd ? potd : null;
   const waiting = me.handles.some((h) => !h.approved);
 
@@ -252,6 +257,7 @@ export default function Home() {
           </View>
         </Pressable>
       ) : null}
+      {assignment ? <UpNextCard assignment={assignment} /> : null}
       {showContest ? <NextContest contest={next} onChange={load} /> : null}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Today</Text>

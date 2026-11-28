@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
+import { dueLine, nextProblem, syncedLine } from 'shared/assignments';
+import { JUDGES, judgeName } from 'shared/judges';
 import { potdBandLabel } from 'shared/potd';
 import { ratingColor } from 'shared/rating-color';
 import { formatIST } from 'shared/time';
 import { problemLetter } from 'shared/upsolve';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, RatingChip, Toggle, useLoad, useMe } from '../ui';
+import { Avatar, Button, Card, ErrorText, ProgressBar, RatingChip, Toggle, useLoad, useMe } from '../ui';
 import { ProblemRow, useSaving, type TopicProblem } from './learn';
 
 export type Potd =
@@ -186,11 +188,100 @@ function GoalCard({ data, onChange }: { data: Goal; onChange: () => void }) {
   );
 }
 
-export function Assignments() {
+export type AssignmentProblem = { platform: string; problemId: string; name: string; url: string | null; rating: number | string | null; manual: boolean; done: boolean; bonusEarned: number };
+export type MemberAssignment = { id: number; title: string; group: string; dueAt: number | null; bonus: number; done: number; total: number; finished: number; members: number; problems: AssignmentProblem[] };
+export type MemberAssignments = { syncedAt: number | null; home: boolean; open: MemberAssignment[]; past: { id: number; title: string; dueAt: number | null; done: number; total: number }[] };
+
+const rowAction = 'lift inline-flex h-10 shrink-0 items-center rounded-full border-2 border-line px-4 font-bold';
+
+// The nearest open assignment with problems left, for Home. Null when the coach switched it off or everything is done.
+export const upNext = (data: MemberAssignments | null): MemberAssignment | null => (data?.home ? (data.open.find((a) => a.done < a.total) ?? null) : null);
+
+export function UpNextCard({ assignment }: { assignment: MemberAssignment }) {
+  const next = nextProblem(assignment.problems);
   return (
-    <Card>
-      <p className="text-muted">No assignments right now. Your coach adds them on CP Ladder.</p>
-    </Card>
+    <Link to="/practice" className="flex flex-col gap-3 rounded-[22px] bg-violet p-6 text-white">
+      <span className="w-fit rounded-full bg-white px-3 py-1 text-[11px] font-extrabold tracking-wider text-[#5B21B6] uppercase">Up next · from your coach</span>
+      <h2 className="display text-[30px] leading-tight">{assignment.title}</h2>
+      <p className="text-sm text-violet-pale">{assignment.total} problems · {dueLine(assignment.dueAt, Math.floor(Date.now() / 1000))}{assignment.bonus > 0 ? ` · +${assignment.bonus} bonus points each` : ''}</p>
+      <div className="flex items-center gap-3"><div className="flex-1"><ProgressBar percent={(assignment.done / Math.max(1, assignment.total)) * 100} color="bg-lime" /></div><span className="num font-bold">{assignment.done}/{assignment.total}</span></div>
+      {next && <p className="text-sm">Next: <b>{next.name}</b> · See all {assignment.total} →</p>}
+    </Link>
+  );
+}
+
+function AssignmentProblemRow({ problem, bonus }: { problem: AssignmentProblem; bonus: number }) {
+  return (
+    <div className="flex min-h-14 items-center gap-3 border-b border-line px-4 py-2 last:border-b-0">
+      <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg font-extrabold ${problem.done ? 'bg-lime text-ink' : 'bg-card-2 text-muted'}`} role="img" aria-label={problem.done ? 'Done' : 'Not done'}>{problem.done ? '✓' : (JUDGES[problem.platform as keyof typeof JUDGES]?.tile ?? '·')}</span>
+      <div className="min-w-0 flex-1">
+        <p className={`truncate font-bold ${problem.done ? 'text-muted line-through' : ''}`}>{problem.name}</p>
+        <p className="text-xs text-muted">{judgeName(problem.platform)}</p>
+      </div>
+      {typeof problem.rating === 'number' && <RatingChip value={problem.rating} />}
+      {bonus > 0 && <span className={`num text-sm ${problem.bonusEarned ? 'text-lime' : 'text-muted'}`}>+{problem.bonusEarned || bonus}</span>}
+      {problem.done ? <span className="shrink-0 font-bold text-lime">Done</span> : problem.manual ? <Link to="/profile/solved" className={rowAction}>Log it</Link> : problem.url ? <a href={problem.url} target="_blank" rel="noreferrer" className={rowAction}>Solve</a> : null}
+    </div>
+  );
+}
+
+export function Assignments() {
+  const { data, error } = useLoad(() => api<MemberAssignments>('/practice/assignments'), []);
+  const [picked, setPicked] = useState<number | null>(null);
+  if (error) return <ErrorText>{error}</ErrorText>;
+  if (!data) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const current = data.open.find((a) => a.id === picked) ?? data.open[0];
+  const others = data.open.filter((a) => a !== current);
+  if (!current && !data.past.length) return <Card><p className="text-muted">No assignments right now. Your coach adds them on CP Ladder.</p></Card>;
+  return (
+    <div className="grid items-start gap-5 min-[900px]:grid-cols-[1fr_300px]">
+      <div className="flex min-w-0 flex-col gap-4">
+        {current ? (
+          <>
+            <section className="flex flex-col gap-3 rounded-[22px] bg-violet p-6 text-white">
+              <p className="text-xs font-extrabold tracking-wider text-violet-pale">{dueLine(current.dueAt, now)}</p>
+              <p className="text-sm text-violet-pale">From your coach on <b className="text-white">CP Ladder</b> · for <b className="text-white">{current.group}</b></p>
+              <h2 className="display text-[30px] leading-tight">{current.title}</h2>
+              <div className="flex items-center gap-3"><div className="flex-1"><ProgressBar percent={(current.done / Math.max(1, current.total)) * 100} color="bg-lime" /></div><span className="num font-bold">{current.done}/{current.total}</span></div>
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-violet-pale">
+                {current.bonus > 0 && <span>+{current.bonus} bonus points per problem</span>}
+                <span>{current.finished} of {current.members} members finished</span>
+                <span>{syncedLine(data.syncedAt, now)}</span>
+              </p>
+            </section>
+            <div className="overflow-hidden rounded-[20px] border border-line bg-card">
+              {current.problems.map((p) => <AssignmentProblemRow key={`${p.platform}:${p.problemId}`} problem={p} bonus={current.bonus} />)}
+              {!current.problems.length && <p className="p-5 text-muted">No problems in this assignment yet.</p>}
+            </div>
+          </>
+        ) : (
+          <Card><p className="text-muted">No assignments right now. Your coach adds them on CP Ladder.</p></Card>
+        )}
+      </div>
+      <aside className="flex flex-col gap-3">
+        {others.length > 0 && (
+          <Card className="flex flex-col gap-2">
+            <h2 className="display text-lg">Also due</h2>
+            {others.map((a) => (
+              <button key={a.id} onClick={() => setPicked(a.id)} className="flex cursor-pointer flex-col gap-1 rounded-xl p-2 text-left hover:bg-card-2">
+                <span className="font-bold">{a.title}</span>
+                <span className="text-xs text-muted">{dueLine(a.dueAt, now)}</span>
+                <span className="flex items-center gap-2"><span className="flex-1"><ProgressBar percent={(a.done / Math.max(1, a.total)) * 100} color="bg-lime" height={6} /></span><span className="num text-xs">{a.done}/{a.total}</span></span>
+              </button>
+            ))}
+          </Card>
+        )}
+        {data.past.length > 0 && (
+          <Card className="flex flex-col gap-2">
+            <h2 className="display text-lg">Past assignments</h2>
+            {data.past.map((a) => (
+              <p key={a.id} className="flex items-center justify-between gap-3"><span className="min-w-0 truncate">{a.title}</span><span className={`num shrink-0 ${a.done >= a.total ? 'text-lime' : 'text-sun'}`}>{a.done >= a.total ? '✓ ' : ''}{a.done}/{a.total}</span></p>
+            ))}
+          </Card>
+        )}
+      </aside>
+    </div>
   );
 }
 
