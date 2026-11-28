@@ -748,7 +748,7 @@ CREATE TABLE upsolve_results (user_id INTEGER, contest_id INTEGER, goal INTEGER 
 | `jobs/daily-judges.ts` | Daily after 03:00 IST via the Worker | CSES (signed in), SPOJ, VJudge, UVa for approved handles, one site at a time at 1 request/s → `/ingest/solves` with `found: 'daily'` |
 | `jobs/sync-learn.ts` | Weekly, plus `workflow_dispatch` | CP Ladder content → static JSON in `web/public/learn/` (via a PR) and problems → `/ingest/learn` |
 
-Workflows: `.github/workflows/{sync-cpladder,daily-judges,sync-learn}.yml`. The Worker dispatches them with the existing `dispatchWorkflow` in `api/src/cron.ts`. Adapters: `jobs/adapters/{cses,spoj,vjudge,uva,cpladder}.ts`, each tested on a fixture in `jobs/fixtures/`.
+Workflows: `.github/workflows/{sync-cpladder,daily-judges,sync-learn}.yml`. The Worker dispatches `daily-judges.yml` at 03:40 IST (`isJudgesJobTick`), after the badge sweep's 03:00-03:29 slices. A daily-judge handle's first sync is history (`handles.history_imported_at` is set in the same batch); a VJudge solve of a problem on a judge we track is stored under that judge, so the same problem on two judges is one row (first one kept). Health allows a daily lane 26 hours. The Worker dispatches them with the existing `dispatchWorkflow` in `api/src/cron.ts`. Adapters: `jobs/adapters/{cses,spoj,vjudge,uva,cpladder}.ts`, each tested on a fixture in `jobs/fixtures/`.
 
 **New secrets** (names only): `CSES_USER`, `CSES_PASSWORD` (GitHub Actions); `CPLADDER_TOKEN` (only if the coach provides one); `CF_API_TOKEN` (GitHub Actions, for health).
 

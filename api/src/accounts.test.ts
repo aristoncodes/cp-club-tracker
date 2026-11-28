@@ -12,6 +12,11 @@ describe('handleFromInput', () => {
     ['https://atcoder.jp/users/snuke', 'snuke'],
     ['https://leetcode.com/u/neal_wu/', 'neal_wu'],
     ['https://leetcode.com/neal_wu', 'neal_wu'],
+    ['https://cses.fi/user/316452', '316452'],
+    ['cses.fi/problemset/user/316452/', '316452'],
+    ['https://www.spoj.com/users/prime/', 'prime'],
+    ['https://vjudge.net/user/someone', 'someone'],
+    ['316452', '316452'],
   ])('reads %s', (input, handle) => {
     expect(handleFromInput(input)).toBe(handle);
   });

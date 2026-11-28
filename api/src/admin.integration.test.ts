@@ -720,3 +720,73 @@ describe('record', { timeout: 120_000 }, () => {
     expect(loggedCount()).toBe(before + 3);
   });
 });
+
+describe('daily judges', { timeout: 120_000 }, () => {
+  const FAY = 300;
+  const GUS = 301;
+  const SEEN = NOW - 10;
+  const solve = (platform: string, handle: string, problemId: string, extra: object = {}) => ({ platform, handle, problemId, solvedAt: SEEN, live: false, found: 'daily', ...extra });
+  const mine = (user: number) => query<{ platform: string; problem_id: string; rp: number; points: number; found: string }>(`SELECT platform, problem_id, rp, points, found FROM solves WHERE user_id = ${user} ORDER BY platform, problem_id`);
+
+  it('1. a new handle first sync is history; later syncs score only rated problems', async () => {
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES
+      (${FAY}, 'fay@test.dev', 'Fay', 'fay', ${BATCH}, 'student', 1200, 'done', 1), (${GUS}, 'gus@test.dev', 'Gus', 'gus', ${BATCH}, 'student', 1200, 'done', 1)`);
+    sql(`INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES
+      (${FAY}, 'spoj', 'h_fay_sp', 1, 'approved', 0), (${FAY}, 'vjudge', 'h_fay_vj', 1, 'approved', 0), (${GUS}, 'vjudge', 'h_gus_vj', 1, 'approved', 0)`);
+    sql(`INSERT INTO problems (platform, problem_id, name, rating, est_rating, confidence) VALUES
+      ('spoj', 'D_EST', 'Estimated', NULL, 1500, 'low'), ('spoj', 'D_OFF', 'Official', 1100, NULL, 'official'), ('cf', '9991A', 'Mapped', 1200, NULL, 'official')
+      ON CONFLICT (platform, problem_id) DO NOTHING`);
+
+    expect(await ingest('/solves', [solve('spoj', 'h_fay_sp', 'D_EST'), solve('spoj', 'h_fay_sp', 'D_UNRATED')])).toBe(200);
+    expect(mine(FAY).map((s) => [s.problem_id, s.points, s.found])).toEqual([['D_EST', 0, 'history'], ['D_UNRATED', 0, 'history']]);
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM handles WHERE user_id = ${FAY} AND platform = 'spoj' AND history_imported_at IS NOT NULL`)[0].n).toBe(1);
+
+    expect(await ingest('/solves', [solve('spoj', 'h_fay_sp', 'D_EST'), solve('spoj', 'h_fay_sp', 'D_OFF'), solve('spoj', 'h_fay_sp', 'D_NEW_UNRATED')])).toBe(200);
+    const rows = mine(FAY);
+    expect(rows.find((s) => s.problem_id === 'D_OFF')).toMatchObject({ rp: 1100, found: 'daily' });
+    expect(rows.find((s) => s.problem_id === 'D_OFF')!.points).toBeGreaterThan(0);
+    expect(rows.find((s) => s.problem_id === 'D_NEW_UNRATED')).toMatchObject({ rp: 0, points: 0, found: 'daily' });
+    expect(rows.find((s) => s.problem_id === 'D_EST')).toMatchObject({ points: 0, found: 'history' });
+  });
+
+  it('2. a CP Ladder estimate scores at low confidence', async () => {
+    sql(`INSERT INTO problems (platform, problem_id, name, est_rating, confidence) VALUES ('spoj', 'D_EST3', 'Estimated 3', 1500, 'low')`);
+    expect(await ingest('/solves', [solve('spoj', 'h_fay_sp', 'D_EST3')])).toBe(200);
+    const row = mine(FAY).find((s) => s.problem_id === 'D_EST3')!;
+    expect(row).toMatchObject({ rp: 1500, found: 'daily' });
+    expect(row.points).toBeGreaterThan(0);
+  });
+
+  it('3. a VJudge solve of a SPOJ or Codeforces problem counts once, whichever judge saw it first', async () => {
+    // VJudge's first sync is history; the second finds the mapped problems.
+    expect(await ingest('/solves', [solve('vjudge', 'h_fay_vj', 'HDU-1')])).toBe(200);
+    expect(await ingest('/solves', [
+      solve('spoj', 'h_fay_vj', 'D_OFF', { via: 'vjudge' }),
+      solve('spoj', 'h_fay_vj', 'D_VJ_FIRST', { via: 'vjudge' }),
+      solve('cf', 'h_fay_vj', '9991A', { via: 'vjudge' }),
+      solve('vjudge', 'h_fay_vj', 'HDU-2'),
+    ])).toBe(200);
+    const rows = mine(FAY);
+    expect(rows.filter((s) => s.problem_id === 'D_OFF')).toHaveLength(1);
+    expect(rows.find((s) => s.problem_id === 'D_OFF')!.points).toBeGreaterThan(0);
+    expect(rows.find((s) => s.problem_id === 'D_VJ_FIRST')).toMatchObject({ platform: 'spoj', found: 'daily', rp: 0 });
+    expect(rows.find((s) => s.problem_id === '9991A')).toMatchObject({ platform: 'cf', rp: 1200, found: 'daily' });
+    expect(rows.find((s) => s.problem_id === 'HDU-2')).toMatchObject({ platform: 'vjudge', found: 'daily' });
+
+    expect(await ingest('/solves', [solve('spoj', 'h_fay_sp', 'D_VJ_FIRST')])).toBe(200);
+    expect(mine(FAY).filter((s) => s.problem_id === 'D_VJ_FIRST')).toHaveLength(1);
+    expect(mine(GUS)).toEqual([]);
+  });
+
+  it('4. a handle the site does not know is marked broken', async () => {
+    expect(await ingest('/broken', { platform: 'vjudge', handle: 'h_gus_vj' })).toBe(200);
+    expect(query<{ broken: number }>(`SELECT broken FROM handles WHERE user_id = ${GUS}`)[0].broken).toBe(1);
+  });
+
+  it('5. a daily-judge handle goes to approval as waiting, with a CSES link cut down to the number', async () => {
+    expect((await call(GUS, '/me/handles/cses', 'PUT', { handle: 'https://cses.fi/user/316452' })).status).toBe(200);
+    expect(query(`SELECT handle, status, approved_at FROM handles WHERE user_id = ${GUS} AND platform = 'cses'`)).toEqual([{ handle: '316452', status: 'waiting', approved_at: null }]);
+    expect((await call(ADMIN, `/admin/handles/${GUS}/cses`, 'PATCH', { status: 'approved' })).status).toBe(200);
+    expect(query<{ status: string }>(`SELECT status FROM handles WHERE user_id = ${GUS} AND platform = 'cses'`)[0].status).toBe('approved');
+  });
+});

@@ -153,8 +153,8 @@ export function Toggle({ on, label, onChange }: { on: boolean; label: string; on
   );
 }
 
-const PLATFORM_COLORS: Record<string, string> = { cf: theme.cfBlue, cc: theme.orange, atcoder: theme.text, leetcode: theme.sun };
-export const PLATFORM_NAMES: Record<string, string> = { cf: 'Codeforces', cc: 'CodeChef', leetcode: 'LeetCode', atcoder: 'AtCoder' };
+const PLATFORM_COLORS: Record<string, string> = { cf: theme.cfBlue, cc: theme.orange, atcoder: theme.text, leetcode: theme.sun, cses: '#C4B5FD', spoj: '#4ADE80', vjudge: '#FF8FBF', uva: '#7DD3FC' };
+export const PLATFORM_NAMES: Record<string, string> = { cf: 'Codeforces', cc: 'CodeChef', leetcode: 'LeetCode', atcoder: 'AtCoder', cses: 'CSES', spoj: 'SPOJ', vjudge: 'VJudge', uva: 'UVa' };
 export const platformColor = (platform: string) => PLATFORM_COLORS[platform] ?? theme.text;
 
 const RSVP_PILLS: Record<string, ReactNode> = {

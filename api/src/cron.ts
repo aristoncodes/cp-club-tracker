@@ -30,6 +30,8 @@ const SOLVE_JOB_SECONDS = 5 * 60;
 const CONTEST_JOB_SECONDS = 6 * HOUR;
 const HEALTH_JOB_SECOND_OF_DAY = 0.5 * HOUR;
 const PROBLEMSET_JOB_SECOND_OF_DAY = 16.5 * HOUR;
+// 03:40 IST, after the badge sweep's 03:00-03:29 slices, so the job's dispatch is not in a heavy minute.
+const JUDGES_JOB_SECOND_OF_DAY = 22 * HOUR + 10 * 60;
 const DAY = 86400;
 const CRON_RUNS_KEPT_MINUTES = 2 * 1440;
 const SUNDAY = 6; // Days after Monday.
@@ -74,6 +76,7 @@ export const isHealthJobTick = (now: number) => isDailyTick(now, HEALTH_JOB_SECO
 export const isStreakReminderTick = (now: number, minute: number = SETTING_DEFAULTS.streak_push_minute) => istMinute(now) === minute;
 export const isRecapTick = (now: number, minute: number = SETTING_DEFAULTS.recap_push_minute) => istMinute(now) === minute && (istDay(now) + 3) % 7 === SUNDAY;
 export const isPotdPushTick = (now: number, minute: number = SETTING_DEFAULTS.potd_push_minute) => istMinute(now) === minute;
+export const isJudgesJobTick = (now: number) => isDailyTick(now, JUDGES_JOB_SECOND_OF_DAY);
 export const isProblemsetJobTick = (now: number) => isDailyTick(now, PROBLEMSET_JOB_SECOND_OF_DAY);
 export const isSolveJobTick = (now: number) => now % SOLVE_JOB_SECONDS < CRON_TICK;
 export const isContestJobTick = (now: number) => now % CONTEST_JOB_SECONDS < CRON_TICK;
@@ -259,6 +262,7 @@ export async function runCron(env: Bindings, now: number): Promise<void> {
   }
   if (isPotdPushTick(now, settings.potd_push_minute)) await attempt('problem of the day push', () => sendPotdPush(env, now));
   if (isProblemsetJobTick(now)) await attempt('problemset job', () => dispatchWorkflow(env, 'sync-problemset.yml'));
+  if (isJudgesJobTick(now)) await attempt('daily judges job', () => dispatchWorkflow(env, 'daily-judges.yml'));
   if (isContestJobTick(now)) await attempt('contest job', () => dispatchWorkflow(env, 'sync-contests.yml'));
   if (isHealthJobTick(now)) await attempt('health job', () => dispatchWorkflow(env, 'health.yml'));
   if (isRatingRefreshTick(now)) {

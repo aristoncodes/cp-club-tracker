@@ -17,6 +17,14 @@ export const PLATFORMS = [
   { id: 'atcoder', label: 'AtCoder', required: false },
 ];
 
+// Daily judges: read once a day, linked in Settings only, and approved by a coordinator.
+export const DAILY_HANDLES = [
+  { id: 'cses', label: 'CSES', required: false, hint: 'the digits in cses.fi/user/316452 · synced once a day' },
+  { id: 'spoj', label: 'SPOJ', required: false, hint: 'synced once a day' },
+  { id: 'vjudge', label: 'VJudge', required: false, hint: 'adds UVa, LightOJ and others you solved there' },
+  { id: 'uva', label: 'UVa', required: false, hint: 'your uHunt username · synced once a day' },
+];
+
 export const platformLabel = (id: string) => PLATFORMS.find((p) => p.id === id)?.label ?? id;
 
 export const inputClass = 'h-11 w-full rounded-2xl border border-line bg-card px-4 text-text outline-none focus:border-lime';

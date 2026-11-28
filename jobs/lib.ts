@@ -1,4 +1,5 @@
-import type { HealthReport } from 'shared/types';
+import { JUDGES } from 'shared/judges';
+import type { HealthReport, Platform } from 'shared/types';
 
 const USER_AGENT = 'cp-club-tracker/1.0 (college competitive programming club attendance tracker)';
 const lastCall = new Map<string, number>();
@@ -59,11 +60,12 @@ const HOUR = 3600;
 const DAY = 24 * HOUR;
 const CF_FETCH_LIMIT = 30 * 60;
 const OTHER_LANE_LIMIT = 10 * 60;
+const DAILY_LANE_LIMIT = 26 * HOUR;
 const PUSH_BACKLOG_LIMIT = 50;
 export const D1_WRITES_LIMIT = 70_000;
 const SOLVE_SILENCE_LIMIT = 14 * DAY;
 const SOLVE_SILENCE_MIN_HANDLES = 5;
-const JOB_LIMITS: Record<string, number> = { 'sync-solves': 30 * 60, 'sync-contests': 13 * HOUR, 'sync-problemset': 26 * HOUR };
+const JOB_LIMITS: Record<string, number> = { 'sync-solves': 30 * 60, 'sync-contests': 13 * HOUR, 'sync-problemset': 26 * HOUR, 'daily-judges': 26 * HOUR };
 
 function workflowProblems(name: string, runs: WorkflowRun[], now: number): string[] {
   const limit = JOB_LIMITS[name];
@@ -87,9 +89,10 @@ export function healthProblems(report: HealthReport, runs: Record<string, Workfl
   }
   if (report.stuckContests.length) problems.push(`Attendance not finished for: ${report.stuckContests.join(', ')}`);
   if (report.pushErrors.length) problems.push(`Push notifications are failing: ${report.pushErrors.join(', ')}`);
-  // Codeforces has its own pass check above; the other lanes run every 5 minutes, so two missed runs is a problem.
+  // Codeforces has its own pass check above; the other lanes run every 5 minutes, so two missed runs is a problem. Daily judges run once a day.
   for (const { platform, approvedHandles, lastRun } of report.platforms) {
-    if (platform !== 'cf' && approvedHandles && now - (lastRun ?? 0) > OTHER_LANE_LIMIT) problems.push(`${platform} members have not been synced in over 10 min`);
+    const daily = JUDGES[platform as Platform]?.sync === 'daily';
+    if (platform !== 'cf' && approvedHandles && now - (lastRun ?? 0) > (daily ? DAILY_LANE_LIMIT : OTHER_LANE_LIMIT)) problems.push(`${platform} members have not been synced in over ${daily ? '26 h' : '10 min'}`);
   }
   if (report.cronMissed) problems.push(`${report.cronMissed} cron runs in the last day never finished (likely cut off for CPU)`);
   if (report.pushBacklog > PUSH_BACKLOG_LIMIT) problems.push(`${report.pushBacklog} push messages have waited over 5 min`);

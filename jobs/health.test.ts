@@ -62,6 +62,12 @@ describe('healthProblems', () => {
     expect(healthProblems({ ...healthy, platforms: lane(null, 0) }, runs, NOW)).toEqual([]);
   });
 
+  it('gives a daily judge a day and two hours before its lane counts as unsynced', () => {
+    const lane = (lastRun: number) => [{ platform: 'spoj', approvedHandles: 3, lastRun, lastSolve: NOW - DAY }];
+    expect(healthProblems({ ...healthy, platforms: lane(NOW - 26 * HOUR) }, runs, NOW)).toEqual([]);
+    expect(healthProblems({ ...healthy, platforms: lane(NOW - 26 * HOUR - 1) }, runs, NOW)[0]).toContain('spoj members have not been synced in over 26 h');
+  });
+
   it('reports cron runs that never finished and a push backlog over 50', () => {
     expect(healthProblems({ ...healthy, cronMissed: 1 }, runs, NOW)[0]).toContain('never finished');
     expect(healthProblems({ ...healthy, pushBacklog: 50 }, runs, NOW)).toEqual([]);

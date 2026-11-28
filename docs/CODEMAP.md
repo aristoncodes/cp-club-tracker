@@ -53,7 +53,7 @@ Current state and what's left: `PROGRESS.md`.
 | `accounts.ts` | `/auth/*` | Username and onboarding rules |
 | `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
 | `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
-| `ingest.ts` | `/ingest/*` (secret) | Health report; `/handles` and `/synced` read and write `sync_state` |
+| `ingest.ts` | `/ingest/*` (secret) | Health report; `/handles` and `/synced` read and write `sync_state`; `/broken` marks a handle the site doesn't know |
 | `learn.ts` | `/learn/*` (content pass-through of the website's static JSON, `ladders` progress, `topic/:id`, `problems`), `/me/bookmarks*` | Progress is computed from solves on every call; Problems filters are one SQL query |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
 | `practice.ts` | `/practice/*` (potd, upsolves, goal), `/me/upsolve-goals`, `/contests/:id/upsolve-goal` | `createUpsolves` (uses `goalFor`, records `upsolve_results`), `pickPotd`, `potdBonuses`, reminders |
@@ -66,7 +66,7 @@ Current state and what's left: `PROGRESS.md`.
 | `coach.ts` | `/admin/coach/groups` (list, create, edit custom groups) | `loadGroups`; `coachScope`: the members a coach may see (null for admins) |
 | `admin-club.ts` | `/admin/` overview, members, at-risk, attendance, exam-weeks, contests, sessions | |
 | `admin-engage.ts` | `/admin/` engagement, fairness, seasons, member-of-month, reports, rules | |
-| `admin-jobs.ts` | | Nightly at-risk, fairness, stats; member of the month; the heavy-job minute schedule (`SWEEP_*`); season freeze; session reminders; `inExamWeek` |
+| `admin-jobs.ts` | | Nightly at-risk, fairness, stats; member of the month; the heavy-job minute schedule (`SWEEP_*`, 03:40 IST is the daily judges dispatch); season freeze; session reminders; `inExamWeek` |
 | `admin-write.ts` | | `adminWrite`: the only way admin routes write |
 | `settings.ts` | | `getSettings` |
 | `solved.ts` | `/users/:id/solved`, `/me/solved.csv`, `/me/logged` | The record: solves and logged problems as one list |
@@ -74,7 +74,7 @@ Current state and what's left: `PROGRESS.md`.
 | `verify.ts` | | `startVerify` (random problem), `verifyHandle` (Codeforces check, CodeChef dispatch), `finishCcVerify`, `approveHandle` |
 | `cf-queue.ts` | | `runCfQueue`: the only starter of Worker Codeforces calls; walks handles by minute number, writes `sync_state` once per pass; `refreshRatings` |
 | `cf.ts` | | Codeforces client with the 2 s gap |
-| `records.ts` | | `insertSolves` (points, bonus, history), `finishContest`, `createAttendanceRows` |
+| `records.ts` | | `insertSolves` (points, bonus, history; daily judges: `via` finds the handle's owner, ratings and estimates come from `problems`, first sync is history), `finishContest`, `createAttendanceRows` |
 | `push.ts` | | `pushUsers` (preference and per-minute limit; enqueues into `push_queue`), `drainPushQueue` (called from `runCron`) |
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
@@ -91,6 +91,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 | `adapters/{cf,cc,atcoder,leetcode}.ts` | Fetch and parse per platform; tests use `fixtures/` |
 | `adapters/spoj.ts`, `adapters/uva.ts`, `adapters/vjudge.ts` | Daily judges: SPOJ profile page (no dates; caller sets `solvedAt`), UVa via uHunt (first AC per problem, real times; `/api/p` read once), VJudge `solveDetail` JSON (no dates; `mapVjudge` puts a problem on its real judge with `via: 'vjudge'`). Tested in `adapters/judges.test.ts` |
 | `sync-contests.ts` | Contest list |
+| `daily-judges.ts` | SPOJ, VJudge, UVa (CSES joins as one more entry in `sites`): approved handles, one site at a time at 1 request/s, posts `found: 'daily'` solves, `/ingest/broken` for an unknown handle, `/ingest/synced` per site. Dispatched by the Worker at 03:40 IST. Test: `daily-judges.test.ts` |
 | `sync-solves.ts` | CodeChef, LeetCode or AtCoder solves (one platform per matrix job); active members every run, others daily |
 | `sync-problemset.ts` | Problems, rounds, full history import, and nightly CodeChef/AtCoder/LeetCode ratings |
 | `adapters/cpladder.ts`, `sync-learn.ts` | CP Ladder content: problems.json plus topics, prerequisites and resources parsed from its page data (throws on a changed shape). Writes `web/public/learn/{topics,resources}.json`, posts problems to `/ingest/learn` (changed rows only). Weekly workflow opens a PR for changed JSON |
