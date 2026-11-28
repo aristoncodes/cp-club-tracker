@@ -556,8 +556,8 @@ describe('admin', { timeout: 120_000 }, () => {
     const health = async () => (await (await fetch(`${BASE}/api/ingest/health`, { headers: { 'X-Ingest-Secret': INGEST } })).json()) as { cronMissed: number; pushBacklog: number; platforms: { platform: string; lastRun: number | null }[] };
     const now = Math.floor(Date.now() / 1000);
     const nowMinute = Math.floor(now / 60);
-    // Rows from 1000 minutes ago to 2 minutes ago, so the minutes before the first row are not gaps.
-    const fill = (missing: string) => sql(`DELETE FROM cron_runs; INSERT INTO cron_runs (minute, finished_at) WITH RECURSIVE m(n) AS (SELECT ${nowMinute - 1000} UNION ALL SELECT n + 1 FROM m WHERE n < ${nowMinute - 2}) SELECT n, n * 60 FROM m ${missing}`);
+    // Rows from 1000 minutes ago to 1 minute ahead, so the minutes before the first row are not gaps and a minute rolling over mid-test isn't one either.
+    const fill = (missing: string) => sql(`DELETE FROM cron_runs; INSERT INTO cron_runs (minute, finished_at) WITH RECURSIVE m(n) AS (SELECT ${nowMinute - 1000} UNION ALL SELECT n + 1 FROM m WHERE n < ${nowMinute + 1}) SELECT n, n * 60 FROM m ${missing}`);
     fill('');
     expect((await health()).cronMissed).toBe(0);
     fill(`WHERE n != ${nowMinute - 500}`);
