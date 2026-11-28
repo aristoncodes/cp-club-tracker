@@ -94,8 +94,8 @@ function AssignmentCard({ item, groups, onSaved }: { item: CoachAssignment; grou
           <select className={fieldClass} value={groupId} onChange={(e) => setGroupId(Number(e.target.value))}>{groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.members})</option>)}</select>
         </label>
         <label className="flex flex-col gap-1"><span className="label">Due</span><input type="date" className={`${fieldClass} w-auto`} value={due} onChange={(e) => setDue(e.target.value)} /></label>
-        <label className="flex flex-col gap-1"><span className="label">Bonus</span><input type="number" min={0} className={`${fieldClass} w-24`} value={bonus} onChange={(e) => setBonus(Number(e.target.value))} /></label>
-        <AButton disabled={act.busy || !changed || !Number.isInteger(bonus) || bonus < 0} onClick={() => act.run(() => api(`/admin/coach/assignments/${item.id}`, 'PATCH', { groupId, dueDate: due || null, bonus }))}>Save</AButton>
+        <label className="flex flex-col gap-1"><span className="label">Bonus ×</span><input type="number" min={1} step={0.1} className={`${fieldClass} w-24`} value={bonus} onChange={(e) => setBonus(Number(e.target.value))} /></label>
+        <AButton disabled={act.busy || !changed || !(bonus >= 1)} onClick={() => act.run(() => api(`/admin/coach/assignments/${item.id}`, 'PATCH', { groupId, dueDate: due || null, bonus }))}>Save</AButton>
       </div>
       {act.error && <ErrorText>{act.error}</ErrorText>}
       <div className="flex items-center justify-between gap-3">

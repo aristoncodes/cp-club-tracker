@@ -61,11 +61,14 @@ Run all of them with `pnpm -r test`. Tests sit next to the code as `*.test.ts`.
   - The result is never below 2 or above n.
   - `contestType` reads each type from a real contest name, and gives null for anything else.
 - **Upsolve lists:** problems solved in the contest are excluded; a Div. 1 solve of the parallel problem counts; a member who skipped the contest gets the same list; a later solve marks the item done; the 2-day and 6-day reminders stop when nothing remains.
+- **`divisionFor`:** every cutoff (1199/1200, 1399/1400, 1899/1900), unrated is Div 4, a division set by hand wins and clearing it goes back to the rating. **`practiceActive`:** 29 is Inactive, 30 is Active, and the threshold is an argument.
 - **Problem of the day**
-  - `potdBand` and `potdRating` at every band edge.
-  - The pick excludes problems anyone in the band has solved, and rounds from the last 3 months.
-  - +5 without a reveal and +2 with a reveal before the solve.
-  - A reveal after the solve doesn't reduce the bonus.
+  - `POTD_RANGES` and `POTD_PLATFORMS`; `potdChain` for each division.
+  - `potdChainBonus`: own division counts; one step up only after the one below it; skipping a step does not count.
+  - The pick (integration test 87) draws only from CP Ladder problems on `cf` and `atcoder` inside the range, never one anyone in the division solved, never one used in the last 90 days.
+  - 1.5× points normally and 1× with a reveal before the solve (`potdMultiplier`); the extra is stored as a decimal in `solves.potd_bonus`.
+  - A reveal after the solve doesn't reduce the bonus. A reveal is per problem and only for a division in the member's chain.
+- **`bonusExtras`:** extra = normal × (multiplier − 1) to 1 decimal; with two bonuses only the bigger applies; a tie goes to the problem of the day; a revealed (1×) POTD gives way to an assignment.
   - A solve on another IST day gets no bonus.
   - A reveal persists across devices (a second session reads it).
 - **`decideDuel`**
@@ -145,7 +148,7 @@ curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"
 | Over-the-air update | Publish an update to a real phone; "Restart to update" appears within one foreground cycle, and tapping it restarts into the new version |
 | Announcements | Schedule one to a single year with a test account in and out of that year; only the right one gets it, unread shows, and the seen count rises after opening the inbox |
 | Upsolves | After a real Codeforces round, check two members of different ratings against the table |
-| Problem of the day | Solve with a test account with and without a reveal; points match normal + 5 and + 2 |
+| Problem of the day | With a test account, solve your division's problem and see the next division's unlock; solve with and without a reveal; points are normal × 1.5 and normal × 1. Admin Students: set a division, change the rating, clear to Auto |
 | Duels | Three real duels between two test accounts: the slower player clicks, nobody clicks, and an earlier pending verdict |
 | Club virtual | Start a real virtual with a test handle; it shows within 2 minutes of a submission, and a handle that didn't start doesn't |
 | Queue | `wrangler tail` for a full day shows no Codeforces "Call limit exceeded" |

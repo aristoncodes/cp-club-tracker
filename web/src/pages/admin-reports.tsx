@@ -119,7 +119,7 @@ export function Reports() {
 const minutesToClock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 const RULE_GROUPS: { title: string; items: { key: SettingKey; label: string; step?: number; clock?: boolean }[] }[] = [
-  { title: 'Points', items: [{ key: 'potd_bonus', label: 'POTD bonus' }, { key: 'potd_bonus_revealed', label: 'POTD bonus if tags were revealed first' }, { key: 'live_multiplier', label: 'Live contest multiplier', step: 0.1 }] },
+  { title: 'Points', items: [{ key: 'potd_multiplier', label: 'POTD points multiplier', step: 0.1 }, { key: 'potd_multiplier_revealed', label: 'POTD multiplier if tags were revealed first', step: 0.1 }, { key: 'live_multiplier', label: 'Live contest multiplier', step: 0.1 }] },
   { title: 'Fairness', items: [{ key: 'fairness_max_solves', label: 'Max solves per day' }, { key: 'fairness_fast_count', label: 'Fast hard solves: how many' }, { key: 'fairness_fast_minutes', label: 'Fast hard solves: within minutes', step: 5 }, { key: 'fairness_fast_gap', label: 'Fast hard solves: above own rating by', step: 50 }, { key: 'fairness_match_minutes', label: 'Matching solves: within minutes' }] },
   { title: 'At-risk', items: [{ key: 'risk_no_solve_days', label: 'No solves for (days)' }, { key: 'risk_absences', label: 'Absences in a row' }, { key: 'risk_attendance_drop', label: 'Attendance drop vs previous month (%)', step: 5 }, { key: 'nudge_gap_days', label: 'Days between nudges' }, { key: 'snooze_days', label: '"OK for" snooze (days)' }] },
   { title: 'Attendance', items: [{ key: 'attendance_goal', label: 'Goal (%)', step: 5 }, { key: 'reason_inbox_days', label: 'Reason inbox after (days)' }, { key: 'exam_grace_days', label: 'Exam-week at-risk grace (days)' }] },
@@ -128,7 +128,7 @@ const RULE_GROUPS: { title: string; items: { key: SettingKey; label: string; ste
   {
     title: 'Assignments',
     items: [
-      { key: 'assignment_bonus', label: 'Bonus per problem' },
+      { key: 'assignment_multiplier', label: 'Points multiplier before the deadline', step: 0.1 },
       { key: 'assignment_default_days', label: 'Default deadline (days after arrival)' },
       { key: 'assignment_sync_minute', label: 'CP Ladder sync', step: 15, clock: true },
       { key: 'assignment_sync_until_minute', label: 'Retry a failed sync until', step: 60, clock: true },
@@ -140,6 +140,7 @@ const RULE_GROUPS: { title: string; items: { key: SettingKey; label: string; ste
     ],
   },
   { title: 'Record', items: [{ key: 'logged_per_day', label: 'Logged problems per member per day' }] },
+  { title: 'Practice tag', items: [{ key: 'inactive_solves_30d', label: 'Inactive if fewer solves in 30 days than' }] },
 ];
 
 const UPSOLVE_TABLE = [

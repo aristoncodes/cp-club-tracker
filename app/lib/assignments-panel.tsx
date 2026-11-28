@@ -21,7 +21,7 @@ export function UpNextCard({ assignment }: { assignment: MemberAssignment }) {
     <Pressable accessibilityRole="button" style={styles.violet} onPress={() => router.push({ pathname: '/practice', params: { section: 'assignments' } })}>
       <Text style={styles.eyebrow}>UP NEXT · FROM YOUR COACH</Text>
       <Text style={styles.title}>{assignment.title}</Text>
-      <Text style={styles.line}>{assignment.total} problems{assignment.bonus > 0 ? ` · +${assignment.bonus} bonus points each` : ''}</Text>
+      <Text style={styles.line}>{assignment.total} problems{assignment.bonus > 1 ? ` · ${assignment.bonus}× points before the deadline` : ''}</Text>
       <Text style={styles.eyebrow}>{dueLine(assignment.dueAt, Math.floor(Date.now() / 1000))}</Text>
       <View style={common.row}>
         <View style={styles.flex}><ProgressBar percent={(assignment.done / Math.max(1, assignment.total)) * 100} /></View>
@@ -42,7 +42,7 @@ function ProblemRow({ problem, bonus }: { problem: AssignmentProblem; bonus: num
         <Text style={common.small}>{judgeName(problem.platform)}</Text>
       </View>
       {typeof problem.rating === 'number' ? <RatingChip value={problem.rating} /> : null}
-      {bonus > 0 ? <Text style={[styles.bonus, problem.bonusEarned > 0 && { color: theme.lime }]}>+{problem.bonusEarned || bonus}</Text> : null}
+      {bonus > 1 ? <Text style={[styles.bonus, problem.bonusEarned > 0 && { color: theme.lime }]}>{problem.bonusEarned ? `+${problem.bonusEarned}` : `${bonus}×`}</Text> : null}
       {problem.done ? (
         <Text style={styles.done}>Done</Text>
       ) : problem.manual ? (
@@ -81,7 +81,7 @@ export function AssignmentsPanel() {
               <View style={styles.flex}><ProgressBar percent={(current.done / Math.max(1, current.total)) * 100} /></View>
               <Text style={styles.count}>{current.done}/{current.total}</Text>
             </View>
-            {current.bonus > 0 ? <Text style={styles.line}>+{current.bonus} bonus points per problem</Text> : null}
+            {current.bonus > 1 ? <Text style={styles.line}>{current.bonus}× points before the deadline</Text> : null}
             <Text style={styles.line}>{current.finished} of {current.members} members finished</Text>
             <Text style={styles.line}>{syncedLine(data.syncedAt, now)}</Text>
           </View>

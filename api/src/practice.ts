@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { closestTarget, GOAL_RATINGS, GOAL_TARGETS, goalLocked, goalSuggestion } from 'shared/goal';
-import { potdBand, potdBonus, potdRating, POTD_BANDS } from 'shared/potd';
+import { divisionFor, divisionLabel, DIVISIONS, isDivision, type Division } from 'shared/divisions';
+import { potdChain, potdChainBonus, POTD_PLATFORMS, POTD_RANGES, POTD_REPEAT_DAYS } from 'shared/potd';
 import { IST_OFFSET, istDay, periodStart, solveStreak, weekStrip } from 'shared/time';
-import type { Settings } from 'shared/settings';
 import { contestType, defaultKey, goalFor, goalHit, goalLabels, problemLetter, sortByIndex, suggestRaise, TRACKED_TYPES, upsolveItems, upsolveReminderDue, type ContestType } from 'shared/upsolve';
 import { inExamWeek } from './admin-jobs';
 import { requireUser, type AppEnv, type Bindings } from './auth';
@@ -10,7 +10,6 @@ import { pushUsers } from './push';
 import { getSettings } from './settings';
 
 const DAY = 86400;
-const RECENT_ROUND_SECONDS = 90 * DAY;
 const UPSOLVE_ROWS = 120;
 const REMINDER_WINDOW = 8 * DAY;
 const POTD_STREAK_DAYS = 400;
@@ -95,26 +94,29 @@ export async function sendUpsolveReminders(env: Bindings, now: number): Promise<
   }
 }
 
-// One statement per band; the only reads are D1's, so this stays well under the Worker's CPU limit.
-export async function pickPotd(db: D1Database, day: number, now: number): Promise<void> {
+type Member = { id: number; rating: number | null; override: number | null };
+
+// One statement per division; the only reads are D1's, so this stays well under the Worker's CPU limit.
+export async function pickPotd(db: D1Database, day: number): Promise<void> {
   const { results: members } = await db
     .prepare(
-      `SELECT u.id, u.cf_rating AS rating FROM users u JOIN handles h ON h.user_id = u.id
+      `SELECT u.id, u.cf_rating AS rating, u.division_override AS override FROM users u JOIN handles h ON h.user_id = u.id
        WHERE u.active = 1 AND h.platform = 'cf' AND h.approved_at IS NOT NULL`,
     )
-    .all<{ id: number; rating: number | null }>();
+    .all<Member>();
   const pick = db.prepare(
-    `INSERT OR IGNORE INTO potd (day, band, problem_id)
-     SELECT ?1, ?2, p.problem_id FROM problems p
-     WHERE p.platform = 'cf' AND p.rating = ?3 AND p.contest_at < ?4
-       AND NOT EXISTS (SELECT 1 FROM cf_history h WHERE h.problem_id = p.problem_id AND h.user_id IN (SELECT value FROM json_each(?5)))
-       AND p.problem_id NOT IN (SELECT problem_id FROM potd)
+    `INSERT OR IGNORE INTO potd (day, division, platform, problem_id)
+     SELECT ?1, ?2, p.platform, p.problem_id FROM problems p
+     WHERE p.platform IN (SELECT value FROM json_each(?3)) AND p.est_rating BETWEEN ?4 AND ?5 AND p.name IS NOT NULL AND p.url IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM solves s WHERE s.platform = p.platform AND s.problem_id = p.problem_id AND s.user_id IN (SELECT value FROM json_each(?6)))
+       AND NOT EXISTS (SELECT 1 FROM cf_history h WHERE p.platform = 'cf' AND h.problem_id = p.problem_id AND h.user_id IN (SELECT value FROM json_each(?6)))
+       AND NOT EXISTS (SELECT 1 FROM potd d WHERE d.platform = p.platform AND d.problem_id = p.problem_id AND d.day > ?1 - ?7)
      ORDER BY RANDOM() LIMIT 1`,
   );
   await db.batch(
-    POTD_BANDS.map((band) => {
-      const inBand = members.filter((member) => potdBand(member.rating) === band).map((member) => member.id);
-      return pick.bind(day, band, potdRating(band), now - RECENT_ROUND_SECONDS, JSON.stringify(inBand));
+    DIVISIONS.map((division) => {
+      const inDivision = members.filter((member) => divisionFor(member.rating, member.override) === division).map((member) => member.id);
+      return pick.bind(day, division, JSON.stringify(POTD_PLATFORMS), POTD_RANGES[division].min, POTD_RANGES[division].max, JSON.stringify(inDivision), POTD_REPEAT_DAYS);
     }),
   );
 }
@@ -122,7 +124,7 @@ export async function pickPotd(db: D1Database, day: number, now: number): Promis
 export async function pickMissingPotd(db: D1Database, now: number): Promise<void> {
   const day = istDay(now);
   const row = await db.prepare('SELECT COUNT(*) AS n FROM potd WHERE day = ?').bind(day).first<{ n: number }>();
-  if ((row?.n ?? 0) < POTD_BANDS.length) await pickPotd(db, day, now);
+  if ((row?.n ?? 0) < DIVISIONS.length) await pickPotd(db, day);
 }
 
 export async function sendPotdPush(env: Bindings, now: number): Promise<void> {
@@ -130,44 +132,60 @@ export async function sendPotdPush(env: Bindings, now: number): Promise<void> {
   const day = istDay(now);
   const [members, picks] = await db.batch([
     db.prepare(
-      `SELECT u.id, u.cf_rating AS rating FROM users u JOIN handles h ON h.user_id = u.id
+      `SELECT u.id, u.cf_rating AS rating, u.division_override AS override FROM users u JOIN handles h ON h.user_id = u.id
        WHERE u.active = 1 AND h.platform = 'cf' AND h.approved_at IS NOT NULL AND COALESCE(u.batch_year, 0) NOT IN (${inExamWeek('mute_practice', now)})`,
     ),
-    db.prepare('SELECT band FROM potd WHERE day = ?').bind(day),
+    db.prepare('SELECT division FROM potd WHERE day = ?').bind(day),
   ]);
-  const bands = new Set((picks.results as { band: number }[]).map((p) => p.band));
+  const picked = new Set((picks.results as { division: number }[]).map((p) => p.division));
   await pushUsers(
     env,
     'potd',
-    (members.results as { id: number; rating: number | null }[]).flatMap((member) => {
-      const band = potdBand(member.rating);
-      if (!bands.has(band)) return [];
-      return [{ userId: member.id, title: 'Problem of the day', body: `Problem of the day is up. A ${potdRating(band)} for your band.`, data: { path: '/practice' } }];
+    (members.results as Member[]).flatMap((member) => {
+      const division = divisionFor(member.rating, member.override);
+      if (!picked.has(division)) return [];
+      return [{ userId: member.id, title: 'Problem of the day', body: `Problem of the day is up. Your ${divisionLabel(division)} problem is waiting.`, data: { path: '/practice' } }];
     }),
     { preference: 'notify_practice' },
   );
 }
 
-// The bonus goes into the solve's points at insert, so every leaderboard includes it without changing.
-export async function potdBonuses(
+// Which solves are a problem of the day in the member's unlocked chain, and whether they revealed its tags first. The extra points go into the solve's points at insert, so every leaderboard includes them without changing. Solves come oldest first, so a chain solved in order counts each step.
+export async function potdSolves(
   db: D1Database,
-  solves: { userId: number; rating: number | null; problemId: string; solvedAt: number }[],
-  settings: Settings,
-): Promise<Map<string, number>> {
-  const bonuses = new Map<string, number>();
-  if (!solves.length) return bonuses;
-  const days = [...new Set(solves.map((solve) => istDay(solve.solvedAt)))];
-  const { results: picks } = await db
-    .prepare('SELECT day, band, problem_id AS problemId FROM potd WHERE day IN (SELECT value FROM json_each(?))')
-    .bind(JSON.stringify(days))
-    .all<{ day: number; band: number; problemId: string }>();
+  solves: { userId: number; platform: string; problemId: string; solvedAt: number }[],
+): Promise<Map<string, { division: Division; revealed: boolean }>> {
+  const found = new Map<string, { division: Division; revealed: boolean }>();
+  if (!solves.length) return found;
+  const days = JSON.stringify([...new Set(solves.map((solve) => istDay(solve.solvedAt)))]);
+  const users = JSON.stringify([...new Set(solves.map((solve) => solve.userId))]);
+  const [picks, owners, earned, reveals] = await db.batch([
+    db.prepare('SELECT day, division, platform, problem_id AS problemId FROM potd WHERE day IN (SELECT value FROM json_each(?))').bind(days),
+    db.prepare('SELECT id, cf_rating AS rating, division_override AS override FROM users WHERE id IN (SELECT value FROM json_each(?))').bind(users),
+    db
+      .prepare(
+        `SELECT s.user_id AS userId, d.day, d.division FROM solves s JOIN potd d ON d.platform = s.platform AND d.problem_id = s.problem_id
+         WHERE d.day IN (SELECT value FROM json_each(?1)) AND (s.solved_at + ${IST_OFFSET}) / ${DAY} = d.day AND s.potd_division IS NOT NULL AND s.user_id IN (SELECT value FROM json_each(?2))`,
+      )
+      .bind(days, users),
+    db.prepare('SELECT user_id AS userId, day, division, revealed_at AS at FROM potd_reveals WHERE day IN (SELECT value FROM json_each(?1)) AND user_id IN (SELECT value FROM json_each(?2))').bind(days, users),
+  ]);
+  const pickRows = picks.results as { day: number; division: Division; platform: string; problemId: string }[];
+  const divisionOf = new Map((owners.results as { id: number; rating: number | null; override: number | null }[]).map((o) => [o.id, divisionFor(o.rating, o.override)]));
+  const chainDivisions = new Map<string, Division[]>();
+  for (const row of earned.results as { userId: number; day: number; division: Division }[]) chainDivisions.set(`${row.userId}:${row.day}`, [...(chainDivisions.get(`${row.userId}:${row.day}`) ?? []), row.division]);
+  const revealedAt = new Map((reveals.results as { userId: number; day: number; division: number; at: number }[]).map((r) => [`${r.userId}:${r.day}:${r.division}`, r.at]));
   for (const solve of solves) {
     const day = istDay(solve.solvedAt);
-    if (!picks.some((p) => p.day === day && p.band === potdBand(solve.rating) && p.problemId === solve.problemId)) continue;
-    const reveal = await db.prepare('SELECT revealed_at AS at FROM potd_reveals WHERE user_id = ? AND day = ?').bind(solve.userId, day).first<{ at: number }>();
-    bonuses.set(`${solve.userId}:${solve.problemId}`, potdBonus(!!reveal && reveal.at < solve.solvedAt, settings.potd_bonus, settings.potd_bonus_revealed));
+    const pick = pickRows.find((p) => p.day === day && p.platform === solve.platform && p.problemId === solve.problemId);
+    const own = divisionOf.get(solve.userId);
+    const key = `${solve.userId}:${day}`;
+    if (!pick || !own || !potdChainBonus(pick.division, own, chainDivisions.get(key) ?? [])) continue;
+    chainDivisions.set(key, [...(chainDivisions.get(key) ?? []), pick.division]);
+    const at = revealedAt.get(`${key}:${pick.division}`);
+    found.set(`${solve.userId}:${solve.platform}:${solve.problemId}`, { division: pick.division, revealed: at !== undefined && at < solve.solvedAt });
   }
-  return bonuses;
+  return found;
 }
 
 const RECORD_CONTESTS = 8;
@@ -337,6 +355,7 @@ practiceRoutes.get('/upsolves', async (c) => {
   return c.json(results);
 });
 
+// A member sees one problem at a time: their division's, then each division up once the one before is solved.
 practiceRoutes.get('/potd', async (c) => {
   const user = c.get('user');
   const db = c.env.DB;
@@ -344,60 +363,79 @@ practiceRoutes.get('/potd', async (c) => {
   const day = istDay(now);
   const handle = await db.prepare(`SELECT 1 FROM handles WHERE user_id = ? AND platform = 'cf' AND approved_at IS NOT NULL`).bind(user.id).first();
   if (!handle) return c.json({ problem: null, reason: 'needsHandle' });
-  const band = potdBand(user.cfRating);
-  const problem = await db
-    .prepare(
-      `SELECT p.problem_id AS problemId, p.name, p.rating, p.url, p.tags FROM potd d
-       JOIN problems p ON p.platform = 'cf' AND p.problem_id = d.problem_id WHERE d.day = ? AND d.band = ?`,
-    )
-    .bind(day, band)
-    .first<{ problemId: string; name: string; rating: number; url: string; tags: string | null }>();
-  if (!problem) return c.json({ problem: null, reason: 'notPicked' });
-
+  const division = divisionFor(user.cfRating, user.divisionOverride);
   const dayStart = day * DAY - IST_OFFSET;
-  const [reveal, members, bonusDays] = await db.batch<Record<string, unknown>>([
-    db.prepare('SELECT revealed_at AS at FROM potd_reveals WHERE user_id = ? AND day = ?').bind(user.id, day),
+  const [picks, solved, reveals, bonusDays] = await db.batch([
     db
       .prepare(
-        `SELECT u.id AS userId, u.name, u.username, u.cf_rating AS rating, s.solved_at AS solvedAt
-         FROM users u JOIN handles h ON h.user_id = u.id AND h.platform = 'cf' AND h.approved_at IS NOT NULL
-         LEFT JOIN solves s ON s.user_id = u.id AND s.platform = 'cf' AND s.problem_id = ?1 AND s.solved_at >= ?2
-         WHERE u.active = 1 ORDER BY s.solved_at IS NULL, s.solved_at, u.name`,
+        `SELECT d.division, p.platform, p.problem_id AS problemId, p.name, p.est_rating AS rating, p.url, p.tags FROM potd d
+         JOIN problems p ON p.platform = d.platform AND p.problem_id = d.problem_id WHERE d.day = ?`,
       )
-      .bind(problem.problemId, dayStart),
+      .bind(day),
     db
-      .prepare(`SELECT (solved_at + ${IST_OFFSET}) / ${DAY} AS day, 1 AS count FROM solves WHERE user_id = ? AND potd_bonus > 0 AND solved_at >= ? GROUP BY day`)
+      .prepare(
+        `SELECT s.platform, s.problem_id AS problemId, s.solved_at AS solvedAt FROM solves s
+         JOIN potd d ON d.platform = s.platform AND d.problem_id = s.problem_id AND d.day = ?1 WHERE s.user_id = ?2 AND s.solved_at >= ?3`,
+      )
+      .bind(day, user.id, dayStart),
+    db.prepare('SELECT division, revealed_at AS at FROM potd_reveals WHERE user_id = ? AND day = ?').bind(user.id, day),
+    db
+      .prepare(`SELECT (solved_at + ${IST_OFFSET}) / ${DAY} AS day, 1 AS count FROM solves WHERE user_id = ? AND potd_division IS NOT NULL AND solved_at >= ? GROUP BY day`)
       .bind(user.id, now - POTD_STREAK_DAYS * DAY),
   ]);
-  const bandMembers = (members.results as { userId: number; name: string; username: string | null; rating: number | null; solvedAt: number | null }[]).filter((m) => potdBand(m.rating) === band);
-  const mine = bandMembers.find((m) => m.userId === user.id);
-  const revealedAt = (reveal.results[0] as { at: number } | undefined)?.at ?? null;
+  type Pick = { division: Division; platform: string; problemId: string; name: string; rating: number; url: string; tags: string | null };
+  const byDivision = new Map((picks.results as Pick[]).map((pick) => [pick.division, pick]));
+  const solvedAt = (pick: Pick) => (solved.results as { platform: string; problemId: string; solvedAt: number }[]).find((s) => s.platform === pick.platform && s.problemId === pick.problemId)?.solvedAt ?? null;
+  const steps: (Pick & { solvedAt: number | null })[] = [];
+  for (const step of potdChain(division)) {
+    const pick = byDivision.get(step);
+    if (!pick) break;
+    steps.push({ ...pick, solvedAt: solvedAt(pick) });
+  }
+  if (!steps.length) return c.json({ problem: null, reason: 'notPicked' });
+  const current = steps.find((step) => step.solvedAt === null) ?? steps[steps.length - 1];
+
+  const { results: members } = await db
+    .prepare(
+      `SELECT u.id AS userId, u.name, u.username, u.cf_rating AS rating, u.division_override AS override, s.solved_at AS solvedAt
+       FROM users u JOIN handles h ON h.user_id = u.id AND h.platform = 'cf' AND h.approved_at IS NOT NULL
+       LEFT JOIN solves s ON s.user_id = u.id AND s.platform = ?1 AND s.problem_id = ?2 AND s.solved_at >= ?3
+       WHERE u.active = 1 ORDER BY s.solved_at IS NULL, s.solved_at, u.name`,
+    )
+    .bind(current.platform, current.problemId, dayStart)
+    .all<{ userId: number; name: string; username: string | null; rating: number | null; override: number | null; solvedAt: number | null }>();
+  const peers = members.filter((m) => divisionFor(m.rating, m.override) === division);
+  const revealedAt = (reveals.results as { division: number; at: number }[]).find((r) => r.division === current.division)?.at ?? null;
   const counts = bonusDays.results as { day: number; count: number }[];
-  const solved = mine?.solvedAt ?? null;
-  const revealedFirst = revealedAt !== null && (solved === null || revealedAt < solved);
-  const showTags = revealedAt !== null || solved !== null;
+  const revealedFirst = revealedAt !== null && (current.solvedAt === null || revealedAt < current.solvedAt);
   const settings = await getSettings(db, now);
   return c.json({
     day,
-    band,
-    bonusFull: settings.potd_bonus,
-    bonusRevealed: settings.potd_bonus_revealed,
-    problem: { problemId: problem.problemId, name: problem.name, rating: problem.rating, url: problem.url, tags: showTags ? JSON.parse(problem.tags ?? '[]') : null },
+    division,
+    currentDivision: current.division,
+    multiplier: settings.potd_multiplier,
+    multiplierRevealed: settings.potd_multiplier_revealed,
+    problem: { platform: current.platform, problemId: current.problemId, name: current.name, rating: current.rating, url: current.url, tags: revealedAt !== null || current.solvedAt !== null ? JSON.parse(current.tags ?? '[]') : null },
+    solvedBefore: steps.slice(0, steps.indexOf(current)).map((step) => step.division),
     revealed: revealedFirst,
-    bonus: potdBonus(revealedFirst, settings.potd_bonus, settings.potd_bonus_revealed),
-    solvedAt: solved,
-    solvedCount: bandMembers.filter((m) => m.solvedAt !== null).length,
-    bandCount: bandMembers.length,
+    multiplied: revealedFirst ? settings.potd_multiplier_revealed : settings.potd_multiplier,
+    solvedAt: current.solvedAt,
+    solvedCount: peers.filter((m) => m.solvedAt !== null).length,
+    divisionCount: peers.length,
     nextAt: dayStart + DAY,
     streak: solveStreak(counts.map((d) => d.day), day),
     strip: weekStrip(counts, day),
-    members: bandMembers.map(({ userId, name, username, solvedAt }) => ({ userId, name, username, solvedAt })),
+    members: peers.map(({ userId, name, username, solvedAt: at }) => ({ userId, name, username, solvedAt: at })),
   });
 });
 
+// A reveal is for one division's problem, and only one the member can reach.
 practiceRoutes.post('/potd/reveal', async (c) => {
-  await c.env.DB.prepare('INSERT OR IGNORE INTO potd_reveals (user_id, day, revealed_at) VALUES (?, ?, unixepoch())')
-    .bind(c.get('user').id, istDay(Math.floor(Date.now() / 1000)))
+  const user = c.get('user');
+  const { division } = await c.req.json<{ division?: number }>();
+  if (!isDivision(division) || !potdChain(divisionFor(user.cfRating, user.divisionOverride)).includes(division)) return c.json({ error: 'That problem is not in your chain' }, 400);
+  await c.env.DB.prepare('INSERT OR IGNORE INTO potd_reveals (user_id, day, division, revealed_at) VALUES (?, ?, ?, unixepoch())')
+    .bind(user.id, istDay(Math.floor(Date.now() / 1000)), division)
     .run();
   return c.json({ ok: true });
 });

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
 import { dueLine, nextProblem, syncedLine } from 'shared/assignments';
 import { JUDGES, judgeName } from 'shared/judges';
-import { potdBandLabel } from 'shared/potd';
+import { divisionLabel } from 'shared/divisions';
 import { ratingColor } from 'shared/rating-color';
 import { formatIST } from 'shared/time';
 import { problemLetter } from 'shared/upsolve';
@@ -14,16 +14,18 @@ import { ProblemRow, useSaving, type TopicProblem } from './learn';
 export type Potd =
   | { problem: null; reason: 'needsHandle' | 'notPicked' }
   | {
-      band: number;
-      problem: { problemId: string; name: string; rating: number; url: string; tags: string[] | null };
+      division: number;
+      currentDivision: number;
+      solvedBefore: number[];
+      problem: { platform: string; problemId: string; name: string; rating: number; url: string; tags: string[] | null };
       revealed: boolean;
-      bonus: number;
+      multiplied: number;
       solvedAt: number | null;
       solvedCount: number;
-      bandCount: number;
+      divisionCount: number;
       nextAt: number;
-      bonusFull: number;
-      bonusRevealed: number;
+      multiplier: number;
+      multiplierRevealed: number;
       streak: number;
       strip: { label: string; state: 'done' | 'today' | 'other' }[];
       members: { userId: number; name: string; username: string | null; solvedAt: number | null }[];
@@ -64,12 +66,12 @@ export function PotdCard({ data, onChange, large }: { data: Potd; onChange: () =
       </Card>
     );
   }
-  const { problem } = data;
+  const { problem, currentDivision } = data;
 
   async function reveal() {
     setError('');
     try {
-      await api('/practice/potd/reveal', 'POST');
+      await api('/practice/potd/reveal', 'POST', { division: currentDivision });
       setConfirming(false);
       onChange();
     } catch (err) {
@@ -79,23 +81,24 @@ export function PotdCard({ data, onChange, large }: { data: Potd; onChange: () =
 
   return (
     <section className="relative flex flex-col gap-3 overflow-hidden rounded-[22px] bg-lime p-6 text-ink">
-      <p className="text-xs font-extrabold tracking-wider uppercase">Problem of the day · {potdBandLabel(data.band)}</p>
+      <p className="text-xs font-extrabold tracking-wider uppercase">Problem of the day · {divisionLabel(data.currentDivision)}</p>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className={`display min-w-0 ${large ? 'text-[36px]' : 'text-[30px]'} leading-tight`}>{problem.name}</h2>
         <span className="num rounded-full bg-ink px-3 py-1 text-sm" style={{ color: ratingColor(problem.rating) }}>{problem.rating}</span>
       </div>
       <p className="font-bold">
+        {data.solvedBefore.length > 0 && !data.solvedAt ? <>Solved! Next: {divisionLabel(data.currentDivision)} problem unlocked · </> : null}
         {data.solvedAt ? <>Solved · streak <span className="num">{data.streak}</span> · </> : null}
-        Solved by <span className="num">{data.solvedCount}</span> of <span className="num">{data.bandCount}</span> in your band ·{' '}
-        {data.revealed ? <><span className="num opacity-70">+{data.bonusRevealed}</span> bonus · tags revealed</> : <><span className="num">+{data.bonus}</span> bonus</>}
+        Solved by <span className="num">{data.solvedCount}</span> of <span className="num">{data.divisionCount}</span> in your division ·{' '}
+        {data.revealed ? <>normal points · tags revealed</> : <><span className="num">{data.multiplied}×</span> points</>}
       </p>
       {problem.tags ? (
         <div className="flex flex-wrap gap-1.5">{problem.tags.map((tag) => <span key={tag} className="rounded-full bg-[rgba(14,14,20,.12)] px-3 py-1 text-xs font-bold">{tag}</span>)}</div>
       ) : !confirming ? (
-        <button onClick={() => setConfirming(true)} className="min-h-11 cursor-pointer self-start rounded-full border-2 border-dashed border-ink px-4 text-xs font-bold">Reveal tags · bonus +{data.bonusFull} → +{data.bonusRevealed}</button>
+        <button onClick={() => setConfirming(true)} className="min-h-11 cursor-pointer self-start rounded-full border-2 border-dashed border-ink px-4 text-xs font-bold">Reveal tags · {data.multiplier}× → {data.multiplierRevealed}×</button>
       ) : (
         <div role="dialog" aria-label="Reveal tags" className="flex flex-col gap-2 rounded-2xl bg-ink p-4 text-text">
-          <p className="font-bold">Reveal tags? Your bonus drops from +{data.bonusFull} to +{data.bonusRevealed}.</p>
+          <p className="font-bold">Reveal tags? You'll get normal points instead of {data.multiplier}×.</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setConfirming(false)}>Keep hidden</Button>
             <Button variant="secondary" onClick={reveal}>Reveal</Button>
@@ -104,7 +107,7 @@ export function PotdCard({ data, onChange, large }: { data: Potd; onChange: () =
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <a href={problem.url} target="_blank" rel="noreferrer" className="lift inline-flex h-11 items-center rounded-full bg-ink px-5 font-extrabold text-lime">{large ? 'Open on Codeforces' : 'Solve it'}</a>
+        <a href={problem.url} target="_blank" rel="noreferrer" className="lift inline-flex h-11 items-center rounded-full bg-ink px-5 font-extrabold text-lime">{large ? `Open on ${judgeName(problem.platform)}` : 'Solve it'}</a>
         {large && <span className="text-xs font-bold">next in <span className="num">{timeLeft(data.nextAt)}</span></span>}
       </div>
       {large && (
@@ -203,7 +206,7 @@ export function UpNextCard({ assignment }: { assignment: MemberAssignment }) {
     <Link to="/practice" className="flex flex-col gap-3 rounded-[22px] bg-violet p-6 text-white">
       <span className="w-fit rounded-full bg-white px-3 py-1 text-[11px] font-extrabold tracking-wider text-[#5B21B6] uppercase">Up next · from your coach</span>
       <h2 className="display text-[30px] leading-tight">{assignment.title}</h2>
-      <p className="text-sm text-violet-pale">{assignment.total} problems · {dueLine(assignment.dueAt, Math.floor(Date.now() / 1000))}{assignment.bonus > 0 ? ` · +${assignment.bonus} bonus points each` : ''}</p>
+      <p className="text-sm text-violet-pale">{assignment.total} problems · {dueLine(assignment.dueAt, Math.floor(Date.now() / 1000))}{assignment.bonus > 1 ? ` · ${assignment.bonus}× points before the deadline` : ''}</p>
       <div className="flex items-center gap-3"><div className="flex-1"><ProgressBar percent={(assignment.done / Math.max(1, assignment.total)) * 100} color="bg-lime" /></div><span className="num font-bold">{assignment.done}/{assignment.total}</span></div>
       {next && <p className="text-sm">Next: <b>{next.name}</b> · See all {assignment.total} →</p>}
     </Link>
@@ -219,7 +222,7 @@ function AssignmentProblemRow({ problem, bonus }: { problem: AssignmentProblem; 
         <p className="text-xs text-muted">{judgeName(problem.platform)}</p>
       </div>
       {typeof problem.rating === 'number' && <RatingChip value={problem.rating} />}
-      {bonus > 0 && <span className={`num text-sm ${problem.bonusEarned ? 'text-lime' : 'text-muted'}`}>+{problem.bonusEarned || bonus}</span>}
+      {bonus > 1 && <span className={`num text-sm ${problem.bonusEarned ? 'text-lime' : 'text-muted'}`}>{problem.bonusEarned ? `+${problem.bonusEarned}` : `${bonus}×`}</span>}
       {problem.done ? <span className="shrink-0 font-bold text-lime">Done</span> : problem.manual ? <Link to="/profile/solved" className={rowAction}>Log it</Link> : problem.url ? <a href={problem.url} target="_blank" rel="noreferrer" className={rowAction}>Solve</a> : null}
     </div>
   );
@@ -245,7 +248,7 @@ export function Assignments() {
               <h2 className="display text-[30px] leading-tight">{current.title}</h2>
               <div className="flex items-center gap-3"><div className="flex-1"><ProgressBar percent={(current.done / Math.max(1, current.total)) * 100} color="bg-lime" /></div><span className="num font-bold">{current.done}/{current.total}</span></div>
               <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-violet-pale">
-                {current.bonus > 0 && <span>+{current.bonus} bonus points per problem</span>}
+                {current.bonus > 1 && <span>{current.bonus}× points before the deadline</span>}
                 <span>{current.finished} of {current.members} members finished</span>
                 <span>{syncedLine(data.syncedAt, now)}</span>
               </p>
@@ -300,7 +303,7 @@ export function Daily() {
         <aside className="flex flex-col gap-3">
           {potd.data?.problem && (
             <Card className="flex flex-col gap-3">
-              <h2 className="display text-lg">Your band today</h2>
+              <h2 className="display text-lg">Your division today</h2>
               {potd.data.members.map((member) => (
                 <Link key={member.userId} to={`/u/${member.userId}`} className="flex items-center gap-2">
                   <Avatar userId={member.userId} name={member.name} size={32} />

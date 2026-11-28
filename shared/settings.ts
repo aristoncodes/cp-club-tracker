@@ -1,6 +1,6 @@
 export const SETTING_DEFAULTS = {
-  potd_bonus: 5,
-  potd_bonus_revealed: 2,
+  potd_multiplier: 1.5,
+  potd_multiplier_revealed: 1,
   live_multiplier: 1.5,
   fairness_max_solves: 30,
   fairness_fast_count: 3,
@@ -22,7 +22,8 @@ export const SETTING_DEFAULTS = {
   recap_push_minute: 1260,
   verify_minutes: 5,
   logged_per_day: 30,
-  assignment_bonus: 3,
+  inactive_solves_30d: 30,
+  assignment_multiplier: 1.5,
   assignment_default_days: 7,
   assignment_sync_minute: 360,
   assignment_sync_until_minute: 720,

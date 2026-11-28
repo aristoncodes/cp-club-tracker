@@ -171,12 +171,13 @@ The coach creates assignments **on CP Ladder only**. OOPS.Grind reads them **onc
   - With no deadline on CP Ladder, it's due 7 days after it arrives.
 - **Changed:** title and problems update in place, and added problems trigger one push. A removed problem disappears; bonus already earned stays.
 - **Gone from CP Ladder:** hidden from members. Points earned stay.
-- **What OOPS.Grind sets:** group, deadline and bonus (editable on the admin page), pushes, the Home card, progress and nudges.
+- **What OOPS.Grind sets:** group, deadline and bonus multiplier (editable on the admin page), pushes, the Home card, progress and nudges.
 - **Bonus:**
-  - default **+3 per problem** (from `settings`);
+  - a **×1.5 multiplier** (default from the setting `assignment_multiplier`; editable per assignment, where 1 means no bonus): the solve earns an extra of half its normal points;
   - only for solves made **after the assignment arrived and before its deadline**;
   - older solves still tick the problem off, with no bonus;
-  - stored in `solves.assignment_bonus` and already included in `points`.
+  - if the problem is in two assignments, the larger multiplier applies;
+  - the extra is stored in `solves.assignment_bonus` and already included in `points` (see 11.1 for stacking with other bonuses).
 - **Judges we can't track** (USACO, Kattis…): the problem is marked `manual`. The member ticks it off by logging it (12.3). No bonus.
 - **Members see** Practice › Assignments:
   - the current assignment with deadline, "From your coach on CP Ladder · for <group>", progress, bonus earned per problem, "N of M members finished" and "Synced from CP Ladder today, 6:02 AM";
@@ -184,17 +185,43 @@ The coach creates assignments **on CP Ladder only**. OOPS.Grind reads them **onc
 - **Reminders:** 2 days before the deadline and at 20:00 IST on the last day, only to members with problems left.
 - **Progress** is a join of the assignment's problems with solves (and logged problems for `manual` ones). It is never stored.
 
-*Done when:* with a saved CP Ladder response as a fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and a solve made after arrival gets +3 while an older solve ticks it off without a bonus.
+*Done when:* with a saved CP Ladder response as a fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and a solve made after arrival earns 1.5× its normal points (an extra of half) while an older solve ticks it off without a bonus.
 
-### 9.2 Daily: problem of the day [live]
+### 9.2 Daily: problem of the day [live, changed]
 
-- **Bands:** one Codeforces problem per rating band per day, published at 00:00 IST. Bands are under 1200, 1200–1399, 1400–1599, 1600–1899 and 1900+.
-- **Difficulty:** the band's lower edge + 200 (under 1200 gets a 1000).
-- **Picking:** never solved by anyone currently in the band (using full Codeforces histories), and never from a round in the last 3 months.
-- **Tags** are hidden by default. "Reveal tags" asks first ("Reveal tags? Your bonus drops from +5 to +2."). The reveal is saved on the server and can't be undone.
-- **Reward:** normal points **+5**, or **+2** if the tags were revealed first. It applies only on that problem's IST day, for a member with an approved Codeforces handle, and is added at insert. Solving it also extends the problem-of-the-day streak.
-- **Card:** "Solved by N of M in your band", the bonus still available, and when the next problem arrives. Practice shows who in your band has solved it.
-- **Push:** 08:00 IST.
+Four problems a day, one per division, published at 00:00 IST. Divisions are defined in 9.2.1.
+
+- **Source:** the CP Ladder problems (the Learn problems), not Codeforces' whole problemset, by their difficulty estimate, both ends included:
+
+  | Division | Range |
+  |---|---|
+  | Div 4 | 1000–1300 |
+  | Div 3 | 1300–1500 |
+  | Div 2 | 1500–1800 |
+  | Div 1 | 1900–2300 |
+
+- **Judges:** only Codeforces (`cf`) and AtCoder (`atcoder`), the judges whose solves we sync automatically, so every solve can be checked.
+- **Picking:** at random within the range. Never a problem anyone currently in that division has solved (their synced solves and full Codeforces histories), and never one used as a problem of the day in the last 90 days.
+- **The chain:** a member sees only their own division's problem. Once they solve it, the next division up unlocks (Div 4 → Div 3 → Div 2 → Div 1), and so on until Div 1. A Div 1 member has just the one. See the rule below.
+- **Tags** are hidden by default, per problem. "Reveal tags" asks first ("Reveal tags? You'll get normal points instead of 1.5×."). The reveal is saved on the server and can't be undone.
+- **Reward:** the solve earns **1.5× its normal points** (an extra of half the normal points), or **1×** (no extra) if the tags of that problem were revealed first. It applies only on that problem's IST day and only to a problem in the member's unlocked chain, and is added at insert (see 11.1 for how bonuses add up and stack).
+- **Streak:** solving the member's own division's problem extends the problem-of-the-day streak. The chain problems above it don't count towards it.
+- **Card:** the current problem and its division ("Problem of the day · Div 3"), "Solved! Next: Div 3 problem unlocked" after a solve, "Solved by N of M in your division", the multiplier still available, and when the next problems arrive. Practice shows who in your division has solved it.
+- **Push:** 08:00 IST: "Problem of the day is up. Your Div 3 problem is waiting."
+
+**Chain rule (exact).** Let *k* be the member's division when the solve is inserted. A solve of division *j*'s problem of the IST day it was solved on is in the chain, and counts as a problem-of-the-day solve (`solves.potd_division = j`), when:
+
+- *j* = *k*; or
+- the member already has a counted solve of division *j + 1*'s problem that same IST day (the chain goes up, so division numbers fall).
+
+Solving a problem before the one below it is solved gives no extra for it, and it stays that way even if the earlier problem is solved afterwards. Solves are judged oldest first, in the order they were made. A counted solve earns the multiplier above unless a bigger bonus applies to it (11.1).
+
+### 9.2.1 Divisions and the practice tag [new]
+
+- **Division from rating:** from the member's current Codeforces rating: under 1200 or unrated → **Div 4**; 1200–1399 → **Div 3**; 1400–1899 → **Div 2**; 1900 and above → **Div 1**.
+- **Set by hand:** an admin can set a member's division on Admin › Students. A division set by hand stays fixed, even if the rating changes, until the admin clears it back to "Auto". Each set or clear is logged.
+- **Where it shows:** a small "Div 2" badge on the profile, leaderboard rows, the admin Students list (with the editor) and the problem-of-the-day card.
+- **Active / Inactive tag**, visible to everyone: a member is **Inactive** if they solved fewer than **30** distinct problems in the last 30 days (rolling; any row in `solves`, history included), otherwise **Active**. The 30 is the setting `inactive_solves_30d`. It shows on the profile, leaderboard rows and the admin Students list. This is not `users.active` (an enabled account) and not the "active member" of the engagement KPIs (synced in 7 days).
 
 ### 9.3 Daily: weekly goal [live]
 
@@ -351,9 +378,12 @@ Both players need an approved Codeforces handle. Unrated players count as 1200.
   - Solves from before then show on the profile as history and earn nothing.
   - A new handle's first sync is always history.
 - Each solve earns points by the formula in `ARCHITECTURE.md → Scoring`: harder problems are worth much more, problems above your own rating get a bonus, and live contest solves get ×1.5.
-- **Bonuses** added at insert:
-  - problem of the day (+5 / +2);
-  - assignment (+3) **[new]**.
+- **Bonuses** are always added on top of the solve's normal points, never replacing them:
+  - **Normal points** are what the solve earns by the usual formula, including the above-rating bonus and the live ×1.5. Those stay part of normal points.
+  - Every bonus is an **extra** = normal points × (multiplier − 1), rounded to 1 decimal, added to `points` at insert and recorded in its own column (`solves.potd_bonus`, `solves.assignment_bonus`; both keep decimals).
+  - **Problem of the day:** multiplier 1.5, or 1 (no extra) if the tags were revealed first (9.2). Settings `potd_multiplier` and `potd_multiplier_revealed`.
+  - **Assignment:** multiplier 1.5 by default (9.1). Setting `assignment_multiplier`.
+  - **Stacking:** if one solve qualifies for several bonuses (for example today's problem of the day that is also in an assignment), **only the biggest extra applies** and the other columns get 0. On a tie the problem of the day is used. A problem-of-the-day solve still counts for the chain and the streak even when the assignment's extra is the bigger one.
 - **Daily judges [new]:**
   - CSES, SPOJ, VJudge and UVa solves score only when the problem has an official rating or a CP Ladder estimate; otherwise they're kept at 0 points;
   - their `solved_at` is the run that first saw them (UVa gives real times), and they are never live.
@@ -627,9 +657,10 @@ Every number lives here, with a save bar. Saving is logged. Changes apply from 0
 
 | Group | Setting | Default |
 |---|---|---|
-| Points | POTD bonus / with tags revealed | +5 / +2 |
+| Points | POTD multiplier / with tags revealed | ×1.5 / ×1 |
 | | Live contest multiplier | ×1.5 |
-| | Assignment bonus per problem **[new]** | +3 |
+| | Assignment multiplier before the deadline **[new]** | ×1.5 |
+| Practice tag **[new]** | Inactive if fewer solves in 30 days than | 30 |
 | Assignments **[new]** | Default deadline when CP Ladder has none | 7 days |
 | | Sync time | 06:00 |
 | | Sync now cooldown | 10 min |
@@ -664,7 +695,7 @@ A read-only mirror of CP Ladder (rules in 9.1).
 - **Each assignment:**
   - a tag: New today, N problems added, or Live;
   - a meta line with problems, judges and who was pushed;
-  - editable group, deadline and bonus;
+  - editable group, deadline and bonus multiplier;
   - the done count, and Progress →.
 - **Needs a look:** new assignments still on All members (pick a group), and problems that can't be checked automatically.
 - **When a new one arrives:** switches for push right away, reminders, the 7-day default deadline, and showing on Home.
@@ -741,6 +772,11 @@ Members in an exam week get no contest, POTD or upsolve reminders. Every push go
 | Upsolve goal types | Only contest types the club tracks (no AtCoder or LeetCode contests) |
 | Navigation | Five sections; every old URL redirects |
 | Coach | A `coach` role, separate from `users.kind` |
+| Divisions | From the current Codeforces rating (under 1200 or unrated Div 4, 1200–1399 Div 3, 1400–1899 Div 2, 1900+ Div 1); an admin can set one by hand and it stays until cleared to Auto |
+| Practice tag | Inactive under 30 distinct solves in the last 30 days (a setting), otherwise Active; shown to everyone. Not `users.active` |
+| Problem of the day | Four a day, one per division, from CP Ladder problems on Codeforces and AtCoder in fixed ranges (Div 4 1000–1300, Div 3 1300–1500, Div 2 1500–1800, Div 1 1900–2300); never solved by the division, never repeated within 90 days |
+| POTD chain | A member sees their own division's problem; solving it unlocks the next division up, to Div 1. A solve counts for division j if j is their division or they already have a counted solve of j + 1 that day. The streak counts only their own division's |
+| Bonuses | Always an extra on top of normal points (normal × (multiplier − 1), 1 decimal), never a replacement. POTD ×1.5 (×1 if tags revealed first), assignment ×1.5. If a solve qualifies for several, only the biggest applies; a tie goes to the problem of the day |
 
 ## 18. Out of scope
 
@@ -758,7 +794,6 @@ Members in an exam week get no contest, POTD or upsolve reminders. Every push go
 - [x] Learn content: read CP Ladder's public data (see 8).
 - [x] Assignments: public `/api/assignments`, no login; no deadlines, groups or assignees (see 9.1).
 - [x] CP Ladder's estimated ratings count for points, at every confidence level.
-- [ ] Assignment bonus: +3 per problem?
 - [ ] Should LeetCode browser imports count after approval?
 - [ ] Can a signed-in CSES account read another user's statistics page? (Test first.)
 

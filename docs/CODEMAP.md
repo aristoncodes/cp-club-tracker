@@ -24,7 +24,7 @@ Current state and what's left: `PROGRESS.md`.
 
 | File | Holds |
 |---|---|
-| `scoring.ts` | `cfScaleRating` (other judges' user ratings on the CF scale, display only), `problemRp` (daily judges score only with an official rating or CP Ladder estimate), `solvePoints`, challenge constants |
+| `scoring.ts` | `cfScaleRating` (other judges' user ratings on the CF scale, display only), `problemRp` (daily judges score only with an official rating or CP Ladder estimate), `solvePoints`, `bonusExtras` (the extra for each bonus, biggest only), challenge constants |
 | `judges.ts` | `JUDGES` (name, code, tile, colour, live or daily sync), `normaliseProblemLink`, `mapVjudge`, `LOGGED_JUDGES`, `howFound`, `foundText` |
 | `contests.ts` | `countsForAttendance`, `SPECIAL_CF_ROUNDS` |
 | `time.ts` | IST helpers: `periodStart`, `istDay`, `istDate`, `istDateStart`, `formatIST`, `solveStreak`, `weekStrip`, `heatmapWeeks` |
@@ -35,7 +35,8 @@ Current state and what's left: `PROGRESS.md`.
 | `cf.ts` | `CfSubmission`, `cfSolves`, `isLiveSubmission` |
 | `types.ts` | Platform and ingest types, `HealthReport` |
 | `upsolve.ts` | `contestType`, `upsolveTarget`, `TRACKED_TYPES`, `goalFor`, `goalLabels`, `goalHit`, `suggestRaise`, `upsolveItems`, `upsolveReminderDue` |
-| `potd.ts` | Bands, `potdRating`, `potdBonus` |
+| `divisions.ts` | `DIVISION_CUTOFFS`, `divisionFor(rating, override)`, `divisionLabel`, `practiceActive` (the Active / Inactive tag), `PRACTICE_WINDOW_DAYS` |
+| `potd.ts` | `POTD_RANGES`, `POTD_PLATFORMS`, `potdChain`, `potdChainBonus` (the chain rule), `potdMultiplier` |
 | `goal.ts` | `goalLocked`, `goalSuggestion`, choices |
 | `badges.ts` | The 12 `BADGES`, `earnedBadges` |
 | `duel.ts` | `decideDuel`, `playerStatus`, `duelRange`, `elo`, `duelCheckDue`, duel view types and text |
@@ -53,11 +54,12 @@ Current state and what's left: `PROGRESS.md`.
 | `auth.ts` | | `requireUser`, `requireStaff` (coach pages and GET members/attendance for coaches, admin for the rest of `/admin/*`), `USER_COLUMNS`, `Bindings` |
 | `accounts.ts` | `/auth/*` | Username and onboarding rules |
 | `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
-| `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
+| `admin.ts` | `/admin/` badges, students (with division and practice tag), `PATCH students/:id/division`, handles, users, admins, audit | |
+| `standing.ts` | | `recentSolvesJoin` (one GROUP BY over `solves` joined into a list query), `standing` (division and practice tag for a row) |
 | `ingest.ts` | `/ingest/*` (secret) | Health report; `/handles` and `/synced` read and write `sync_state`; `/broken` marks a handle the site doesn't know |
 | `learn.ts` | `/learn/*` (content pass-through of the website's static JSON, `ladders` progress, `topic/:id`, `problems`), `/me/bookmarks*` | Progress is computed from solves on every call; Problems filters are one SQL query |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
-| `practice.ts` | `/practice/*` (potd, upsolves, goal), `/me/upsolve-goals`, `/contests/:id/upsolve-goal` | `createUpsolves` (uses `goalFor`, records `upsolve_results`), `pickPotd`, `potdBonuses`, reminders |
+| `practice.ts` | `/practice/*` (potd, upsolves, goal), `/me/upsolve-goals`, `/contests/:id/upsolve-goal` | `createUpsolves` (uses `goalFor`, records `upsolve_results`), `pickPotd` (one pick per division), `potdSolves` (the unlocked chain), reminders |
 | `rivals.ts` | `/me/rival` | `checkRivals` |
 | `badges.ts` | `/badges` | `checkBadges`, `sweepBadges`, `badgeStats` |
 | `duels.ts` | `/duels/*` | `checkNextDuel`, `duelHousekeeping` |
@@ -77,12 +79,12 @@ Current state and what's left: `PROGRESS.md`.
 | `verify.ts` | | `startVerify` (random problem), `verifyHandle` (Codeforces check, CodeChef dispatch), `finishCcVerify`, `approveHandle` |
 | `cf-queue.ts` | | `runCfQueue`: the only starter of Worker Codeforces calls; walks handles by minute number, writes `sync_state` once per pass; `refreshRatings` |
 | `cf.ts` | | Codeforces client with the 2 s gap |
-| `records.ts` | | `insertSolves` (points, potd and assignment bonus, history; daily judges: `via` finds the handle's owner, ratings and estimates come from `problems`, first sync is history), `finishContest`, `createAttendanceRows` |
+| `records.ts` | | `insertSolves` (points, the one biggest potd or assignment extra, history; daily judges: `via` finds the handle's owner, ratings and estimates come from `problems`, first sync is history), `finishContest`, `createAttendanceRows` |
 | `push.ts` | | `pushUsers` (preference and per-minute limit; enqueues into `push_queue`), `drainPushQueue` (called from `runCron`) |
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
 
-Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0022` sync state (`sync_state`, `handles.last_seen_submission`), `0023` cron runs (`cron_runs`, one row per finished minute), `0024` coach (users rebuilt for the `coach` role; `groups`, `group_members`, `group_handles` and the built-in groups), `0025` record (`logged_problems`, `solves.found`, `logged_per_day`), `0026` upsolve goals (`upsolve_goal_defaults`, `upsolve_goals`, `upsolves.added`, `upsolve_results`), `0027` learn (problem estimates, `problem_topics`, `bookmarks`, `solves_by_problem`), `0028` assignments (`assignments`, `assignment_problems`, `cpladder_syncs`, `solves.assignment_bonus`, `users.notify_assignments`, assignment settings).
+Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0022` sync state (`sync_state`, `handles.last_seen_submission`), `0023` cron runs (`cron_runs`, one row per finished minute), `0024` coach (users rebuilt for the `coach` role; `groups`, `group_members`, `group_handles` and the built-in groups), `0025` record (`logged_problems`, `solves.found`, `logged_per_day`), `0026` upsolve goals (`upsolve_goal_defaults`, `upsolve_goals`, `upsolves.added`, `upsolve_results`), `0027` learn (problem estimates, `problem_topics`, `bookmarks`, `solves_by_problem`), `0028` assignments (`assignments`, `assignment_problems`, `cpladder_syncs`, `solves.assignment_bonus`, `users.notify_assignments`, assignment settings), `0029` divisions (`users.division_override`, `potd` and `potd_reveals` rebuilt per division, `solves.potd_division`, `inactive_solves_30d`, the POTD and assignment multipliers replace the flat bonuses).
 
 Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test.ts` runs the real Worker on a throwaway local D1, and adds about 2 minutes to `pnpm -r test`.
 
@@ -111,7 +113,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 - `ui.tsx`: shared pieces (`Button`, `Card`, `Banner`, `Tabs`, `SectionLayout` (header + link tabs for a section), `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
 - `api.ts`: `api()`, `signOut()` and shared types. `index.css`: tokens.
 - URLs: `/learn`, `/learn/ladder/:n`, `/learn/topic/:slug`, `/learn/problems`, `/learn/map`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
-- `pages/`: `home`, `learn` (Ladders, Topic, shared problem row and bookmarks), `learn-problems` (Problems), `learn-map` (Map), `leaderboard`, `practice` (Assignments, Daily, Upsolves with the goal picker, defaults, past-goal + Add and goals-hit card, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest), `admin-coach` (Groups), `admin-contest-designer` (Coach › Contest designer), `admin-assignments` (Coach › Assignments).
+- `pages/`: `home`, `learn` (Ladders, Topic, shared problem row and bookmarks), `learn-problems` (Problems), `learn-map` (Map), `leaderboard`, `practice` (Assignments, Daily, Upsolves with the goal picker, defaults, past-goal + Add and goals-hit card, Saved; also exports `PotdCard` (the division chain), `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest), `admin-coach` (Groups), `admin-contest-designer` (Coach › Contest designer), `admin-assignments` (Coach › Assignments).
 
 ## app/ (Expo; pushed screens use the same paths as web where possible)
 

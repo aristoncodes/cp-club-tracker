@@ -33,7 +33,7 @@ export async function badgeStats(db: D1Database, userId: number): Promise<BadgeS
          WHERE x.user_id = ? AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = x.user_id AND s.platform = 'cf' AND s.problem_id IN (x.problem_id, x.alt_problem_id))`,
       )
       .bind(userId),
-    db.prepare(longestRun(`SELECT DISTINCT (solved_at + ${IST_OFFSET}) / ${DAY} AS v FROM solves WHERE user_id = ? AND potd_bonus > 0`)).bind(userId),
+    db.prepare(longestRun(`SELECT DISTINCT (solved_at + ${IST_OFFSET}) / ${DAY} AS v FROM solves WHERE user_id = ? AND potd_division IS NOT NULL`)).bind(userId),
     db
       .prepare(
         longestRun(

@@ -273,7 +273,7 @@ export async function runCron(env: Bindings, now: number): Promise<void> {
   if (isHealthJobTick(now)) await attempt('health job', () => dispatchWorkflow(env, 'health.yml'));
   if (isRatingRefreshTick(now)) {
     await attempt('rating refresh', () => refreshRatings(env));
-    await attempt('problem of the day', () => pickPotd(env.DB, istDay(now), now));
+    await attempt('problem of the day', () => pickPotd(env.DB, istDay(now)));
   }
   let pushCalls = 0;
   await attempt('push queue', async () => {
