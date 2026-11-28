@@ -28,8 +28,14 @@ const picked = (id: string, p: Picks): Partial<Filters> => ({
 export function Problems() {
   const { content } = useLearn();
   const { data: picks, error: picksError } = useLoad(() => api<Picks>('/learn/picks'), []);
-  const [filters, setFilters] = useState<Filters | null>(null);
-  const [pick, setPick] = useState('foryou');
+  // A link with filters in its query string (My plan's "Practise →") opens on those; otherwise the first view is the For you pick.
+  const [linked] = useState(() => {
+    const query = new URLSearchParams(window.location.search);
+    const set = Object.fromEntries(Object.keys(START).flatMap((key) => (query.get(key) ? [[key, query.get(key)]] : [])));
+    return Object.keys(set).length ? { ...START, ...set } : null;
+  });
+  const [filters, setFilters] = useState<Filters | null>(linked);
+  const [pick, setPick] = useState(linked ? '' : 'foryou');
   const [items, setItems] = useState<Item[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(30);
@@ -52,7 +58,7 @@ export function Problems() {
       })
       .catch((err: Error) => setError(err.message));
   };
-  // The first view is the For you pick, so wait for the member's range.
+  // The For you pick waits for the member's range.
   useEffect(() => {
     if (picks && !filters) setFilters({ ...START, ...picked('foryou', picks) });
     else if (picksError && !filters) setFilters(START);
