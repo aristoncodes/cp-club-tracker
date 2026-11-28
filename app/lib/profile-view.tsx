@@ -9,7 +9,7 @@ import { contestResult, type ContestOutcome } from 'shared/reasons';
 import { formatIST, heatmapWeeks, solvesText } from 'shared/time';
 import { theme } from '../theme';
 import { api, type Me } from './api';
-import { Avatar, Button, CellMark, common, Pill, platformColor, Rating, ScreenHeader } from './ui';
+import { Avatar, Button, CellMark, common, Pill, platformColor, Rating, ScreenHeader, StandingTags } from './ui';
 
 type RatingPoint = { rating: number };
 type UserProfile = {
@@ -19,6 +19,8 @@ type UserProfile = {
   batchYear: number | null;
   kind: MemberKind;
   cfRating: number | null;
+  division: number;
+  practiceActive: boolean;
   ratingHistory: RatingPoint[];
   handles: { platform: string; handle: string; rating: number | null; approved: number }[];
   stats: { monthPoints: number; monthSolves: number; totalSolves: number; loggedSolves: number };
@@ -162,6 +164,7 @@ export function ProfileView({ id, own }: { id: number; own?: boolean }) {
         {profile.username ? <Text style={styles.username}>@{profile.username}</Text> : null}
         <View style={styles.chips}>
           {year ? <View style={styles.chip}><Text style={common.small}>{year}</Text></View> : null}
+          <StandingTags division={profile.division} practiceActive={profile.practiceActive} />
           {profile.handles.map((h) => (
             <View key={h.platform} style={styles.chip}>
               <Text style={[styles.chipCode, { color: platformColor(h.platform) }]}>{CODES[h.platform]} </Text>

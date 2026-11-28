@@ -2,6 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { divisionLabel } from 'shared/divisions';
 import { ratingColor } from 'shared/rating-color';
 import { REASONS } from 'shared/reasons';
 import { formatIST } from 'shared/time';
@@ -136,6 +137,15 @@ const PILLS = {
 export function Pill({ tone, label }: { tone: keyof typeof PILLS; label: string }) {
   const { backgroundColor, color } = PILLS[tone];
   return <View style={[styles.pill, { backgroundColor }]}><Text style={[styles.pillText, { color }]}>{label}</Text></View>;
+}
+
+export function StandingTags({ division, practiceActive }: { division: number; practiceActive: boolean }) {
+  return (
+    <>
+      <Pill tone="muted" label={divisionLabel(division)} />
+      <Pill tone={practiceActive ? 'lime' : 'pink'} label={practiceActive ? 'Active' : 'Inactive'} />
+    </>
+  );
 }
 
 export function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {

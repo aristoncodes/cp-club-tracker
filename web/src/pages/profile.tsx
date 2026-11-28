@@ -8,7 +8,7 @@ import { formatIST, heatLevel, istDay, solvesText, timeAgo } from 'shared/time';
 import { contestResult } from 'shared/reasons';
 import { api, type PastContest } from '../api';
 import { ProfileSolved } from './profile-solved';
-import { Avatar, Card, CellMark, ErrorText, platformLabel, PlatformCode, Rating, RatingChip, useLoad, useMe } from '../ui';
+import { Avatar, Card, CellMark, ErrorText, platformLabel, PlatformCode, Rating, RatingChip, StandingTags, useLoad, useMe } from '../ui';
 
 type RatingPoint = { at: number; rating: number; contestId: number; delta: number };
 type UserProfile = {
@@ -18,6 +18,8 @@ type UserProfile = {
   batchYear: number | null;
   kind: MemberKind;
   cfRating: number | null;
+  division: number;
+  practiceActive: boolean;
   ratingHistory: RatingPoint[];
   handles: { platform: string; handle: string; rating: number | null; approved: number }[];
   stats: Record<'dayPoints' | 'daySolves' | 'weekPoints' | 'weekSolves' | 'monthPoints' | 'monthSolves' | 'totalSolves' | 'loggedSolves', number>;
@@ -264,6 +266,7 @@ export function Profile({ tab = 'overview' }: { tab?: 'overview' | 'solved' }) {
           {profile.username && <p className="handle text-[17px] text-lime">@{profile.username}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {year && <span className="rounded-full bg-card-2 px-3 py-1 text-xs font-bold">{year}</span>}
+            <StandingTags division={profile.division} practiceActive={profile.practiceActive} />
             {profile.handles.map((h) => (
               <span key={h.platform} className="flex items-center gap-1 rounded-full bg-card-2 px-3 py-1 text-xs" title={platformLabel(h.platform)}>
                 <PlatformCode platform={h.platform} />

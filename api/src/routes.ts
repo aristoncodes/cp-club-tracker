@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { PRACTICE_WINDOW_DAYS } from 'shared/divisions';
 import { CHALLENGE_MIN_RATING, CHALLENGE_TARGET } from 'shared/scoring';
 import { IST_OFFSET, istDay, periodStart, solveStreak } from 'shared/time';
 import type { Period } from 'shared/types';
@@ -8,6 +9,7 @@ import { requireUser, type AppEnv } from './auth';
 import { pushUsers } from './push';
 import { adjustmentSum, trackedMember } from './records';
 import { getSettings } from './settings';
+import { recentSolvesJoin, standing } from './standing';
 import { approveHandle, AUTO_VERIFIED, startVerify, verifyHandle, VerifyError } from './verify';
 import { isTracked } from 'shared/batch';
 
@@ -373,14 +375,14 @@ async function boardWindow(db: D1Database, period: Period | 'season', now: numbe
 const currentSeason = (db: D1Database, now: number) =>
   db.prepare('SELECT id, name, start_at AS startAt, end_at AS endAt FROM seasons WHERE frozen_at IS NULL AND start_at <= ?1 AND end_at > ?1 LIMIT 1').bind(now).first<{ id: number; name: string; startAt: number; endAt: number }>();
 
-function leaderboardQueries(db: D1Database, { start, previousStart }: PeriodWindow, batch: number | null, platform: string | null) {
+function leaderboardQueries(db: D1Database, { start, previousStart }: PeriodWindow, batch: number | null, platform: string | null, now: number) {
   const filters = (b: number, p: number) => `AND (?${b} IS NULL OR u.batch_year = ?${b}) AND (?${p} IS NULL OR s.platform = ?${p})`;
   return [
     db
       .prepare(
-        `SELECT u.id AS userId, u.name, u.username, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating,
+        `SELECT u.id AS userId, u.name, u.username, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.division_override AS divisionOverride, w.n AS recent,
                 SUM(s.points) + ${adjustmentSum('u.id', '?1')} AS points, COUNT(*) AS solves, MAX(s.rp) AS hardest
-         FROM solves s JOIN users u ON u.id = s.user_id
+         FROM solves s JOIN users u ON u.id = s.user_id ${recentSolvesJoin(now, 'u.id')}
          WHERE s.solved_at >= ?1 AND s.points > 0 AND u.active = 1 ${filters(2, 3)}
          GROUP BY u.id ORDER BY points DESC`,
       )
@@ -403,16 +405,20 @@ function periodFrom(value: string | undefined): Period | 'season' | null {
 studentRoutes.get('/leaderboard', async (c) => {
   const period = periodFrom(c.req.query('period'));
   if (!period) return c.json({ error: 'period must be day, week, month or season' }, 400);
-  const window = await boardWindow(c.env.DB, period, Math.floor(Date.now() / 1000));
+  const now = Math.floor(Date.now() / 1000);
+  const window = await boardWindow(c.env.DB, period, now);
   if (!window) return c.json([]);
-  const [current, previous] = await c.env.DB.batch<{ userId: number; points: number }>([
-    ...leaderboardQueries(c.env.DB, window, Number(c.req.query('batch')) || null, c.req.query('platform') || null),
+  const [[current, previous], settings] = await Promise.all([
+    c.env.DB.batch<{ userId: number; points: number; cfRating: number | null; divisionOverride: number | null; recent: number | null }>([
+      ...leaderboardQueries(c.env.DB, window, Number(c.req.query('batch')) || null, c.req.query('platform') || null, now),
+    ]),
+    getSettings(c.env.DB, now),
   ]);
   const earlierRank = new Map(withRanks(previous.results).map((row) => [row.userId, row.rank]));
   return c.json(
     withRanks(current.results).map((row) => {
       const before = earlierRank.get(row.userId);
-      return { ...row, moved: before ? before - row.rank : null };
+      return { ...row, ...standing(row, settings.inactive_solves_30d), moved: before ? before - row.rank : null };
     }),
   );
 });
@@ -422,10 +428,11 @@ studentRoutes.get('/leaderboard/extras', async (c) => {
   if (!period) return c.json({ error: 'period must be day, week, month or season' }, 400);
   const platform = c.req.query('platform') || null;
   const db = c.env.DB;
-  const window = await boardWindow(db, period, Math.floor(Date.now() / 1000));
+  const now = Math.floor(Date.now() / 1000);
+  const window = await boardWindow(db, period, now);
   if (!window) return c.json({ years: [], climbers: [], toughest: [] });
   const [current, previous, years, toughest] = await db.batch<Record<string, unknown>>([
-    ...leaderboardQueries(db, window, null, platform),
+    ...leaderboardQueries(db, window, null, platform, now),
     db
       .prepare(
         `SELECT u.batch_year AS batchYear, SUM(s.points) + COALESCE((SELECT SUM(adj.points) FROM point_adjustments adj JOIN users v ON v.id = adj.user_id WHERE v.batch_year = u.batch_year AND adj.kind = 'adjust' AND adj.undone_at IS NULL AND adj.at >= ?1), 0) AS points
@@ -535,10 +542,10 @@ studentRoutes.get('/users/:id', async (c) => {
   const today = istDay(now);
   const profile = await db
     .prepare(
-      'SELECT id, name, username, batch_year AS batchYear, kind, cf_rating AS cfRating, cf_rating_history AS ratingHistory FROM users WHERE id = ? AND active = 1',
+      'SELECT id, name, username, batch_year AS batchYear, kind, cf_rating AS cfRating, division_override AS divisionOverride, cf_rating_history AS ratingHistory FROM users WHERE id = ? AND active = 1',
     )
     .bind(id)
-    .first<{ ratingHistory: string | null }>();
+    .first<{ ratingHistory: string | null; cfRating: number | null; divisionOverride: number | null }>();
   if (!profile) return c.json({ error: 'Student not found' }, 404);
 
   const tagQuery = (order: string, limit: number) =>
@@ -566,10 +573,11 @@ studentRoutes.get('/users/:id', async (c) => {
            COALESCE(SUM(CASE WHEN solved_at >= ?3 THEN points END), 0) + ${adjustmentSum('?4', '?3')} AS monthPoints,
            COUNT(CASE WHEN solved_at >= ?3 AND points > 0 THEN 1 END) AS monthSolves,
            COUNT(*) AS totalSolves,
+           COUNT(CASE WHEN solved_at >= ?5 THEN 1 END) AS solves30d,
            (SELECT COUNT(*) FROM logged_problems WHERE user_id = ?4) AS loggedSolves
          FROM solves WHERE user_id = ?4`,
       )
-      .bind(periodStart('day', now), periodStart('week', now), periodStart('month', now), id),
+      .bind(periodStart('day', now), periodStart('week', now), periodStart('month', now), id, now - PRACTICE_WINDOW_DAYS * 86400),
     db
       .prepare(
         `SELECT (solved_at + ${IST_OFFSET}) / 86400 AS day, COUNT(*) AS count
@@ -594,12 +602,14 @@ studentRoutes.get('/users/:id', async (c) => {
       .bind(id),
   ]);
   const heatmap = days.results as { day: number; count: number }[];
-  const { ratingHistory, ...rest } = profile;
+  const { ratingHistory, divisionOverride, ...rest } = profile;
+  const { solves30d, ...totals } = stats.results[0] as { solves30d: number };
   return c.json({
     ...rest,
+    ...standing({ cfRating: profile.cfRating, divisionOverride, recent: solves30d }, (await getSettings(db, now)).inactive_solves_30d),
     ratingHistory: JSON.parse(ratingHistory ?? '[]'),
     handles: handles.results,
-    stats: stats.results[0],
+    stats: totals,
     streak: solveStreak(heatmap.map((d) => d.day), today),
     topTags: topTags.results,
     weakTags: weakTags.results,
