@@ -5,7 +5,7 @@ import { Avatar, ErrorText, Logo, useLoad, type ShellContext } from '../ui';
 
 type Counts = { inbox: number; handles: number; atRisk: number; fairness: number };
 
-const COACH_ITEMS = [{ to: 'coach/groups', label: 'Groups' }];
+const COACH_ITEMS = [{ to: 'coach/groups', label: 'Groups' }, { to: 'coach/contest-designer', label: 'Contest designer' }];
 
 const GROUPS: { title: string; items: { to: string; label: string; count?: keyof Counts; urgent?: boolean }[] }[] = [
   {

@@ -39,7 +39,8 @@ Current state and what's left: `PROGRESS.md`.
 | `goal.ts` | `goalLocked`, `goalSuggestion`, choices |
 | `badges.ts` | The 12 `BADGES`, `earnedBadges` |
 | `duel.ts` | `decideDuel`, `playerStatus`, `duelRange`, `elo`, `duelCheckDue`, duel view types and text |
-| `virtual.ts` | `virtualStart`, `applySubmissions`, `rankVirtual` |
+| `virtual.ts` | `virtualStart`, `applySubmissions`, `designedStart`, `applyDesigned`, `rankVirtual` |
+| `designer.ts` | Contest designer `PRESETS` (rating range per slot), `SOLVED_BY`, `solvedByFrom` |
 | `app-version.ts` | `appVersionAction` |
 | `settings.ts` | `SETTING_DEFAULTS`, `effectiveValue` |
 | `learn.ts` | `LADDERS`, `ladderFor`, `topicState`, `ladderSummary`, `ratingLabel`, Learn content types |
@@ -61,7 +62,8 @@ Current state and what's left: `PROGRESS.md`.
 | `badges.ts` | `/badges` | `checkBadges`, `sweepBadges`, `badgeStats` |
 | `duels.ts` | `/duels/*` | `checkNextDuel`, `duelHousekeeping` |
 | `recap.ts` | `/recap` | `sendRecapPush` |
-| `virtuals.ts` | `/virtuals`, `/admin/virtuals` | `nextVirtualRead`, `recordVirtual`, `finishVirtual` |
+| `virtuals.ts` | `/virtuals`, `/admin/virtuals` | `nextVirtualRead`, `recordVirtual` (`cf_contest_id` 0 means a designed set), `finishVirtual` |
+| `contest-designer.ts` | `/admin/coach/contest-designer` (`pick` never writes, `schedule`) | |
 | `digest.ts` | `/admin/digest` | |
 | `coach.ts` | `/admin/coach/groups` (list, create, edit custom groups) | `loadGroups`; `coachScope`: the members a coach may see (null for admins) |
 | `admin-club.ts` | `/admin/` overview, members, at-risk, attendance, exam-weeks, contests, sessions | |
@@ -106,7 +108,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 - `ui.tsx`: shared pieces (`Button`, `Card`, `Banner`, `Tabs`, `SectionLayout` (header + link tabs for a section), `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
 - `api.ts`: `api()`, `signOut()` and shared types. `index.css`: tokens.
 - URLs: `/learn`, `/learn/ladder/:n`, `/learn/topic/:slug`, `/learn/problems`, `/learn/map`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
-- `pages/`: `home`, `learn` (Ladders, Topic, shared problem row and bookmarks), `learn-problems` (Problems), `learn-map` (Map), `leaderboard`, `practice` (Assignments, Daily, Upsolves with the goal picker, defaults, past-goal + Add and goals-hit card, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
+- `pages/`: `home`, `learn` (Ladders, Topic, shared problem row and bookmarks), `learn-problems` (Problems), `learn-map` (Map), `leaderboard`, `practice` (Assignments, Daily, Upsolves with the goal picker, defaults, past-goal + Add and goals-hit card, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest), `admin-coach` (Groups), `admin-contest-designer` (Coach › Contest designer).
 
 ## app/ (Expo; pushed screens use the same paths as web where possible)
 

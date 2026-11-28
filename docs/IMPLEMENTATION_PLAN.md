@@ -183,7 +183,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md �
     - Done when: a solve made after arrival gets +3, an older solve ticks off without a bonus, and the new-assignment and reminder pushes reach only the right members.
 72. [ ] **Assignment progress and nudge** (PRD 14.17).
     - Done when: the grid matches a hand count, and a nudge reaches only members who haven't started.
-73. [ ] **Contest designer** (PRD 14.18).
+73. [x] **Contest designer** (PRD 14.18).
     - Done when: every pick respects the "already solved by" setting for a group with known solves, and a scheduled set shows in Compete › Virtuals.
 
 ### Phase I — Judges and the record

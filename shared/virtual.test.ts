@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CfSubmission } from './cf';
-import { applySubmissions, rankVirtual, virtualScore, virtualStart } from './virtual';
+import { applyDesigned, applySubmissions, designedStart, rankVirtual, virtualScore, virtualStart } from './virtual';
 
 const START = 10_000;
 const sub = (id: number, index: string, offset: number, verdict: string, type = 'VIRTUAL', contestId = 50, started = START + 60): CfSubmission => ({
@@ -51,6 +51,22 @@ describe('applySubmissions', () => {
   it('ignores anything after the first solve', () => {
     const out = applySubmissions(empty, [sub(1, 'A', 60, 'OK'), sub(2, 'A', 90, 'WRONG_ANSWER')], 50, started);
     expect(out.cells.A).toEqual({ wrong: 0, solvedAt: 60 });
+  });
+});
+
+describe('designed set', () => {
+  const set = [{ index: 'A', problemId: '50A' }, { index: 'B', problemId: '60C' }];
+  const plain = (id: number, contestId: number, index: string, at: number, verdict: string): CfSubmission => ({ id, contestId, creationTimeSeconds: at, verdict, problem: { contestId, index, name: index, tags: [] }, author: { participantType: 'PRACTICE' } });
+
+  it('starts at the club start only when a set problem is tried within 15 minutes', () => {
+    expect(designedStart([plain(1, 50, 'A', START + 900, 'OK')], set, START)).toBe(START);
+    expect(designedStart([plain(1, 50, 'A', START + 901, 'OK')], set, START)).toBeNull();
+    expect(designedStart([plain(1, 50, 'A', START - 1, 'OK'), plain(2, 50, 'B', START + 5, 'OK')], set, START)).toBeNull();
+  });
+
+  it('scores slot letters from the club start and ignores other problems and late submissions', () => {
+    const out = applyDesigned(empty, [plain(1, 50, 'A', START + 120, 'OK'), plain(2, 60, 'C', START + 60, 'WRONG_ANSWER'), plain(3, 60, 'C', START + 300, 'OK'), plain(4, 70, 'A', START + 10, 'OK'), plain(5, 50, 'A', START + 9000, 'OK')], set, START, START + 7200);
+    expect(out.cells).toEqual({ A: { wrong: 0, solvedAt: 120 }, B: { wrong: 1, solvedAt: 300 } });
   });
 });
 

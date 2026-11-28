@@ -430,6 +430,61 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(auditCount()).toBe(logged + 2);
   });
 
+  it('73. every pick respects "already solved by" for a group with known solves, and a scheduled set shows in Compete > Virtuals', async () => {
+    const COACH = 200;
+    const members = [201, 202, 203];
+    sql(
+      `INSERT INTO users (id, email, name, username, role, onboarding_step, created_at) VALUES (${COACH}, 'coach73@test.dev', 'Dee Coach', 'dee73', 'coach', 'done', 1),
+         ${members.map((id) => `(${id}, 'm${id}@test.dev', 'M${id}', 'm${id}', 'student', 'done', 1)`).join(', ')};
+       INSERT INTO problems (platform, problem_id, name, rating, url) VALUES ('cf', '2001A', 'Zero', 800, 'u'), ('cf', '2002A', 'One', 800, 'u'), ('cf', '2003A', 'Three', 800, 'u'),
+         ('cf', '2004A', 'Recent', 800, 'u'), ('cf', '2005B', 'Fresh', 850, 'u'), ('cf', '2007B', 'Dp', 850, 'u'), ('cf', '2006C', 'Two', 1000, 'u');
+       INSERT INTO problem_topics (platform, problem_id, topic_id) VALUES ('cf', '2007B', 'dp73'), ('cf', '2001A', 't73'), ('cf', '2002A', 't73'), ('cf', '2003A', 't73'), ('cf', '2004A', 't73'), ('cf', '2005B', 't73'), ('cf', '2006C', 't73'), ('cf', '2007B', 't73');
+       INSERT INTO contests (id, platform, external_id, name, url, start_at, end_at, counts, stage, source, mandatory) VALUES (2004, 'cf', '2004', 'Recent round', 'u', ${NOW - 10 * DAY}, ${NOW - 10 * DAY + 7200}, 0, 4, 'cf', 0);
+       INSERT INTO solves (user_id, platform, problem_id, solved_at, rp, points) VALUES (201, 'cf', '2002A', 1, 800, 0), (201, 'cf', '2003A', 1, 800, 0), (202, 'cf', '2003A', 1, 800, 0),
+         (201, 'cf', '2006C', 1, 1000, 0), (201, 'cf', '2004A', 1, 800, 0);
+       INSERT INTO cf_history (user_id, problem_id) VALUES (203, '2003A'), (202, '2006C');`,
+    );
+    const group = (await call(COACH, '/admin/coach/groups', 'POST', { name: 'Seventy-three', memberIds: members }));
+    expect(group.status).toBe(200);
+    const groupId = (await call(COACH, '/admin/coach/groups')).json.groups.find((g: { name: string }) => g.name === 'Seventy-three').id as number;
+    // Every slot is limited to this test's own topic, so problems other tests added never match.
+    const pick = async (solvedBy: number, slots: object[] = []) =>
+      call(COACH, '/admin/coach/contest-designer/pick', 'POST', { preset: 'Div. 4', groupId, solvedBy, slots: Array.from({ length: 6 }, (_, i) => ({ topic: 't73', ...slots[i] })) });
+    const logged = auditCount();
+    expect((await call(ANA, '/admin/coach/contest-designer/pick', 'POST', { preset: 'Div. 4', groupId, solvedBy: 0 })).status).toBe(403);
+    expect((await pick(2)).status).toBe(400);
+    for (let round = 0; round < 12; round += 1) {
+      const nobody = (await pick(0)).json.slots;
+      expect(nobody[0]).toMatchObject({ problem: { problemId: '2001A', solvedBy: 0 }, loosened: false });
+      expect(['2005B', '2007B']).toContain(nobody[1].problem.problemId);
+      expect(nobody[2]).toMatchObject({ problem: { problemId: '2006C', solvedBy: 2 }, loosened: true });
+      expect(nobody[3].problem).toBeNull();
+      const one = (await pick(1)).json.slots;
+      expect(['2001A', '2002A']).toContain(one[0].problem.problemId);
+      expect(one[0].loosened).toBe(false);
+      expect(one[2].loosened).toBe(true);
+      expect(['2001A', '2002A', '2003A']).toContain((await pick(3)).json.slots[0].problem.problemId);
+    }
+    expect((await pick(0, [{}, { topic: 'dp73' }])).json.slots[1].problem.problemId).toBe('2007B');
+    expect((await pick(0, [{ locked: '2002A' }])).json.slots[0]).toMatchObject({ locked: true, problem: { problemId: '2002A', solvedBy: 1 } });
+    expect((await pick(0, [{}, { locked: '2001A' }])).json.slots[0]).toMatchObject({ problem: { problemId: '2002A' }, loosened: true });
+    expect(auditCount()).toBe(logged);
+
+    const startAt = NOW + 3 * DAY;
+    const schedule = (body: object) => call(COACH, '/admin/coach/contest-designer/schedule', 'POST', { groupId, startAt, minutes: 120, counts: false, problems: ['2001A', '2005B'], ...body });
+    expect((await schedule({ startAt: NOW - 5 })).status).toBe(400);
+    expect((await schedule({ problems: ['2001A', 'nope'] })).status).toBe(400);
+    expect(auditCount()).toBe(logged);
+    const made = await schedule({});
+    expect(made.status).toBe(200);
+    expect(auditCount()).toBe(logged + 1);
+    expect((await schedule({})).status).toBe(409);
+    const listed = (await call(members[0], '/virtuals')).json as { id: number; name: string; counts: number; startAt: number }[];
+    expect(listed.find((v) => v.id === made.json.id)).toMatchObject({ name: 'Club contest · Seventy-three', counts: 0, startAt });
+    const standings = (await call(members[0], `/virtuals/${made.json.id}/standings`)).json;
+    expect(standings.problems.map((p: { index: string; problemId: string }) => [p.index, p.problemId])).toEqual([['A', '2001A'], ['B', '2005B']]);
+  });
+
   it('coaches and alumni need only Codeforces, and are never tracked for attendance', async () => {
     const COACH = 6;
     sql(`INSERT INTO users (id, email, name, username, created_at) VALUES (${COACH}, 'coach@test.dev', 'Cora Coach', 'cora', 1); INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${COACH}, 'cf', 'h_cora', 1, 'approved', 1)`);
