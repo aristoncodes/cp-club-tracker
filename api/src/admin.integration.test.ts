@@ -514,6 +514,55 @@ describe('admin', { timeout: 120_000 }, () => {
     sql(`INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${ANA}, 'leetcode', 'h_ana_lc', 1, 'approved', 0); INSERT OR REPLACE INTO sync_state (lane, last_run_at) VALUES ('leetcode', ${now - 60})`);
     expect((await health()).platforms.find((p) => p.platform === 'leetcode')?.lastRun).toBe(now - 60);
   });
+
+  it('13. upsolve queues follow the contest goal, then the default, then the fallback; the goal locks at the start; + Add and later solves work', async () => {
+    const DAN = 80;
+    const contest = 950;
+    sql(`INSERT INTO users (id, email, name, username, batch_year, cf_rating, onboarding_step, created_at) VALUES (${DAN}, 'dan@test.dev', 'Dan', 'dan', ${BATCH}, 1500, 'done', 1);
+         INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${DAN}, 'cf', 'h_dan', 1, 'approved', 1);
+         UPDATE users SET cf_rating = 1500 WHERE id = ${ADMIN};
+         INSERT INTO contests (id, platform, external_id, name, url, start_at, end_at, counts, stage, source, mandatory) VALUES (${contest}, 'cf', '950', 'Goals Round (Div. 2)', 'u', ${NOW + 3600}, ${NOW + 10800}, 1, 3, 'cf', 0);`);
+    expect((await call(ANA, `/contests/${contest}/upsolve-goal`, 'PUT', { goal: 4 })).status).toBe(200);
+    expect((await call(BEN, '/me/upsolve-goals', 'PUT', { type: 'div2', goal: 5 })).status).toBe(200);
+    expect((await call(BEN, '/me/upsolve-goals', 'PUT', { type: 'atcoder', goal: 5 })).status).toBe(400);
+    const next = (await call(ANA, '/me/upsolve-goals')).json.next;
+    expect(next).toMatchObject({ contestId: contest, goal: 4, locked: false });
+    expect(next.labels).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+    sql(`UPDATE contests SET start_at = ${NOW - 3 * DAY}, end_at = ${NOW - 3 * DAY + 7200} WHERE id = ${contest}`);
+    expect((await call(ANA, `/contests/${contest}/upsolve-goal`, 'PUT', { goal: 2 })).status).toBe(409);
+
+    const problems = 'ABCDEF'.split('').map((letter) => ({ problemId: `950${letter}`, name: `Problem ${letter}`, rating: 1000 }));
+    const solved = { h_ana: ['Problem A'], h_ben: ['Problem A', 'Problem B'], h_ada: ['Problem A'], h_dan: ['Problem A', 'Problem B', 'Problem C'] };
+    expect(await ingest('/participation', { platform: 'cf', externalId: '950', presentHandles: [], problems, altProblems: [], solved })).toBe(200);
+    const queue = (user: number) => query<{ problem_id: string }>(`SELECT problem_id FROM upsolves WHERE user_id = ${user} AND contest_id = ${contest} ORDER BY problem_id`).map((r) => r.problem_id.slice(3));
+    expect(queue(ANA)).toEqual(['B', 'C', 'D']);
+    expect(queue(BEN)).toEqual(['C', 'D', 'E']);
+    expect(queue(ADMIN)).toEqual(['B', 'C']);
+    expect(queue(DAN)).toEqual([]);
+    expect(query<{ user_id: number; goal: number; solved_in_contest: number }>(`SELECT user_id, goal, solved_in_contest FROM upsolve_results WHERE contest_id = ${contest} AND user_id IN (${ADMIN}, ${ANA}, ${BEN}, ${DAN}) ORDER BY user_id`)).toEqual([
+      { user_id: ADMIN, goal: 3, solved_in_contest: 1 },
+      { user_id: ANA, goal: 4, solved_in_contest: 1 },
+      { user_id: BEN, goal: 5, solved_in_contest: 2 },
+      { user_id: DAN, goal: 3, solved_in_contest: 3 },
+    ]);
+
+    const goals = (await call(ANA, '/me/upsolve-goals')).json;
+    expect(goals.contests[0]).toMatchObject({ contestId: contest, goal: 4, goalLabel: 'D', solved: 1, status: 'missed' });
+    expect(goals.contests[0].past.map((p: { label: string }) => p.label)).toEqual(['E', 'F']);
+    expect(goals.record).toEqual([{ contestId: contest, name: 'Goals Round (Div. 2)', hit: false }]);
+    expect((await call(DAN, '/me/upsolve-goals')).json.contests[0].status).toBe('hit');
+    expect((await call(ANA, `/practice/upsolves/${contest}/950B/add`, 'POST')).status).toBe(400);
+    expect((await call(ANA, `/practice/upsolves/${contest}/950E/add`, 'POST')).status).toBe(200);
+    expect(queue(ANA)).toEqual(['B', 'C', 'D', 'E']);
+    expect(query<{ added: number }>(`SELECT added FROM upsolves WHERE user_id = ${ANA} AND problem_id = '950E'`)[0].added).toBe(1);
+    expect((await call(ANA, '/me/upsolve-goals')).json.contests[0].past).toHaveLength(1);
+
+    const rows = async () => ((await call(ANA, '/practice/upsolves')).json as { problemId: string; done: number; added: number }[]);
+    expect((await rows()).find((r) => r.problemId === '950B')?.done).toBe(0);
+    await ingest('/solves', [solve('h_ana', '950B', NOW - 30)]);
+    expect((await rows()).find((r) => r.problemId === '950B')?.done).toBe(1);
+    expect((await rows()).find((r) => r.problemId === '950E')?.added).toBe(1);
+  });
 });
 
 describe('record', { timeout: 120_000 }, () => {

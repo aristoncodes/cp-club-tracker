@@ -25,7 +25,24 @@ export type Potd =
       strip: { label: string; state: 'done' | 'today' | 'other' }[];
       members: { userId: number; name: string; username: string | null; solvedAt: number | null }[];
     };
-export type Upsolve = { contestId: number; contestName: string; endAt: number; problemId: string; name: string | null; rating: number | null; url: string | null; done: number };
+export type Upsolve = { contestId: number; contestName: string; endAt: number; problemId: string; name: string | null; rating: number | null; url: string | null; done: number; added: number };
+export type UpsolveContest = {
+  contestId: number;
+  name: string;
+  endAt: number;
+  goal: number;
+  goalLabel: string;
+  solved: number;
+  status: 'hit' | 'missed' | 'cleared';
+  past: { problemId: string; name: string; rating: number | null; url: string | null; label: string }[];
+};
+export type UpsolveGoals = {
+  next: { contestId: number; name: string; startAt: number; type: string; locked: boolean; labels: string[]; goal: number | null; defaultGoal: number } | null;
+  contests: UpsolveContest[];
+  record: { contestId: number; name: string; hit: boolean }[];
+  suggestion: { type: string; from: string; to: string; goal: number } | null;
+  defaults: { type: string; label: string; options: string[]; goal: number | null; suggested: number }[];
+};
 export type Goal = { goal: { target: number; minRating: number } | null; done: number; locked: boolean; suggestions: Record<string, number> };
 
 function timeLeft(until: number): string {
@@ -168,34 +185,6 @@ function GoalCard({ data, onChange }: { data: Goal; onChange: () => void }) {
   );
 }
 
-function UpsolveList({ rows }: { rows: Upsolve[] }) {
-  const contests = [...new Set(rows.map((row) => row.contestId))];
-  if (!rows.length) return <p className="text-muted">Your upsolves appear after your next counted Codeforces round.</p>;
-  return (
-    <div className="flex flex-col gap-4">
-      {contests.map((id) => {
-        const items = rows.filter((row) => row.contestId === id);
-        return (
-          <div key={id} className="flex flex-col gap-2">
-            <p className="label">{items[0].contestName}</p>
-            {items.map((item) => (
-              <div key={item.problemId} className={`flex items-center gap-3 ${item.done ? 'opacity-65' : ''}`}>
-                <span className={`num flex size-8 shrink-0 items-center justify-center rounded-[10px] text-xs ${item.done ? 'bg-lime text-ink' : 'bg-card-2'}`}>{item.done ? '✓' : problemLetter(item.problemId)}</span>
-                <div className="min-w-0 flex-1">
-                  <p className={`truncate font-bold ${item.done ? 'line-through' : ''}`}>{item.name ?? item.problemId}</p>
-                  <p className="text-xs text-muted">{formatIST(item.endAt).split(' · ')[0]}</p>
-                </div>
-                {item.rating ? <RatingChip value={item.rating} /> : null}
-                {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="font-bold text-lime hover:underline">Open</a>}
-              </div>
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export function Assignments() {
   return (
     <Card>
@@ -246,19 +235,180 @@ export function Daily() {
   );
 }
 
-export function Upsolves() {
-  const upsolves = useLoad(() => api<Upsolve[]>('/practice/upsolves'), []);
-  const left = upsolves.data?.filter((row) => !row.done).length ?? 0;
+const STATUS: Record<UpsolveContest['status'], { text: (c: UpsolveContest) => string; className: string }> = {
+  hit: { text: () => 'Goal hit', className: 'bg-lime-tint text-lime' },
+  cleared: { text: () => 'Queue cleared', className: 'bg-card-2 text-muted' },
+  missed: { text: (c) => `Goal missed · ${c.solved} of ${c.goal}`, className: 'bg-pink-tint text-pink-text' },
+};
 
+function GoalPicker({ next, onChange }: { next: NonNullable<UpsolveGoals['next']>; onChange: () => void }) {
+  const [error, setError] = useState('');
+  const chosen = next.goal ?? next.defaultGoal;
+  async function pick(goal: number) {
+    setError('');
+    try {
+      await api(`/contests/${next.contestId}/upsolve-goal`, 'PUT', { goal });
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  if (next.locked) return <span className="w-fit rounded-full bg-violet-deep px-4 py-2 font-bold">Goal: up to {next.labels[chosen - 1] ?? chosen} · locked</span>;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-bold">Solve up to</span>
+        <div role="group" aria-label="Goal for this contest" className="flex flex-wrap gap-1 rounded-full bg-violet-deep p-1">
+          {next.labels.map((label, i) => (
+            <button key={label} aria-pressed={chosen === i + 1} onClick={() => pick(i + 1)} className={`num size-10 cursor-pointer rounded-full ${chosen === i + 1 ? 'bg-lime text-ink' : 'text-violet-pale'}`}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
+  );
+}
+
+function PastRow({ problem, contestId, onChange }: { problem: UpsolveContest['past'][number]; contestId: number; onChange: () => void }) {
+  const [error, setError] = useState('');
+  async function add() {
+    setError('');
+    try {
+      await api(`/practice/upsolves/${contestId}/${problem.problemId}/add`, 'POST');
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  return (
+    <div className="flex items-center gap-3 rounded-[14px] border-2 border-dashed border-line px-3 py-2 text-muted">
+      <span className="num flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-card-2 text-xs">{problem.label}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-bold">{problem.name}</p>
+        <p className="text-xs">{error || 'Past your goal'}</p>
+      </div>
+      {problem.rating ? <RatingChip value={problem.rating} /> : null}
+      <button onClick={add} className="min-h-11 cursor-pointer rounded-full border-2 border-lime-line px-3 font-bold text-lime">+ Add</button>
+    </div>
+  );
+}
+
+function ContestSection({ contest, items, onChange }: { contest: UpsolveContest | undefined; items: Upsolve[]; onChange: () => void }) {
+  return (
+    <Card className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="display truncate text-lg">{contest?.name ?? items[0].contestName}</p>
+          {contest && <p className="text-xs text-muted">Goal: up to {contest.goalLabel} · solved {contest.solved} in the contest</p>}
+        </div>
+        {contest && <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS[contest.status].className}`}>{STATUS[contest.status].text(contest)}</span>}
+      </div>
+      {items.map((item) => (
+        <div key={item.problemId} className={`flex items-center gap-3 ${item.done ? 'opacity-65' : ''}`}>
+          <span className={`num flex size-8 shrink-0 items-center justify-center rounded-[10px] text-xs ${item.done ? 'bg-lime text-ink' : 'bg-pink-tint text-pink-text'}`}>{item.done ? '✓' : problemLetter(item.problemId)}</span>
+          <div className="min-w-0 flex-1">
+            <p className={`truncate font-bold ${item.done ? 'line-through' : ''}`}>{item.name ?? item.problemId}</p>
+            <p className="text-xs text-muted">{item.done ? 'Solved' : item.added ? 'Added by you · not solved yet' : 'Inside your goal · not solved yet'}</p>
+          </div>
+          {item.rating ? <RatingChip value={item.rating} /> : null}
+          {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="font-bold text-lime hover:underline">Open</a>}
+        </div>
+      ))}
+      {contest?.past.map((problem) => <PastRow key={problem.problemId} problem={problem} contestId={contest.contestId} onChange={onChange} />)}
+    </Card>
+  );
+}
+
+function DefaultGoals({ defaults, onChange }: { defaults: UpsolveGoals['defaults']; onChange: () => void }) {
+  const [error, setError] = useState('');
+  async function save(type: string, goal: number) {
+    setError('');
+    try {
+      await api('/me/upsolve-goals', 'PUT', { type, goal });
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
   return (
     <Card className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="display text-lg">Upsolve</h2>
-        {left > 0 && <span className="text-xs font-bold text-muted"><span className="num text-pink">{left}</span> left</span>}
-      </div>
-      {upsolves.error && <ErrorText>{upsolves.error}</ErrorText>}
-      {upsolves.data && <UpsolveList rows={upsolves.data} />}
+      <h2 className="display text-lg">Your default goals</h2>
+      {defaults.map((row) => (
+        <label key={row.type} className="flex flex-col gap-1">
+          <span className="flex items-center justify-between gap-2">
+            <span className="font-bold">{row.label}</span>
+            <select value={row.goal ?? row.suggested} onChange={(e) => save(row.type, Number(e.target.value))} className="min-h-11 rounded-[12px] border-2 border-line bg-card-2 px-3">
+              {row.options.map((label, i) => <option key={label} value={i + 1}>{row.type === 'starters' ? `${label} problems` : `Up to ${label}`}</option>)}
+            </select>
+          </span>
+          {row.goal === null && <span className="text-xs text-muted">Suggested from your rating</span>}
+        </label>
+      ))}
+      {error && <ErrorText>{error}</ErrorText>}
     </Card>
+  );
+}
+
+function GoalsHit({ data }: { data: UpsolveGoals }) {
+  const hits = data.record.filter((r) => r.hit).length;
+  const chronological = [...data.record].reverse();
+  return (
+    <Card className="flex flex-col gap-3 bg-lime-tint">
+      <h2 className="display text-lg">Goals hit</h2>
+      {data.record.length ? (
+        <>
+          <p className="num text-[32px] tracking-[-0.03em]">{hits} of {data.record.length}</p>
+          <div role="img" aria-label={chronological.map((r) => `${r.name}: ${r.hit ? 'hit' : 'missed'}`).join('. ')} className="flex gap-1">
+            {chronological.map((r) => <span key={r.contestId} className={`h-6 flex-1 rounded-[4px] ${r.hit ? 'bg-lime' : 'bg-[#5A2A3F]'}`} />)}
+          </div>
+          {data.suggestion && <p className="text-sm">You hit "up to {data.suggestion.from}" in 3 of your last 4 {data.suggestion.type} rounds. Ready to try up to {data.suggestion.to}?</p>}
+        </>
+      ) : (
+        <p className="text-muted">Your record starts after your next counted round.</p>
+      )}
+    </Card>
+  );
+}
+
+export function Upsolves() {
+  const goals = useLoad(() => api<UpsolveGoals>('/me/upsolve-goals'), []);
+  const upsolves = useLoad(() => api<Upsolve[]>('/practice/upsolves'), []);
+  const reload = () => {
+    goals.reload();
+    upsolves.reload();
+  };
+  const rows = upsolves.data ?? [];
+  const known = goals.data?.contests ?? [];
+  const ids = [...new Set([...known.map((c) => c.contestId), ...rows.map((r) => r.contestId)])];
+  const sections = ids.filter((id) => rows.some((r) => r.contestId === id) || known.find((c) => c.contestId === id)?.past.length);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-muted">Set your goal for each contest. Whatever you miss inside it waits here.</p>
+      {(goals.error || upsolves.error) && <ErrorText>{goals.error || upsolves.error}</ErrorText>}
+      <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {goals.data?.next && (
+            <Card className="flex flex-col gap-3 bg-violet text-white">
+              <p className="label text-violet-pale">NEXT CONTEST · {formatIST(goals.data.next.startAt).toUpperCase()}</p>
+              <h2 className="display text-xl">{goals.data.next.name}</h2>
+              <p className="text-violet-pale">Your {goals.data.next.type} default is up to {goals.data.next.labels[goals.data.next.defaultGoal - 1]}. Change it for this round only; it locks when the contest starts.</p>
+              <GoalPicker key={`${goals.data.next.contestId}-${goals.data.next.goal}`} next={goals.data.next} onChange={goals.reload} />
+            </Card>
+          )}
+          {sections.map((id) => <ContestSection key={id} contest={known.find((c) => c.contestId === id)} items={rows.filter((r) => r.contestId === id)} onChange={reload} />)}
+          {goals.data && upsolves.data && sections.length === 0 && <p className="text-muted">No upsolves. Set a goal for the next contest above.</p>}
+        </div>
+        <aside className="flex flex-col gap-3">
+          {goals.data && <DefaultGoals defaults={goals.data.defaults} onChange={goals.reload} />}
+          {goals.data && <GoalsHit data={goals.data} />}
+          <Card className="flex flex-col gap-1">
+            <h2 className="display text-lg">How it works</h2>
+            <p className="text-sm text-muted">Pick how far you want to get in a contest. After it, the problems inside your goal that you didn't solve wait here, and you can add the ones past it. Nobody sees your goal but you.</p>
+          </Card>
+        </aside>
+      </div>
+    </div>
   );
 }
 

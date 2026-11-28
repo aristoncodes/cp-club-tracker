@@ -96,7 +96,24 @@ export type Potd =
       bonusRevealed: number;
       members: { userId: number; name: string; username: string | null; solvedAt: number | null }[];
     };
-export type Upsolve = { contestId: number; contestName: string; endAt: number; problemId: string; name: string | null; rating: number | null; url: string | null; done: number };
+export type Upsolve = { contestId: number; contestName: string; endAt: number; problemId: string; name: string | null; rating: number | null; url: string | null; done: number; added: number };
+export type UpsolveContest = {
+  contestId: number;
+  name: string;
+  endAt: number;
+  goal: number;
+  goalLabel: string;
+  solved: number;
+  status: 'hit' | 'missed' | 'cleared';
+  past: { problemId: string; name: string; rating: number | null; url: string | null; label: string }[];
+};
+export type UpsolveGoals = {
+  next: { contestId: number; name: string; startAt: number; type: string; locked: boolean; labels: string[]; goal: number | null; defaultGoal: number } | null;
+  contests: UpsolveContest[];
+  record: { contestId: number; name: string; hit: boolean }[];
+  suggestion: { type: string; from: string; to: string; goal: number } | null;
+  defaults: { type: string; label: string; options: string[]; goal: number | null; suggested: number }[];
+};
 export type Goal = { goal: { target: number; minRating: number } | null; done: number; locked: boolean; suggestions: Record<string, number> };
 
 export class ApiError extends Error {

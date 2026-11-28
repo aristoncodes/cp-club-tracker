@@ -5,10 +5,11 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { RSVP_REASONS } from 'shared/reasons';
 import { solvePoints } from 'shared/scoring';
 import { formatIST, IST_OFFSET, istDay, weekStrip } from 'shared/time';
-import { ApiError, api, clearSession, getSession, type Announcement, type Me, type Potd, type Rival, type Upsolve } from '../../lib/api';
+import { ApiError, api, clearSession, getSession, type Announcement, type Me, type Goal, type Potd, type Rival, type Upsolve } from '../../lib/api';
 import { Celebration } from '../../lib/badge-tile';
+import { GoalRing } from '../../lib/practice-cards';
 import { registerPushToken } from '../../lib/push';
-import { AvatarButton, BellButton, Button, openLink, RatingChip, StreakPill } from '../../lib/ui';
+import { AvatarButton, BellButton, Button, common, openLink, RatingChip, StreakPill } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Contest = { id: number; platform: string; name: string; kind?: string; canRsvp?: number; startAt: number; rsvp: string | null; goingCount: number; participantCount: number };
@@ -148,6 +149,7 @@ export default function Home() {
   const [potd, setPotd] = useState<Potd | null>(null);
   const [upsolves, setUpsolves] = useState<Upsolve[]>([]);
   const [rival, setRival] = useState<Rival | null>(null);
+  const [goal, setGoal] = useState<Goal | null>(null);
   const [destination, setDestination] = useState<Destination>(null);
   const [error, setError] = useState('');
 
@@ -158,7 +160,7 @@ export default function Home() {
       const meData = await api<Me>('/me');
       if (meData.user.onboardingStep !== 'done') return setDestination('signup');
       registerPushToken().catch(console.warn);
-      const [upcoming, week, userProfile, inbox, nextPotd, nextUpsolves, nextRival] = await Promise.all([
+      const [upcoming, week, userProfile, inbox, nextPotd, nextUpsolves, nextRival, nextGoal] = await Promise.all([
         api<Contest[]>('/contests/upcoming'),
         api<Standing[]>('/leaderboard?period=week'),
         api<Profile>(`/users/${meData.user.id}`),
@@ -166,8 +168,10 @@ export default function Home() {
         api<Potd>('/practice/potd'),
         api<Upsolve[]>('/practice/upsolves'),
         api<Rival>('/me/rival'),
+        api<Goal>('/practice/goal'),
       ]);
       setRival(nextRival);
+      setGoal(nextGoal);
       setPinned(inbox.pinned);
       setPotd(nextPotd);
       setUpsolves(nextUpsolves);
@@ -300,6 +304,17 @@ export default function Home() {
               : "You're at the top this week. Nobody's ahead of you."}
         </Text>
       </Pressable>
+      {goal?.goal ? (
+        <Pressable accessibilityRole="button" style={common.card} onPress={() => router.push({ pathname: '/practice', params: { section: 'daily' } })}>
+          <View style={common.row}>
+            <GoalRing done={goal.done} target={goal.goal.target} />
+            <View>
+              <Text style={common.label}>WEEKLY GOAL</Text>
+              <Text style={common.text}>{goal.goal.target} at {goal.goal.minRating}+</Text>
+            </View>
+          </View>
+        </Pressable>
+      ) : null}
       {rival && 'me' in rival ? <RivalCard data={rival} /> : null}
       {waiting ? (
         <Pressable accessibilityRole="button" style={styles.banner} onPress={() => router.push('/settings')}>

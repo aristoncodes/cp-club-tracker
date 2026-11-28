@@ -6,7 +6,7 @@ import { formatIST, IST_OFFSET, weekStrip } from 'shared/time';
 import { api, type Announcement, type Contest, type Rival } from '../api';
 import type { DuelHub } from 'shared/duel';
 import { InviteCard } from './duels';
-import type { Potd, Upsolve } from './practice';
+import { GoalRing, type Goal, type Potd, type Upsolve } from './practice';
 import { Avatar, Banner, Button, Card, ErrorText, inputClass, PinnedAnnouncement, platformLabel, ProgressBar, RatingChip, useLoad, useMe } from '../ui';
 
 type Standing = { userId: number; name: string; username: string | null; rank: number; points: number; solves: number; cfRating: number | null };
@@ -166,6 +166,7 @@ export function Home() {
   const rival = useLoad(() => api<Rival>('/me/rival'), []);
   const duels = useLoad(() => api<DuelHub>('/duels'), []);
   const upsolves = useLoad(() => api<Upsolve[]>('/practice/upsolves'), []);
+  const goal = useLoad(() => api<Goal>('/practice/goal'), []);
 
   const rows = board.data ?? [];
   const index = rows.findIndex((row) => row.userId === me.user.id);
@@ -250,6 +251,14 @@ export function Home() {
               action="See handles"
               to="/settings"
             />
+          )}
+          {goal.data?.goal && (
+            <Link to="/practice/daily">
+              <Card className="flex items-center gap-3">
+                <GoalRing done={goal.data.done} target={goal.data.goal.target} />
+                <p><span className="label">Weekly goal</span><br /><span className="num">{goal.data.goal.target}</span> at <span className="num">{goal.data.goal.minRating}+</span></p>
+              </Card>
+            </Link>
           )}
           {rival.data && 'me' in rival.data && <RivalCard data={rival.data} />}
           {duels.data?.invites.map((duel) => <InviteCard key={duel.id} duel={duel} myId={me.user.id} now={duels.data!.now} onChange={duels.reload} />)}
