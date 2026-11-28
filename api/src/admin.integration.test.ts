@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT } from 'jose';
+import { istDate } from 'shared/time';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Runs the real Worker on a real local D1 in a throwaway folder. Handles are marked broken so nothing reaches Codeforces. Pushes go to a local stub, never to Expo or a browser.
@@ -415,5 +416,102 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(stubRequests.expoMessages).toBe(60);
     expect(stubRequests.web).toBe(40);
     expect(Math.max(...perRun)).toBeLessThanOrEqual(50);
+  });
+});
+
+describe('record', { timeout: 120_000 }, () => {
+  const DEE = 9;
+  const EVE = 10;
+  const row = (platform: string, handle: string, problemId: string, name: string, rating: number | string | null, tags: string[], at: number) => ({ platform, handle, problemId, name, rating, tags, url: `https://example.com/${problemId}`, solvedAt: at, live: false });
+  const solved = async (search = '') => (await call(DEE, `/users/${DEE}/solved${search}`)).json;
+  const names = (json: { rows: { name: string }[] }) => json.rows.map((r) => r.name);
+  const log = (user: number, body: unknown) => call(user, '/me/logged', 'POST', body);
+  const loggedCount = () => query<{ n: number }>('SELECT COUNT(*) AS n FROM logged_problems')[0].n;
+
+  it('1. counts, rows and filters match a hand count for a member with solves on 5 judges and 2 logged problems', async () => {
+    sql(`INSERT INTO users (id, email, name, username, batch_year, role, cf_rating, onboarding_step, created_at) VALUES
+      (${DEE}, 'dee@test.dev', 'Dee', 'dee', ${BATCH}, 'student', 1200, 'done', 1), (${EVE}, 'eve@test.dev', 'Eve', 'eve', ${BATCH}, 'student', 1200, 'done', 1)`);
+    sql(`INSERT INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES
+      (${DEE}, 'cf', 'h_dee', 1, 'approved', 1), (${DEE}, 'cc', 'h_dee_cc', 1, 'approved', 1), (${DEE}, 'leetcode', 'h_dee_lc', 1, 'approved', 1),
+      (${DEE}, 'atcoder', 'h_dee_ac', 1, 'approved', 1), (${DEE}, 'spoj', 'h_dee_sp', 1, 'approved', 1)`);
+    await ingest('/solves', [
+      row('cf', 'h_dee', '1A', 'Theatre Square', 1200, ['dp', 'math'], NOW - 500),
+      row('cf', 'h_dee', '2B', 'Left Right Box', 1600, ['graphs'], NOW - 400),
+      row('cc', 'h_dee_cc', 'FLOW001', 'Add Two Numbers', 1400, [], NOW - 300),
+      row('leetcode', 'h_dee_lc', 'two-sum', 'Two Sum', 'Easy', ['array'], NOW - 200),
+      row('atcoder', 'h_dee_ac', 'abc100_a', 'Happy Birthday', 400, [], NOW - 100),
+      row('spoj', 'h_dee_sp', 'TEST', 'Life, the Universe, and Everything', null, [], NOW - 50),
+    ]);
+    expect((await log(DEE, { judge: 'usaco', name: 'Bronze Haybales', rating: 900, topics: ['sorting'] })).status).toBe(201);
+    expect((await log(DEE, { url: 'https://open.kattis.com/problems/hello', name: 'Hello World' })).status).toBe(201);
+
+    const all = await solved();
+    expect(all.counts).toEqual({ all: 8, logged: 2, cf: 2, cc: 1, leetcode: 1, atcoder: 1, spoj: 1, usaco: 1, kattis: 1 });
+    expect(all.total).toBe(8);
+    expect(all.own).toBe(true);
+    expect((await call(BEN, '/users/dee/solved')).json).toMatchObject({ total: 8, own: false });
+    expect(all.rows.find((r: { name: string }) => r.name === 'Theatre Square')).toMatchObject({ judge: 'cf', code: '1A', rating: 1200, topics: ['dp', 'math'], found: 'sync' });
+    expect(all.rows.find((r: { name: string }) => r.name === 'Two Sum').rating).toBeNull();
+
+    expect(names(await solved('?platform=cf'))).toEqual(['Left Right Box', 'Theatre Square']);
+    expect((await solved('?platform=logged')).total).toBe(2);
+    expect(names(await solved('?q=hay'))).toEqual(['Bronze Haybales']);
+    expect(names(await solved('?q=1a'))).toEqual(['Theatre Square']);
+    expect(names(await solved('?topic=dp'))).toEqual(['Theatre Square']);
+    expect(names(await solved('?rating=1300-'))).toEqual(['Add Two Numbers', 'Left Right Box']);
+    expect((await solved('?rating=-1000')).total).toBe(2);
+    expect(names(await solved('?sort=high')).slice(0, 2)).toEqual(['Left Right Box', 'Add Two Numbers']);
+    expect(names(await solved('?sort=old')).slice(-1)).toEqual(['Life, the Universe, and Everything']);
+    expect((await solved('?page=2')).rows).toEqual([]);
+    expect((await solved()).topics).toEqual(['array', 'dp', 'graphs', 'math', 'sorting']);
+    expect((await call(BEN, '/users/9999/solved')).status).toBe(404);
+  });
+
+  it('2. the CSV has every filtered row', async () => {
+    const csv = (await call(DEE, '/me/solved.csv')).json as string;
+    const lines = csv.split('\n');
+    expect(lines).toHaveLength(9);
+    expect(lines[0]).toBe('Problem,Code,Judge,Rating,Topics,Solved (IST),How found,Points,Link');
+    expect(csv).toContain('"Life, the Universe, and Everything"');
+    expect(((await call(DEE, '/me/solved.csv?platform=logged')).json as string).split('\n')).toHaveLength(3);
+    expect(((await call(DEE, '/me/solved.csv?q=zzz')).json as string).split('\n')).toHaveLength(1);
+  });
+
+  it('3. a logged problem gives 0 points, and duplicates, future dates and other members are refused', async () => {
+    const before = (await call(DEE, `/users/${DEE}`)).json.stats.monthPoints;
+    const made = await log(DEE, { url: 'https://www.spoj.com/problems/PRIME1/', name: 'Prime Generator', date: istDate(NOW) });
+    expect(made.status).toBe(201);
+    const id = made.json.id as number;
+    expect((await call(DEE, `/users/${DEE}`)).json.stats.monthPoints).toBe(before);
+
+    expect(await log(DEE, { url: 'https://www.spoj.com/problems/PRIME1/', name: 'Other name' })).toMatchObject({ status: 409, json: { error: 'Already in your list' } });
+    expect((await log(DEE, { judge: 'usaco', name: 'bronze haybales' })).status).toBe(409);
+    expect((await log(DEE, { url: 'https://codeforces.com/problemset/problem/1/A' })).status).toBe(409);
+    expect((await log(DEE, { judge: 'usaco', name: 'Tomorrow', date: istDate(NOW + 2 * DAY) })).status).toBe(400);
+    expect((await log(DEE, { judge: 'nowhere', name: 'x' })).status).toBe(400);
+
+    expect((await call(ANA, `/me/logged/${id}`, 'PATCH', { judge: 'usaco', name: 'Mine now' })).status).toBe(403);
+    expect((await call(ANA, `/me/logged/${id}`, 'DELETE')).status).toBe(403);
+    expect((await call(DEE, `/me/logged/${id}`, 'PATCH', { url: 'https://www.spoj.com/problems/PRIME1/', name: 'Prime Generator II', rating: 1100, topics: ['math'] })).status).toBe(200);
+    expect(query<{ name: string; rating: number }>(`SELECT name, rating FROM logged_problems WHERE id = ${id}`)).toEqual([{ name: 'Prime Generator II', rating: 1100 }]);
+    expect((await call(DEE, '/me/logged/99999', 'DELETE')).status).toBe(404);
+  });
+
+  it('4. a later synced solve of the same problem deletes the logged row', async () => {
+    expect(query(`SELECT 1 FROM logged_problems WHERE problem_id = 'PRIME1'`)).toHaveLength(1);
+    await ingest('/solves', [row('spoj', 'h_dee_sp', 'PRIME1', 'Prime Generator', null, [], NOW - 10)]);
+    expect(query(`SELECT 1 FROM logged_problems WHERE problem_id = 'PRIME1'`)).toHaveLength(0);
+    const json = await solved('?q=prime');
+    expect(json.rows).toHaveLength(1);
+    expect(json.rows[0]).toMatchObject({ judge: 'spoj', found: 'sync', loggedId: null });
+    expect(json.counts.all).toBe(9);
+  });
+
+  it('5. at most logged_per_day problems a day, from settings', async () => {
+    sql(`UPDATE settings SET value = 3 WHERE key = 'logged_per_day'`);
+    const before = loggedCount();
+    for (const n of [1, 2, 3]) expect((await log(EVE, { judge: 'other', name: `Problem ${n}` })).status).toBe(201);
+    expect(await log(EVE, { judge: 'other', name: 'Problem 4' })).toMatchObject({ status: 429 });
+    expect(loggedCount()).toBe(before + 3);
   });
 });

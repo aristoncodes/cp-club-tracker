@@ -15,7 +15,29 @@ export const JUDGES: Record<Platform | 'usaco' | 'logged', Judge> = {
   logged: { name: 'Logged by hand', code: 'Logged', tile: 'ME', colour: '#9A9AAE', sync: 'none' },
 };
 
-export type ProblemLink = { judge: string; platform?: Platform; problemId?: string };
+// Judges a member can log a problem for by hand (usaco is also in JUDGES, for its tile).
+export const LOGGED_JUDGES: Record<string, string> = { usaco: 'USACO', kattis: 'Kattis', hackerrank: 'HackerRank', gfg: 'GeeksforGeeks', other: 'Other' };
+
+export const judgeName = (id: string) => (id in JUDGES ? JUDGES[id as keyof typeof JUDGES].name : (LOGGED_JUDGES[id] ?? id));
+
+export type Found = 'live' | 'sync' | 'daily' | 'history' | 'logged';
+
+// Rows from before the `found` column keep it NULL, so it is worked out from live, the judge and the points.
+export function howFound(row: { found: string | null; platform: string; live: number; points: number }): Found {
+  if (row.found) return row.found as Found;
+  if (row.live) return 'live';
+  if (JUDGES[row.platform as Platform]?.sync === 'daily') return 'daily';
+  return row.points > 0 ? 'sync' : 'history';
+}
+
+export function foundText(found: Found, judge: string, own: boolean): string {
+  if (found === 'daily') return 'seen in the 6 AM sync';
+  if (found === 'history') return 'history import, no points';
+  if (found === 'logged') return own ? 'logged by you' : 'logged by hand';
+  return judgeName(judge);
+}
+
+export type ProblemLink ={ judge: string; platform?: Platform; problemId?: string };
 
 // VJudge's remote OJ names -> our platform. Ids keep the formats the adapters store.
 const VJUDGE_OJ: Record<string, Platform> = { codeforces: 'cf', gym: 'cf', codechef: 'cc', atcoder: 'atcoder', cses: 'cses', spoj: 'spoj', uva: 'uva' };

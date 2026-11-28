@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIST, heatLevel, heatmapWeeks, istDay, periodStart, solveStreak, timeAgo, weekStrip } from './time';
+import { formatIST, heatLevel, heatmapWeeks, istDate, istDateStart, istDay, periodStart, solveStreak, timeAgo, weekStrip } from './time';
 
 const ist = (month: number, day: number, hour = 0, minute = 0) =>
   Date.UTC(2026, month - 1, day, hour, minute) / 1000 - 19800;
@@ -90,6 +90,13 @@ describe('heatmapWeeks', () => {
 
   it('groups solve counts into five levels', () => {
     expect([0, 1, 2, 3, 4, 5, 6, 40].map(heatLevel)).toEqual([0, 1, 2, 2, 3, 3, 4, 4]);
+  });
+
+  it('converts between an IST date and the second its day starts', () => {
+    expect(istDateStart('2026-03-05')).toBe(ist(3, 5));
+    expect(istDate(ist(3, 5))).toBe('2026-03-05');
+    expect(istDate(ist(3, 5, 23, 59))).toBe('2026-03-05');
+    expect(istDate(ist(3, 5) - 1)).toBe('2026-03-04');
   });
 
   it('caps the step at 4', () => {

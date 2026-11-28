@@ -29,8 +29,10 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
        url = COALESCE(excluded.url, url)`,
   );
   const insertSolve = db.prepare(
-    `INSERT OR IGNORE INTO solves (user_id, platform, problem_id, solved_at, live, rp, points, potd_bonus, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO solves (user_id, platform, problem_id, solved_at, live, rp, points, potd_bonus, fingerprint, found) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
+  // A synced solve replaces the same problem if the member had logged it by hand.
+  const unlog = db.prepare('DELETE FROM logged_problems WHERE user_id = ? AND platform = ? AND problem_id = ?');
   const remember = db.prepare('INSERT OR IGNORE INTO cf_history (user_id, problem_id) VALUES (?, ?)');
 
   const oldestFirst = [...solves].sort((a, b) => a.solvedAt - b.solvedAt);
@@ -44,14 +46,15 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
   const statements = oldestFirst.flatMap((s) => {
     const owner = byHandle.get(`${s.platform}:${s.handle.toLowerCase()}`);
     if (!owner) return [];
-    solvers.push(null, owner.userId, ...(s.platform === 'cf' ? [null] : []));
+    solvers.push(null, owner.userId, ...(s.platform === 'cf' ? [null] : []), null);
     const rp = problemRp(s.platform, s.rating ?? null);
     const scores = s.solvedAt >= owner.approvedAt;
     const bonus = scores && s.platform === 'cf' ? (bonuses.get(`${owner.userId}:${s.problemId}`) ?? 0) : 0;
     return [
       upsertProblem.bind(s.platform, s.problemId, s.name ?? null, s.rating ?? null, s.tags ? JSON.stringify(s.tags) : null, s.url ?? null, owner.userId, s.platform, s.problemId),
-      insertSolve.bind(owner.userId, s.platform, s.problemId, s.solvedAt, s.live ? 1 : 0, rp, scores ? solvePoints(rp, owner.cfRating, s.live, settings.live_multiplier) + bonus : 0, bonus, s.fingerprint ?? null),
+      insertSolve.bind(owner.userId, s.platform, s.problemId, s.solvedAt, s.live ? 1 : 0, rp, scores ? solvePoints(rp, owner.cfRating, s.live, settings.live_multiplier) + bonus : 0, bonus, s.fingerprint ?? null, scores ? (s.live ? 'live' : 'sync') : 'history'),
       ...(s.platform === 'cf' ? [remember.bind(owner.userId, s.problemId)] : []),
+      unlog.bind(owner.userId, s.platform, s.problemId),
     ];
   });
   if (!statements.length) return [];

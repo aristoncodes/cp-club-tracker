@@ -21,6 +21,7 @@ export const SETTING_DEFAULTS = {
   streak_push_minute: 1260,
   recap_push_minute: 1260,
   verify_minutes: 5,
+  logged_per_day: 30,
 };
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
