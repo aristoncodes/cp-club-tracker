@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
-import { ladderFor, type TopicProgress } from 'shared/learn';
-import { topicAssignment } from './assignments';
+import { forYou, ladderFor, type TopicProgress } from 'shared/learn';
+import { openAssignmentIds, topicAssignment } from './assignments';
 import { requireUser, type AppEnv } from './auth';
 
 const FINISHERS_SHOWN = 8;
@@ -61,68 +61,102 @@ learnRoutes.get('/learn/topic/:id', async (c) => {
 });
 
 const PAGE = 30;
+const solvedBy = 'EXISTS (SELECT 1 FROM solves s WHERE s.user_id = ?1 AND s.platform = p.platform AND s.problem_id = p.problem_id)';
+const essential = 'EXISTS (SELECT 1 FROM problem_topics t WHERE t.essential = 1 AND t.platform = p.platform AND t.problem_id = p.problem_id)';
+const inAssignment = 'EXISTS (SELECT 1 FROM assignment_problems ap WHERE ap.assignment_id IN (SELECT value FROM json_each(?2)) AND ap.platform = p.platform AND ap.problem_id = p.problem_id)';
+const clubSolves = '(SELECT COUNT(*) FROM solves s JOIN users u ON u.id = s.user_id AND u.active = 1 WHERE s.platform = p.platform AND s.problem_id = p.problem_id)';
+const closest = 'ABS(p.est_rating - ?3)';
+// For you and Most important differ only in what comes first: essential or stars.
 const SORTS: Record<string, string> = {
-  importance: 'p.stars DESC, p.est_rating, p.problem_id',
+  foryou: `${essential} DESC, p.stars DESC, ${closest}, p.problem_id`,
+  importance: `p.stars DESC, ${essential} DESC, ${closest}, p.problem_id`,
   rating: 'p.est_rating, p.stars DESC, p.problem_id',
+  ratingdesc: 'p.est_rating DESC, p.stars DESC, p.problem_id',
+  club: `${clubSolves} DESC, p.stars DESC, p.problem_id`,
   newest: 'COALESCE(p.contest_at, 0) DESC, p.rowid DESC',
 };
 
-// Every filter is part of one SQL query, so the count and the page always agree. ?1 is the member.
-learnRoutes.get('/learn/problems', async (c) => {
-  const userId = c.get('user').id;
-  const q = c.req.query();
-  const where = ['?1 IS NOT NULL', 'p.est_rating IS NOT NULL'];
-  const binds: (string | number)[] = [userId];
+// Every filter is part of one SQL query, so the count and the page always agree. ?1 is the member, ?2 their open assignments, ?3 the rating to sit closest to.
+function problemFilter(q: Record<string, string>, userId: number, assignmentIds: number[], anchor: number) {
+  const where = ['?1 IS NOT NULL', '?2 IS NOT NULL', '?3 IS NOT NULL', 'p.est_rating IS NOT NULL'];
+  const binds: (string | number)[] = [userId, JSON.stringify(assignmentIds), anchor];
   const add = (sql: string, value: string | number) => {
     binds.push(value);
-    where.push(sql.replace('#', `?${binds.length}`));
+    where.push(sql.replaceAll('#', `?${binds.length}`));
   };
-  const number = (key: string) => (q[key] ? (Number.isFinite(Number(q[key])) ? Number(q[key]) : null) : null);
-  if (q.q?.trim()) add('instr(lower(p.name), #) > 0', q.q.trim().toLowerCase());
+  const number = (key: string) => (q[key] && Number.isFinite(Number(q[key])) ? Number(q[key]) : null);
+  const text = q.q?.trim().toLowerCase();
+  if (text) add('(instr(lower(p.name), #) > 0 OR instr(lower(p.problem_id), #) > 0 OR EXISTS (SELECT 1 FROM problem_topics t WHERE instr(t.topic_id, #) > 0 AND t.platform = p.platform AND t.problem_id = p.problem_id))', text);
   for (const [key, sql] of [['ladder', 'p.ladder = #'], ['min', 'p.est_rating >= #'], ['max', 'p.est_rating <= #'], ['stars', 'p.stars = #']] as const) {
     const value = number(key);
     if (value !== null) add(sql, value);
   }
   if (q.source) add('p.platform = #', q.source);
   if (q.topic) add('EXISTS (SELECT 1 FROM problem_topics t WHERE t.topic_id = # AND t.platform = p.platform AND t.problem_id = p.problem_id)', q.topic);
-  const solved = 'EXISTS (SELECT 1 FROM solves s WHERE s.user_id = ?1 AND s.platform = p.platform AND s.problem_id = p.problem_id)';
-  if (q.status === 'solved') where.push(solved);
-  if (q.status === 'unsolved') where.push(`NOT ${solved}`);
-  // The seed keeps a shuffle stable from page to page.
-  const order = q.sort === 'shuffle' ? `((p.rowid + ${Math.floor(number('seed') ?? 1)}) * 2654435761) % 4294967296` : (SORTS[q.sort ?? ''] ?? SORTS.importance);
-  const page = Math.max(0, Math.floor(number('page') ?? 0));
+  if (q.status === 'solved') where.push(solvedBy);
+  if (q.status === 'unsolved') where.push(`NOT ${solvedBy}`);
+  if (q.essential) where.push(essential);
+  if (q.assignment) where.push(inAssignment);
+  if (q.nobody) where.push('NOT EXISTS (SELECT 1 FROM solves s JOIN users u ON u.id = s.user_id AND u.active = 1 WHERE s.platform = p.platform AND s.problem_id = p.problem_id)');
+  return { where: where.join(' AND '), binds, number };
+}
+
+learnRoutes.get('/learn/problems', async (c) => {
+  const user = c.get('user');
+  const q = c.req.query();
   const db = c.env.DB;
-  const from = `FROM problems p WHERE ${where.join(' AND ')}`;
+  const filter = problemFilter(q, user.id, await openAssignmentIds(db, user.id, Math.floor(Date.now() / 1000)), forYou(user.cfRating).anchor);
+  // The seed keeps a shuffle stable from page to page.
+  const order = q.sort === 'shuffle' ? `((p.rowid + ${Math.floor(filter.number('seed') ?? 1)}) * 2654435761) % 4294967296` : (SORTS[q.sort ?? ''] ?? SORTS.foryou);
+  const page = Math.max(0, Math.floor(filter.number('page') ?? 0));
+  const from = `FROM problems p WHERE ${filter.where}`;
   const [count, rows] = await db.batch<Record<string, unknown>>([
-    db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...binds),
+    db.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...filter.binds),
     db
       .prepare(
-        `SELECT p.platform, p.problem_id AS problemId, p.name, p.url, p.est_rating AS estRating, p.confidence, p.stars, ${solved} AS solved,
-                EXISTS (SELECT 1 FROM bookmarks b WHERE b.user_id = ?1 AND b.platform = p.platform AND b.problem_id = p.problem_id) AS saved
+        `SELECT p.platform, p.problem_id AS problemId, p.name, p.url, p.est_rating AS estRating, p.confidence, p.stars, ${solvedBy} AS solved,
+                EXISTS (SELECT 1 FROM bookmarks b WHERE b.user_id = ?1 AND b.platform = p.platform AND b.problem_id = p.problem_id) AS saved,
+                ${essential} AS essential, ${inAssignment} AS assignment, ${clubSolves} AS club,
+                (SELECT json_group_array(json_object('id', id, 'name', name)) FROM (SELECT u.id, u.name FROM solves s JOIN users u ON u.id = s.user_id AND u.active = 1 WHERE s.platform = p.platform AND s.problem_id = p.problem_id ORDER BY s.solved_at DESC LIMIT 3)) AS solvers
          ${from} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${page * PAGE}`,
       )
-      .bind(...binds),
+      .bind(...filter.binds),
   ]);
-  const items = rows.results as { platform: string; problemId: string }[];
-  const pairs = items.map(() => '(?, ?)').join(',');
-  const keys = items.flatMap((r) => [r.platform, r.problemId]);
-  const [club, topics] = items.length
-    ? await db.batch<Record<string, unknown>>([
-        db.prepare(`SELECT s.platform, s.problem_id AS problemId, COUNT(*) AS n FROM solves s JOIN users u ON u.id = s.user_id AND u.active = 1 WHERE (s.platform, s.problem_id) IN (VALUES ${pairs}) GROUP BY s.platform, s.problem_id`).bind(...keys),
-        db.prepare(`SELECT platform, problem_id AS problemId, topic_id AS topicId FROM problem_topics WHERE (platform, problem_id) IN (VALUES ${pairs}) ORDER BY essential DESC`).bind(...keys),
-      ])
-    : [{ results: [] }, { results: [] }];
-  const clubCount = new Map((club.results as { platform: string; problemId: string; n: number }[]).map((r) => [`${r.platform}:${r.problemId}`, r.n]));
+  const items = rows.results as { platform: string; problemId: string; solvers: string }[];
+  const topics = items.length
+    ? await db
+        .prepare(`SELECT platform, problem_id AS problemId, topic_id AS topicId FROM problem_topics WHERE (platform, problem_id) IN (VALUES ${items.map(() => '(?, ?)').join(',')}) ORDER BY essential DESC`)
+        .bind(...items.flatMap((r) => [r.platform, r.problemId]))
+        .all<{ platform: string; problemId: string; topicId: string }>()
+    : { results: [] };
   const topicIds = new Map<string, string[]>();
-  for (const t of topics.results as { platform: string; problemId: string; topicId: string }[]) {
+  for (const t of topics.results) {
     const key = `${t.platform}:${t.problemId}`;
     topicIds.set(key, [...(topicIds.get(key) ?? []), t.topicId]);
   }
   return c.json({
     total: (count.results[0] as { n: number }).n,
     pageSize: PAGE,
-    items: items.map((r) => ({ ...r, club: clubCount.get(`${r.platform}:${r.problemId}`) ?? 0, topics: topicIds.get(`${r.platform}:${r.problemId}`) ?? [] })),
+    items: items.map((r) => ({ ...r, solvers: JSON.parse(r.solvers), topics: topicIds.get(`${r.platform}:${r.problemId}`) ?? [] })),
   });
+});
+
+// The quick picks on Problems: the member's range and the counts behind two of them. The web sets the matching filters itself.
+learnRoutes.get('/learn/picks', async (c) => {
+  const user = c.get('user');
+  const db = c.env.DB;
+  const me = forYou(user.cfRating);
+  const ids = await openAssignmentIds(db, user.id, Math.floor(Date.now() / 1000));
+  const count = (q: Record<string, string>) => {
+    const filter = problemFilter(q, user.id, ids, me.anchor);
+    return db.prepare(`SELECT COUNT(*) AS n FROM problems p WHERE ${filter.where}`).bind(...filter.binds);
+  };
+  const [essentials, assignment, all] = await db.batch<Record<string, number>>([
+    count({ ladder: String(me.ladder), essential: '1', status: 'unsolved' }),
+    count({ assignment: '1' }),
+    db.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT platform) AS judges FROM problems WHERE est_rating IS NOT NULL'),
+  ]);
+  return c.json({ ladder: me.ladder, min: me.min, max: me.max, essentialsLeft: essentials.results[0].n, inAssignment: assignment.results[0].n, total: all.results[0].n, judges: all.results[0].judges });
 });
 
 // Bookmarks; Practice › Saved lists them.

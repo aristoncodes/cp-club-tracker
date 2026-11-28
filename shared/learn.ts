@@ -71,3 +71,11 @@ export function ratingLabel(rating: number | null, confidence: Confidence | null
   if (rating === null) return '';
   return confidence === 'official' ? String(rating) : `~${rating}`;
 }
+
+// "For you" on Problems: the member's ladder, the rating range it covers, and the rating to sit closest to. Unrated members are on L1.
+export function forYou(rating: number | null): { ladder: number; min: number; max: number; anchor: number } {
+  const ladder = rating === null ? 1 : ladderFor(rating);
+  const min = LADDERS[ladder - 1]?.target ?? 800;
+  const max = (LADDERS[ladder].target ?? 2900) + 100;
+  return { ladder, min, max, anchor: rating ?? Math.round((min + max) / 2) };
+}

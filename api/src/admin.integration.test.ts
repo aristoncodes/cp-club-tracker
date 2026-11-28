@@ -661,7 +661,7 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(await ids('topic=t1&sort=rating')).toEqual(['L1A', 'L1B', 'L2B']);
     expect(await ids('q=L2&sort=rating')).toEqual(['L2A', 'L2B']);
     expect((await find('source=atcoder')).total).toBe(0);
-    expect(await ids('')).toEqual(['L2A', 'L1A', 'L1B', 'L2B']);
+    expect(await ids('')).toEqual(['L2A', 'L1B', 'L1A', 'L2B']); // stars first, then closest to Ana's 1300
     expect(await ids('sort=newest')).toHaveLength(4);
     const shuffled = await ids('sort=shuffle&seed=7');
     expect([...shuffled].sort()).toEqual(['L1A', 'L1B', 'L2A', 'L2B']);
@@ -676,6 +676,40 @@ describe('admin', { timeout: 120_000 }, () => {
     expect((await call(ANA, '/me/bookmarks')).json).toEqual([]);
     const search = (await call(ANA, '/search?q=l2a')).json;
     expect(search.problems.map((p: { problemId: string }) => p.problemId)).toEqual(['L2A']);
+  });
+
+  it('17. Problems v2: For you and Most important order, quick picks, club solvers and the counts', async () => {
+    const [ME, OTHER, THIRD] = [600, 601, 602];
+    sql(`INSERT INTO users (id, email, name, username, cf_rating, onboarding_step, created_at) VALUES (${ME}, 'v600@test.dev', 'Vee Me', 'v600', 1487, 'done', 1), (${OTHER}, 'v601@test.dev', 'Otto Other', 'v601', 1000, 'done', 1), (${THIRD}, 'v602@test.dev', 'Thea Third', 'v602', 1000, 'done', 1)`);
+    await learn([row('QV1', 1500, ['tv'], 2, 3), row('QV2', 1450, ['tv'], 4, 3), row('QV3', 1700, ['tv'], 4, 3), row('QV4', 1600, ['tv'], 3, 3)]);
+    sql(`UPDATE problem_topics SET essential = 0 WHERE problem_id = 'QV2'`);
+    sql(`INSERT INTO solves (user_id, platform, problem_id, solved_at, rp, points) VALUES (${ME}, 'cf', 'QV4', ${NOW - 90}, 1600, 1), (${OTHER}, 'cf', 'QV1', ${NOW - 80}, 1500, 1), (${THIRD}, 'cf', 'QV1', ${NOW - 70}, 1500, 1), (${THIRD}, 'cf', 'QV2', ${NOW - 60}, 1450, 1)`);
+    const find = async (query: string) => (await call(ME, `/learn/problems?topic=tv&${query}`)).json as { total: number; items: { problemId: string; essential: number; assignment: number; club: number; solvers: { id: number }[] }[] };
+    const ids = async (query: string) => (await find(query)).items.map((p) => p.problemId);
+    // Essential first, then stars, then closest to 1487; Most important puts stars first.
+    expect(await ids('')).toEqual(['QV3', 'QV4', 'QV1', 'QV2']);
+    expect(await ids('sort=importance')).toEqual(['QV3', 'QV2', 'QV4', 'QV1']);
+    expect(await ids('sort=rating')).toEqual(['QV2', 'QV1', 'QV4', 'QV3']);
+    expect(await ids('sort=ratingdesc')).toEqual(['QV3', 'QV4', 'QV1', 'QV2']);
+    expect(await ids('sort=club')).toEqual(['QV1', 'QV2', 'QV4', 'QV3']);
+    expect(await ids('essential=1&status=unsolved')).toEqual(['QV3', 'QV1']);
+    expect(await ids('nobody=1')).toEqual(['QV3']);
+    expect(await ids('q=qv2')).toEqual(['QV2']);
+    expect(await ids('q=tv&min=1500&max=1600&sort=rating')).toEqual(['QV1', 'QV4']);
+    const first = (await find('sort=club')).items[0];
+    expect(first).toMatchObject({ club: 2, essential: 1 });
+    expect(first.solvers.map((s) => s.id).sort()).toEqual([OTHER, THIRD]);
+    // The assignment pick follows the member's groups and open assignments.
+    sql(`INSERT INTO groups (id, name, kind) VALUES (970, 'Pick group', 'custom'); INSERT INTO group_members (group_id, user_id) VALUES (970, ${ME});
+      INSERT INTO assignments (id, external_id, title, group_id, due_at, bonus, arrived_at) VALUES (9701, 'v2-open', 'Picks', 970, ${NOW + DAY}, 0, ${NOW}), (9702, 'v2-old', 'Late', 970, ${NOW - DAY}, 0, ${NOW - 2 * DAY});
+      INSERT INTO assignment_problems (assignment_id, platform, problem_id, position, added_at) VALUES (9701, 'cf', 'QV3', 0, ${NOW}), (9702, 'cf', 'QV1', 0, ${NOW});`);
+    expect(await ids('assignment=1')).toEqual(['QV3']);
+    expect((await find('assignment=1')).items[0].assignment).toBe(1);
+    expect((await call(OTHER, '/learn/problems?assignment=1')).json.total).toBe(0);
+    // Counts for the pills: a rating of 1487 is on L3 (1400–1700); L3 essentials not yet solved are V1 and V3.
+    expect((await call(ME, '/learn/picks')).json).toMatchObject({ ladder: 3, min: 1400, max: 1700, essentialsLeft: 2, inAssignment: 1 });
+    sql(`DELETE FROM assignment_problems WHERE assignment_id IN (9701, 9702); DELETE FROM assignments WHERE id IN (9701, 9702); DELETE FROM group_members WHERE group_id = 970; DELETE FROM groups WHERE id = 970;
+      DELETE FROM solves WHERE user_id IN (${ME}, ${OTHER}, ${THIRD}); DELETE FROM problem_topics WHERE topic_id = 'tv'; DELETE FROM problems WHERE problem_id IN ('QV1', 'QV2', 'QV3', 'QV4'); DELETE FROM users WHERE id IN (${ME}, ${OTHER}, ${THIRD})`);
   });
 });
 

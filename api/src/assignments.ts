@@ -405,6 +405,16 @@ export async function topicAssignment(db: D1Database, userId: number, topic: str
   return found ? { id: found.id, title: found.title } : null;
 }
 
+// Ids of the open assignments this member can see, for Learn › Problems "In my assignment".
+export async function openAssignmentIds(db: D1Database, userId: number, now: number): Promise<number[]> {
+  const [groups, { results }] = await Promise.all([
+    loadGroups(db, now),
+    db.prepare('SELECT id, group_id AS groupId FROM assignments WHERE hidden = 0 AND (due_at IS NULL OR due_at > ?)').bind(now).all<{ id: number; groupId: number }>(),
+  ]);
+  const mine = new Set(groups.filter((g) => g.memberIds.includes(userId)).map((g) => g.id));
+  return results.filter((a) => mine.has(a.groupId)).map((a) => a.id);
+}
+
 // Finished assignments for the feed: members who have done every problem, dated by their last problem (not before the assignment arrived).
 export async function finishedAssignments(db: D1Database, before: number, now: number): Promise<{ userId: number; name: string; username: string | null; title: string; id: number; at: number }[]> {
   const { results: recent } = await db.prepare('SELECT id, title, arrived_at AS arrivedAt, (SELECT COUNT(*) FROM assignment_problems WHERE assignment_id = assignments.id) AS total FROM assignments WHERE hidden = 0 AND arrived_at > ?').bind(now - FEED_ASSIGNMENT_DAYS * DAY).all<{ id: number; title: string; arrivedAt: number; total: number }>();
