@@ -98,7 +98,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 | `sync-solves.ts` | CodeChef, LeetCode or AtCoder solves (one platform per matrix job); active members every run, others daily |
 | `sync-problemset.ts` | Problems, rounds, full history import, and nightly CodeChef/AtCoder/LeetCode ratings |
 | `sync-cpladder.ts` | The coach's public CP Ladder assignments (the list, then each one, via `parseAssignmentList` and `parseAssignment` in `adapters/cpladder.ts`) posted to `/ingest/assignments`; posts the error when it fails. The Worker dispatches it at 06:00 IST and retries hourly until 12:00 |
-| `adapters/cpladder.ts`, `sync-learn.ts` | CP Ladder content: problems.json plus topics, prerequisites and resources parsed from its page data (throws on a changed shape). Writes `web/public/learn/{topics,resources}.json`, posts problems to `/ingest/learn` (changed rows only). Weekly workflow opens a PR for changed JSON |
+| `adapters/cpladder.ts`, `sync-learn.ts` | CP Ladder content: problems.json plus topics, prerequisites and resources parsed from its page data (throws on a changed shape). Writes `web/public/learn/{topics,resources}.json`, posts problems to `/ingest/learn` (changed rows only). Weekly workflow opens a PR for changed JSON. `fixtures/cpladder-snapshot.json` is a full public export (2026-11-28) the parser tests check against |
 | `participation.ts` | Attendance and upsolve data after a contest |
 | `backfill.ts` | 6 months of solves on approval |
 | `verify-handle.ts` | Reads a CodeChef handle's recent wrong answers for verification |

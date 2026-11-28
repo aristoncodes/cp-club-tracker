@@ -89,3 +89,24 @@ describe('cpladder assignments', () => {
     expect(() => parseAssignment({ assignment: {}, problems: [] })).toThrow();
   });
 });
+
+// A full public export of CP Ladder (2026-11-28): everything parsed from the trimmed page fixtures must agree with it.
+describe('cpladder snapshot', () => {
+  type SnapTopic = { id: string; ladder: number; learning_order: number; importance_stars: number; min_rating: number; requires: string[]; category: { id: string }; resources: unknown[] };
+  const snap = JSON.parse(page('cpladder-snapshot.json')) as { topics: SnapTopic[]; assignments: { id: string; owner: string }[] };
+  const byId = new Map(snap.topics.map((t) => [t.id, t]));
+
+  it('agrees on every parsed topic', () => {
+    for (const t of parseTopics(page('cpladder-topics.html'), page('cpladder-prerequisites.html')).topics) {
+      const s = byId.get(t.id);
+      expect(t, t.id).toMatchObject({ ladder: s?.ladder, seq: s?.learning_order, stars: s?.importance_stars, minRating: s?.min_rating, category: s?.category.id });
+      expect(t.needs, t.id).toEqual(s?.requires);
+    }
+  });
+
+  it('agrees on resources and assignments', () => {
+    expect(parseResources(page('cpladder-topic.html'))).toEqual(byId.get('binary_search')?.resources);
+    const ids = snap.assignments.filter((a) => a.owner === 'Anshul_Johri').map((a) => a.id);
+    expect(parseAssignmentList(JSON.parse(page('cpladder-assignments.json')), 'Anshul_Johri').map((a) => a.id)).toEqual(ids);
+  });
+});
