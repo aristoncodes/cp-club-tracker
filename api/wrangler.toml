@@ -16,3 +16,23 @@ crons = ["* * * * *"]
 binding = "DB"
 database_name = "cp-tracker"
 database_id = "aa6fbf4a-23a0-4964-bc37-b3d4893dfea6"
+
+[env.staging]
+name = "cp-tracker-api-staging"
+workers_dev = true
+
+[env.staging.vars]
+WEB_ORIGIN = "http://localhost:5173"
+APP_LATEST = "1.1.0"
+APP_MIN = "1.1.0"
+APP_URL = ""
+APP_NOTES = ""
+EXPO_PUSH_URL = "https://push.invalid/send"
+
+[env.staging.triggers]
+crons = ["* * * * *"]
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "cp-tracker-staging"
+database_id = "f298239c-6038-408a-9a1d-a89766464eaf"

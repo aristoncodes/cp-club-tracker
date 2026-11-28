@@ -149,6 +149,17 @@ Sign in with your admin email first.
 
 To send everyone to the app, share your web URL followed by `/download`.
 
+## Staging
+
+`cp-tracker-api-staging` (`[env.staging]` in `api/wrangler.toml`) runs the same Worker against the `cp-tracker-staging` D1, which holds only made-up members, for measuring CPU and writes. Its secrets are throwaway values in the gitignored `api/.env.staging`: GitHub, VAPID and Google are dummies and `EXPO_PUSH_URL` points nowhere, so it can't dispatch workflows, sign anyone in or push to a phone.
+
+```bash
+pnpm --filter api exec wrangler d1 migrations apply cp-tracker-staging --remote --env staging
+pnpm --filter api exec wrangler deploy --env staging
+pnpm --filter api exec wrangler secret bulk .env.staging --env staging
+pnpm --filter api exec wrangler tail --env staging --format json
+```
+
 ## Releasing the add-ons
 
 Do these in order. Production D1 has real data, so read each migration in `api/migrations/` (`0004` to `0012`) first. They only add tables and columns. `0009` also marks current members so their first badge check is silent.
