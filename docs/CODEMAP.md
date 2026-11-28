@@ -53,7 +53,7 @@ Current state and what's left: `PROGRESS.md`.
 | `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
 | `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
 | `ingest.ts` | `/ingest/*` (secret) | Health report |
-| `learn.ts` | `/learn/*` (content pass-through of the website's static JSON, `ladders` progress, `topic/:id`) | Progress is computed from solves on every call |
+| `learn.ts` | `/learn/*` (content pass-through of the website's static JSON, `ladders` progress, `topic/:id`, `problems`), `/me/bookmarks*` | Progress is computed from solves on every call; Problems filters are one SQL query |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
 | `practice.ts` | `/practice/*` (potd, upsolves, goal) | `createUpsolves`, `pickPotd`, `potdBonuses`, reminders |
 | `rivals.ts` | `/me/rival` | `checkRivals` |
@@ -102,14 +102,14 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 - `nav.tsx`: `WebNav` (section pills with the weekly rank chip, member search with `/`, bell, streak, avatar menu, bottom tabs with icons under 640 px).
 - `ui.tsx`: shared pieces (`Button`, `Card`, `Banner`, `Tabs`, `SectionLayout` (header + link tabs for a section), `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
 - `api.ts`: `api()`, `signOut()` and shared types. `index.css`: tokens.
-- URLs: `/learn`, `/learn/ladder/:n`, `/learn/topic/:slug`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
-- `pages/`: `home`, `learn`, `leaderboard`, `practice` (Assignments, Daily, Upsolves, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
+- URLs: `/learn`, `/learn/ladder/:n`, `/learn/topic/:slug`, `/learn/problems`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
+- `pages/`: `home`, `learn` (Ladders, Topic, shared problem row and bookmarks), `learn-problems` (Problems), `leaderboard`, `practice` (Assignments, Daily, Upsolves, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
 
 ## app/ (Expo; pushed screens use the same paths as web where possible)
 
 - `app/_layout.tsx`: root, fonts, notification routing (`pushPath` maps old and new web paths to screens). `app/(tabs)/`: five tabs `index` (Home), `learn` (ladders and topic list; topics open the pushed `topic/[id]`), `practice` (Assignments · Daily · Upsolves · Saved), `compete` (Contests · Duels · Virtuals), `leaderboard` (Board: Rankings · Feed · Badges). Each takes a `section` param to open a section.
 - Pushed screens in `app/`: `profile`, `user/[id]`, `settings`, `reason`, `announcements`, `badges`, `recap`, `duel/new`, `duel/[id]`, `virtual/[id]`, `login`, `signup`.
-- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `duel-cards.tsx`, `badge-tile.tsx`, `learn-cards.tsx` (`useLearn`, Home ladder card, marks, problem row), `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`. Tokens: `theme.ts`.
+- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `duel-cards.tsx`, `badge-tile.tsx`, `learn-cards.tsx` (`useLearn`, Home ladder card, marks, problem row with bookmark, Practice › Saved panel), `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`. Tokens: `theme.ts`.
 
 ## Things that are easy to get wrong
 

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api, signOut, type Announcement, type Me } from './api';
+import { ratingLabel, type Confidence, type LearnTopic, type LearnTopics } from 'shared/learn';
 import { Avatar, Flame, InboxList, Logo } from './ui';
+import { JudgeChip, staticJson } from './pages/learn';
 
 const SECTIONS = [
   { to: '/', label: 'Home', short: 'Home', icon: <path d="m3 11 9-8 9 8M5 10v10h14V10" /> },
@@ -12,6 +14,10 @@ const SECTIONS = [
 ];
 
 type Person = { id: number; name: string; username: string | null };
+type FoundProblem = { platform: string; problemId: string; name: string; url: string; estRating: number; confidence: Confidence };
+type Found = { people: Person[]; problems: FoundProblem[] };
+const NOTHING = { people: [], problems: [], topics: [] } as Found & { topics: LearnTopic[] };
+const SEARCH_TOPICS = 4;
 
 const SEARCH_DELAY_MS = 200;
 const iconButton = 'lift relative flex size-10 cursor-pointer items-center justify-center rounded-full border border-line bg-card';
@@ -71,7 +77,7 @@ function BellMenu({ unread, onSeen }: { unread: number; onSeen: () => void }) {
 function Search() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [people, setPeople] = useState<Person[]>([]);
+  const [found, setFound] = useState(NOTHING);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -96,14 +102,14 @@ function Search() {
   useEffect(() => {
     const text = query.trim();
     if (!text) {
-      setPeople([]);
+      setFound(NOTHING);
       return;
     }
     let current = true;
     const timer = setTimeout(() => {
-      api<Person[]>(`/search?q=${encodeURIComponent(text)}`)
-        .then((rows) => current && setPeople(rows))
-        .catch(() => current && setPeople([]));
+      Promise.all([api<Found>(`/search?q=${encodeURIComponent(text)}`), staticJson<LearnTopics>('topics').catch(() => null)])
+        .then(([found, learn]) => current && setFound({ ...found, topics: (learn?.topics ?? []).filter((t) => t.title.toLowerCase().includes(text.toLowerCase())).slice(0, SEARCH_TOPICS) }))
+        .catch(() => current && setFound(NOTHING));
     }, SEARCH_DELAY_MS);
     return () => {
       current = false;
@@ -131,12 +137,12 @@ function Search() {
       </button>
       <div ref={box} role="search" className={`relative ${expanded ? 'max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:z-30 max-sm:border-b max-sm:border-line max-sm:bg-ink max-sm:p-3' : 'max-sm:hidden'}`}>
         <label className="flex h-10 items-center gap-2 rounded-full border border-line bg-card px-4 focus-within:border-lime">
-          <span className="sr-only">Search members</span>
+          <span className="sr-only">Search people, problems and topics</span>
           <input
             ref={input}
             type="search"
             value={query}
-            placeholder="Search people"
+            placeholder="Search people, problems, topics"
             onChange={(event) => {
               setQuery(event.target.value);
               setOpen(true);
@@ -148,8 +154,25 @@ function Search() {
         </label>
         {open && query.trim() && (
           <ul className="absolute inset-x-3 z-30 mt-2 overflow-hidden rounded-[20px] border border-line bg-card sm:inset-x-auto sm:right-0 sm:w-72">
-            {people.length === 0 && <li className="p-3 text-muted">No members found.</li>}
-            {people.map((person) => (
+            {!found.people.length && !found.problems.length && !found.topics.length && <li className="p-3 text-muted">Nothing found.</li>}
+            {found.topics.map((topic) => (
+              <li key={topic.id}>
+                <Link to={`/learn/topic/${topic.id}`} onClick={() => { setQuery(''); close(); }} className="flex min-h-11 items-center gap-2 px-3 hover:bg-card-2">
+                  <span className="handle text-xs text-violet-soft">TOPIC</span>
+                  <span className="min-w-0 flex-1 truncate font-bold">{topic.title}</span>
+                </Link>
+              </li>
+            ))}
+            {found.problems.map((problem) => (
+              <li key={`${problem.platform}:${problem.problemId}`}>
+                <a href={problem.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-2 px-3 hover:bg-card-2">
+                  <JudgeChip platform={problem.platform} />
+                  <span className="min-w-0 flex-1 truncate font-bold">{problem.name}</span>
+                  <span className="num text-xs text-muted">{ratingLabel(problem.estRating, problem.confidence)}</span>
+                </a>
+              </li>
+            ))}
+            {found.people.map((person) => (
               <li key={person.id}>
                 <button onClick={() => go(person.id)} className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-3 text-left hover:bg-card-2">
                   <Avatar userId={person.id} name={person.name} size={28} />

@@ -6,7 +6,7 @@ import { api } from '../api';
 import { Avatar, Button, Card, ErrorText, Eyebrow, ProgressBar, Toggle, useLoad } from '../ui';
 
 export type LaddersData = { rating: number | null; ladder: number; progress: TopicProgress };
-export type TopicProblem = { platform: string; problemId: string; name: string; url: string; estRating: number | null; confidence: Confidence | null; stars: number; essential: number; solved: number; saved: number };
+export type TopicProblem = { platform: string; problemId: string; name: string; url: string; estRating: number | null; confidence: Confidence | null; stars: number; solved: number; saved: number };
 type TopicData = { problems: TopicProblem[]; finishers: { count: number; people: { id: number; name: string; username: string | null }[] } };
 
 const SHOWN = 30;
@@ -14,7 +14,7 @@ const MISSING = 'Learn content has not been imported yet. It arrives with the ne
 
 // The static files change at most weekly, so each loads once per visit.
 const loaded: Record<string, Promise<unknown>> = {};
-function staticJson<T>(file: string): Promise<T> {
+export function staticJson<T>(file: string): Promise<T> {
   loaded[file] ??= fetch(`/learn/${file}.json`).then((r) => {
     if (!r.ok) throw new Error(MISSING);
     return r.json();
@@ -135,6 +135,7 @@ export function Ladders() {
           <div className="overflow-hidden rounded-[20px] border border-line bg-card">
             {topics.length ? topics.map((t) => <TopicRow key={t.id} topic={t} progress={mine.progress} category={categories.get(t.category) ?? t.category} />) : <p className="p-5 text-muted">Nothing to show with these filters.</p>}
           </div>
+          <p className="text-xs text-muted">Topics, problems and resources from CP Ladder, with USACO Guide (CC BY-NC-SA 4.0), CP-Algorithms and the YouKn0wWho topic list.</p>
         </div>
       </div>
     </div>
@@ -148,19 +149,44 @@ function TopicLink({ topic, progress }: { topic: LearnTopic; progress: TopicProg
 const tag = (r: Resource) => (r.kind === 'book' ? 'Book' : r.stars >= 4 ? 'Start here' : r.kind[0].toUpperCase() + r.kind.slice(1));
 const tile = (source: string) => source.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
 
+// One problem line, shared by topics, Problems and Saved. `topic` and `club` appear only where given.
+export function ProblemRow({ problem, onSave, hideRating, topic, club }: { problem: TopicProblem; onSave: () => void; hideRating?: boolean; topic?: string; club?: number }) {
+  return (
+    <div className="flex min-h-12 items-center border-b border-line last:border-b-0 hover:bg-card-2">
+      <a href={problem.url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2">
+        <span role="img" aria-label={problem.solved ? 'Solved' : 'Not solved'} className={`w-5 text-center font-bold ${problem.solved ? 'text-lime' : 'text-muted'}`}>{problem.solved ? '✓' : '○'}</span>
+        <span className="min-w-0 flex-1 truncate font-bold">{problem.name}</span>
+        {topic && <span className="hidden w-44 truncate text-xs text-muted lg:block">{topic}</span>}
+        <JudgeChip platform={problem.platform} />
+        <span className="hidden sm:block"><Stars n={problem.stars} /></span>
+        {club !== undefined && <span className="num hidden w-10 text-right text-muted sm:block" title="Club members who solved it">{club}</span>}
+        <span className="num w-14 text-right">{hideRating ? '' : ratingLabel(problem.estRating, problem.confidence)}</span>
+      </a>
+      <button aria-label={problem.saved ? 'Remove bookmark' : 'Bookmark'} aria-pressed={!!problem.saved} onClick={onSave} className={`size-11 shrink-0 cursor-pointer text-lg ${problem.saved ? 'text-lime' : 'text-muted'}`}>{problem.saved ? '★' : '☆'}</button>
+    </div>
+  );
+}
+
+export async function toggleSave(p: TopicProblem): Promise<void> {
+  await api(`/me/bookmarks/${p.platform}/${encodeURIComponent(p.problemId)}`, p.saved ? 'DELETE' : 'PUT');
+}
+
+// Keeps a list of problems in state so a bookmark flips at once.
+export function useSaving() {
+  const [flipped, setFlipped] = useState<Record<string, number>>({});
+  const key = (p: TopicProblem) => `${p.platform}:${p.problemId}`;
+  return {
+    view: (p: TopicProblem): TopicProblem => ({ ...p, saved: flipped[key(p)] ?? p.saved }),
+    save: (p: TopicProblem) => toggleSave({ ...p, saved: flipped[key(p)] ?? p.saved }).then(() => setFlipped((f) => ({ ...f, [key(p)]: 1 - (f[key(p)] ?? p.saved) }))).catch(() => undefined),
+  };
+}
+
 export function TopicProblems({ problems }: { problems: TopicProblem[] }) {
   const [shown, setShown] = useState(SHOWN);
+  const saving = useSaving();
   return (
     <div className="overflow-hidden rounded-[20px] border border-line bg-card">
-      {problems.slice(0, shown).map((p) => (
-        <a key={`${p.platform}:${p.problemId}`} href={p.url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center gap-3 border-b border-line px-4 py-2 last:border-b-0 hover:bg-card-2">
-          <span className={`w-5 text-center font-bold ${p.solved ? 'text-lime' : 'text-muted'}`}>{p.solved ? '✓' : '○'}</span>
-          <JudgeChip platform={p.platform} />
-          <span className="min-w-0 flex-1 truncate font-bold">{p.name}</span>
-          <Stars n={p.stars} />
-          <span className="num w-14 text-right">{ratingLabel(p.estRating, p.confidence)}</span>
-        </a>
-      ))}
+      {problems.slice(0, shown).map((p) => <ProblemRow key={`${p.platform}:${p.problemId}`} problem={saving.view(p)} onSave={() => saving.save(p)} />)}
       {problems.length > shown && <button className="min-h-11 w-full cursor-pointer font-bold text-lime" onClick={() => setShown(shown + SHOWN)}>Show {SHOWN} more</button>}
     </div>
   );

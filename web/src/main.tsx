@@ -20,6 +20,7 @@ import { Feed } from './pages/feed';
 import { Home } from './pages/home';
 import { Leaderboard } from './pages/leaderboard';
 import { Ladders, Topic } from './pages/learn';
+import { Problems } from './pages/learn-problems';
 import { Login } from './pages/login';
 import { Assignments, Daily, Saved, Upsolves } from './pages/practice';
 import { Profile } from './pages/profile';
@@ -91,7 +92,10 @@ function NotFound() {
   );
 }
 
-const LEARN_TABS: SectionTab[] = [{ to: '/learn', label: 'Ladders', end: true }];
+const LEARN_TABS: SectionTab[] = [
+  { to: '/learn', label: 'Ladders', end: true },
+  { to: '/learn/problems', label: 'Problems' },
+];
 const PRACTICE_TABS: SectionTab[] = [
   { to: '/practice', label: 'Assignments', end: true },
   { to: '/practice/daily', label: 'Daily' },
@@ -208,6 +212,7 @@ function App() {
             <Route path="/learn" element={<SectionLayout title="Learn" tabs={LEARN_TABS} />}>
               <Route index element={<Ladders />} />
               <Route path="ladder/:n" element={<Ladders />} />
+              <Route path="problems" element={<Problems />} />
             </Route>
             <Route path="/learn/topic/:slug" element={<Topic />} />
             <Route path="/practice" element={<SectionLayout title="Practice" tabs={PRACTICE_TABS} />}>

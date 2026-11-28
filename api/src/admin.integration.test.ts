@@ -62,6 +62,10 @@ async function ingest(path: string, body: unknown) {
   return response.status;
 }
 
+const learn = (rows: unknown[]) =>
+  fetch(`${BASE}/api/ingest/learn`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(rows) }).then((r) => r.json() as Promise<{ written: number }>);
+const row = (problemId: string, estRating: number, topics: string[], stars = 3, ladder = 1) => ({ platform: 'cf', problemId, name: problemId, url: 'https://codeforces.com', estRating, confidence: 'low', stars, ladder, topics: topics.map((id) => ({ id, essential: 1 })) });
+
 const tick = (at: number) => fetch(`${BASE}/cdn-cgi/handler/scheduled?time=${at * 1000}`);
 
 async function until(check: () => Promise<boolean> | boolean, what: string): Promise<void> {
@@ -418,9 +422,6 @@ describe('admin', { timeout: 120_000 }, () => {
   });
 
   it('12. a Learn import writes rows once, nothing when repeated, and only the changed rows when one changes', async () => {
-    const learn = (rows: unknown[]) =>
-      fetch(`${BASE}/api/ingest/learn`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(rows) }).then((r) => r.json() as Promise<{ written: number }>);
-    const row = (problemId: string, estRating: number, topics: string[]) => ({ platform: 'cf', problemId, name: problemId, url: 'https://codeforces.com', estRating, confidence: 'low', stars: 3, ladder: 1, topics: topics.map((id) => ({ id, essential: 1 })) });
     const rows = [row('L1A', 800, ['t1', 't2']), row('L1B', 900, ['t1'])];
     expect((await learn(rows)).written).toBeGreaterThan(0);
     expect((await learn(rows)).written).toBe(0);
@@ -442,5 +443,35 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(topic.problems.map((p: { problemId: string; solved: number }) => [p.problemId, p.solved])).toEqual([['L1A', 1], ['L1B', 1]]);
     expect((await call(BEN, '/learn/ladders')).json.progress.t1).toEqual([0, 2]);
     expect((await progress()).ladder).toBe(2);
+  });
+
+  it('14. Problems filters match a hand count, and a bookmark shows in Saved', async () => {
+    await learn([row('L2A', 1500, ['t3'], 4, 2), row('L2B', 1700, ['t3', 't1'], 2, 2)]);
+    const find = async (query: string) => (await call(ANA, `/learn/problems?${query}`)).json as { total: number; items: { problemId: string; club: number; solved: number }[] };
+    const ids = async (query: string) => (await find(query)).items.map((p) => p.problemId);
+    expect((await find('')).total).toBe(4);
+    expect(await ids('ladder=2&sort=rating')).toEqual(['L2A', 'L2B']);
+    expect(await ids('min=900&max=1500&sort=rating')).toEqual(['L1B', 'L2A']);
+    expect(await ids('status=unsolved&sort=rating')).toEqual(['L2A', 'L2B']);
+    expect(await ids('status=solved&sort=rating')).toEqual(['L1A', 'L1B']);
+    expect(await ids('stars=4')).toEqual(['L2A']);
+    expect(await ids('topic=t1&sort=rating')).toEqual(['L1A', 'L1B', 'L2B']);
+    expect(await ids('q=L2&sort=rating')).toEqual(['L2A', 'L2B']);
+    expect((await find('source=atcoder')).total).toBe(0);
+    expect(await ids('')).toEqual(['L2A', 'L1A', 'L1B', 'L2B']);
+    expect(await ids('sort=newest')).toHaveLength(4);
+    const shuffled = await ids('sort=shuffle&seed=7');
+    expect([...shuffled].sort()).toEqual(['L1A', 'L1B', 'L2A', 'L2B']);
+    expect(await ids('sort=shuffle&seed=7')).toEqual(shuffled);
+    expect((await find('status=solved')).items.map((p) => p.club)).toEqual([1, 1]);
+    expect((await call(ANA, '/me/bookmarks/cf/NOPE', 'PUT')).status).toBe(404);
+    expect((await call(ANA, '/me/bookmarks/cf/L2A', 'PUT')).status).toBe(200);
+    const saved = (await call(ANA, '/me/bookmarks')).json as { problemId: string; solved: number }[];
+    expect(saved.map((p) => [p.problemId, p.solved])).toEqual([['L2A', 0]]);
+    expect((await call(BEN, '/me/bookmarks')).json).toEqual([]);
+    expect((await call(ANA, '/me/bookmarks/cf/L2A', 'DELETE')).status).toBe(200);
+    expect((await call(ANA, '/me/bookmarks')).json).toEqual([]);
+    const search = (await call(ANA, '/search?q=l2a')).json;
+    expect(search.problems.map((p: { problemId: string }) => p.problemId)).toEqual(['L2A']);
   });
 });

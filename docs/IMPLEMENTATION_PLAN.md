@@ -164,7 +164,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: topics, graph and resources are static JSON, problems are in D1, and a re-import with no changes writes nothing.
 64. [x] **Ladders and topic pages** (PRD 8.2).
     - Done when: for a member with known solves on local D1, ladder progress and topic done marks match a hand count.
-65. [ ] **Problems and Saved** (PRD 8.2, 9.5).
+65. [x] **Problems and Saved** (PRD 8.2, 9.5).
     - Done when: Problems filters match a hand count and a bookmark shows in Saved.
 66. [ ] **Map** (PRD 8.2).
     - Done when: topics show done, in progress and not started marks matching a hand count, and selecting one shows what it needs and leads to.

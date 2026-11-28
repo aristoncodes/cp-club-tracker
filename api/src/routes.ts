@@ -474,13 +474,13 @@ studentRoutes.get('/challenge', async (c) => {
 
 studentRoutes.get('/search', async (c) => {
   const q = (c.req.query('q') ?? '').trim().toLowerCase();
-  if (!q) return c.json([]);
-  const { results } = await c.env.DB.prepare(
-    `SELECT id, name, username FROM users WHERE active = 1 AND (instr(lower(name), ?1) > 0 OR instr(lower(username), ?1) > 0) ORDER BY name LIMIT ${SEARCH_SIZE}`,
-  )
-    .bind(q)
-    .all();
-  return c.json(results);
+  if (!q) return c.json({ people: [], problems: [] });
+  const db = c.env.DB;
+  const [people, problems] = await db.batch([
+    db.prepare(`SELECT id, name, username FROM users WHERE active = 1 AND (instr(lower(name), ?1) > 0 OR instr(lower(username), ?1) > 0) ORDER BY name LIMIT ${SEARCH_SIZE}`).bind(q),
+    db.prepare(`SELECT platform, problem_id AS problemId, name, url, est_rating AS estRating, confidence FROM problems WHERE est_rating IS NOT NULL AND instr(lower(name), ?) > 0 ORDER BY stars DESC LIMIT ${SEARCH_SIZE}`).bind(q),
+  ]);
+  return c.json({ people: people.results, problems: problems.results });
 });
 
 studentRoutes.get('/feed', async (c) => {

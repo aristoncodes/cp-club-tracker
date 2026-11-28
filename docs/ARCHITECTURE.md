@@ -764,7 +764,9 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | GET | `/learn/ladders`, `/learn/topic/:id`, `/learn/content/:file`, `/learn/problems?…` | student | `ladders` = your ladder and per-topic essential solved/total; `topic` = problems with solved and saved flags, plus club finishers; `content` passes the website's `topics.json` / `resources.json` through for the app; `problems` is filtered in SQL, 30 per page |
-| PUT, DELETE | `/me/bookmarks/:platform/:problemId` | student | |
+| GET | `/me/bookmarks` | student | Saved problems, newest first, with solved flags |
+| PUT, DELETE | `/me/bookmarks/:platform/:problemId` | student | PUT answers 404 for a problem we don't know |
+| GET | `/search?q=` | student | `{ people, problems }`; topics are matched in the browser from `topics.json` |
 | GET | `/practice/assignments` | student | Open and past, with progress |
 | GET | `/users/:id/solved?platform=&q=&rating=&topic=&sort=&page=` | student | Union of `solves` and `logged_problems`, 25 per page |
 | GET | `/me/solved.csv?…` | student | Own list only |

@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { JUDGES } from 'shared/judges';
 import { LADDERS, ladderSummary, ratingLabel, type Confidence, type LearnTopics, type TopicProgress, type TopicState } from 'shared/learn';
 import { theme } from '../theme';
@@ -61,7 +61,10 @@ export function LadderCard() {
 }
 
 export function ProblemRow({ problem }: { problem: TopicProblem }) {
+  const [saved, setSaved] = useState(!!problem.saved);
   const judge = JUDGES[problem.platform as keyof typeof JUDGES];
+  const toggle = () =>
+    api(`/me/bookmarks/${problem.platform}/${encodeURIComponent(problem.problemId)}`, saved ? 'DELETE' : 'PUT').then(() => setSaved(!saved)).catch(console.warn);
   return (
     <View style={styles.problem}>
       <Pressable accessibilityRole="link" style={[common.row, styles.grow]} onPress={() => Linking.openURL(problem.url)}>
@@ -72,6 +75,30 @@ export function ProblemRow({ problem }: { problem: TopicProblem }) {
         </View>
         <Text style={styles.rating}>{ratingLabel(problem.estRating, problem.confidence)}</Text>
       </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Remove bookmark' : 'Bookmark'} style={styles.save} onPress={toggle}>
+        <Text style={[styles.mark, { color: saved ? theme.lime : theme.muted }]}>{saved ? '★' : '☆'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// Practice › Saved.
+export function SavedPanel() {
+  const [saved, setSaved] = useState<TopicProblem[] | null>(null);
+  const [hideSolved, setHideSolved] = useState(false);
+  useFocusEffect(useCallback(() => {
+    api<TopicProblem[]>('/me/bookmarks').then(setSaved).catch(console.warn);
+  }, []));
+  if (!saved) return null;
+  return (
+    <View style={common.card}>
+      <Text style={common.muted}>Problems you bookmarked from Learn, to come back to.</Text>
+      <View style={common.between}>
+        <Text style={common.text}>{saved.length} saved · {saved.filter((p) => p.solved).length} solved</Text>
+        <View style={common.row}><Text style={common.text}>Hide solved</Text><Switch value={hideSolved} onValueChange={setHideSolved} /></View>
+      </View>
+      {saved.filter((p) => !hideSolved || !p.solved).map((p) => <ProblemRow key={`${p.platform}:${p.problemId}`} problem={p} />)}
+      {!saved.length ? <Text style={common.muted}>Nothing saved yet. Bookmark a problem in Learn and it shows up here.</Text> : null}
     </View>
   );
 }
@@ -82,4 +109,5 @@ const styles = StyleSheet.create({
   problem: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   grow: { flex: 1 },
   rating: { color: theme.text, fontFamily: theme.font.monoBold, fontSize: 13 },
+  save: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

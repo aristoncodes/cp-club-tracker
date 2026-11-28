@@ -4,6 +4,7 @@ import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View 
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
 import { problemLetter } from 'shared/upsolve';
 import { api, type Goal, type Me, type Potd, type Upsolve } from '../../lib/api';
+import { SavedPanel } from '../../lib/learn-cards';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
 import { Button, common, RatingChip, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
@@ -129,9 +130,7 @@ export default function Practice() {
         </View>
       ) : null}
       {section === 'saved' ? (
-        <View style={common.card}>
-          <Text style={common.muted}>Problems you bookmarked from Learn, to come back to.</Text>
-        </View>
+        <SavedPanel />
       ) : null}
       {section === 'daily' ? <>
       {potd ? <PotdCard data={potd} onChange={load} /> : null}
