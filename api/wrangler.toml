@@ -30,7 +30,7 @@ APP_NOTES = ""
 EXPO_PUSH_URL = "https://push.invalid/send"
 
 [env.staging.triggers]
-crons = ["* * * * *"]
+crons = []
 
 [[env.staging.d1_databases]]
 binding = "DB"
