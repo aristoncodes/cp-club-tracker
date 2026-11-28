@@ -1,5 +1,6 @@
 import type { Confidence, LearnTopic, LearnTopics, Resource } from 'shared/learn';
-import { normaliseProblemLink } from 'shared/judges';
+import { JUDGES, normaliseProblemLink } from 'shared/judges';
+import type { IngestAssignment } from 'shared/types';
 import { politeFetch } from '../lib';
 
 // CP Ladder (https://cpladder.vercel.app) is a Next.js site. Problems are public JSON; topics, prerequisites and resources are read from the
@@ -25,12 +26,12 @@ const PLATFORMS: Record<string, string> = { cf: 'cf', ac: 'atcoder', cc: 'cc', l
 const CONFIDENCE: Record<string, Confidence> = { l: 'low', m: 'medium', h: 'high' };
 
 // Our id formats come from normaliseProblemLink so solves join. Anything it can't place keeps CP Ladder's own key and is Learn-only.
-function ourId(raw: RawProblem): { platform: string; problemId: string } {
+function ourId(raw: Pick<RawProblem, 'id' | 'u' | 's' | 'k'>): { platform: string; problemId: string; placed: boolean } {
   const link = normaliseProblemLink(raw.u);
   const platform = PLATFORMS[raw.s];
-  if (platform && link?.platform === platform && link.problemId) return { platform, problemId: link.problemId };
-  if (!platform && link?.platform && link.problemId) return { platform: link.platform, problemId: link.problemId };
-  return { platform: platform ?? link?.judge ?? raw.s, problemId: raw.k ?? raw.id };
+  if (platform && link?.platform === platform && link.problemId) return { platform, problemId: link.problemId, placed: true };
+  if (!platform && link?.platform && link.problemId) return { platform: link.platform, problemId: link.problemId, placed: true };
+  return { platform: platform ?? link?.judge ?? raw.s, problemId: raw.k ?? raw.id, placed: false };
 }
 
 // A topic's essential problems are those at its highest star level (4 stars where it has any), so every topic with problems has some.
@@ -122,6 +123,32 @@ export function parseResources(topicHtml: string): Resource[] {
   });
 }
 
+type RawAssignmentProblem = { id: string; t: string; u: string; s: string; r: number; rs: string; rc: string; k?: string };
+
+// The ids and titles of the coach's public assignments; other owners' are left out.
+export function parseAssignmentList(json: unknown, owner: string): { id: string; title: string }[] {
+  const list = (json as { public?: unknown } | null)?.public;
+  if (!Array.isArray(list)) throw new Error('CP Ladder assignments are not a list');
+  for (const a of list) if (typeof a?.id !== 'string' || typeof a.title !== 'string' || typeof a.owner !== 'string') throw new Error('A CP Ladder assignment has an unexpected shape');
+  return list.filter((a) => a.owner.toLowerCase() === owner.toLowerCase()).map((a) => ({ id: a.id, title: a.title.trim() }));
+}
+
+// A problem is `manual` when its judge is one we never read, or its link doesn't give an id our solves can join to.
+export function parseAssignment(json: unknown): IngestAssignment {
+  const body = json as { assignment?: { id?: unknown; title?: unknown }; problems?: unknown } | null;
+  if (typeof body?.assignment?.id !== 'string' || typeof body.assignment.title !== 'string' || !Array.isArray(body.problems)) throw new Error('A CP Ladder assignment has an unexpected shape');
+  const seen = new Set<string>();
+  const problems = (body.problems as RawAssignmentProblem[]).flatMap((p) => {
+    if (typeof p.t !== 'string' || typeof p.u !== 'string' || typeof p.id !== 'string' || typeof p.s !== 'string') throw new Error(`CP Ladder assignment problem ${p.id} has an unexpected shape`);
+    const { platform, problemId, placed } = ourId(p);
+    if (seen.has(`${platform}:${problemId}`)) return [];
+    seen.add(`${platform}:${problemId}`);
+    const sync = JUDGES[platform as keyof typeof JUDGES]?.sync ?? 'none';
+    return [{ platform, problemId, name: p.t.trim(), url: p.u.replace(/^http:/, 'https:'), estRating: Number.isInteger(p.r) ? p.r : null, confidence: p.rs === 'cf' ? ('official' as const) : (CONFIDENCE[p.rc] ?? null), manual: !placed || sync === 'none' }];
+  });
+  return { externalId: body.assignment.id, title: body.assignment.title.trim(), problems };
+}
+
 async function get(path: string): Promise<Response> {
   const response = await politeFetch(`${BASE}${path}`, 1000);
   if (!response.ok) throw new Error(`CP Ladder ${path} returned ${response.status}`);
@@ -130,3 +157,5 @@ async function get(path: string): Promise<Response> {
 
 export const fetchProblems = async (): Promise<unknown> => (await get('/data/problems.json')).json();
 export const fetchPage = async (path: string): Promise<string> => (await get(path)).text();
+export const fetchAssignmentList = async (): Promise<unknown> => (await get('/api/assignments')).json();
+export const fetchAssignment = async (id: string): Promise<unknown> => (await get(`/api/assignments/${id}`)).json();

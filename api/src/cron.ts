@@ -1,6 +1,7 @@
 import { SETTING_DEFAULTS, type Settings } from 'shared/settings';
 import { IST_OFFSET, formatIST, istDay } from 'shared/time';
 import { sendDueAnnouncements } from './announcements';
+import { assignmentSyncDue, sendAssignmentReminders, sendNewAssignmentPushes } from './assignments';
 import { inExamWeek, isNightlyJobMinute, istMinute, runAdminJobs } from './admin-jobs';
 import { sweepBadges } from './badges';
 import { refreshRatings, runCfQueue } from './cf-queue';
@@ -261,6 +262,11 @@ export async function runCron(env: Bindings, now: number): Promise<void> {
     await attempt('missing problem of the day', () => pickMissingPotd(env.DB, now));
   }
   if (isPotdPushTick(now, settings.potd_push_minute)) await attempt('problem of the day push', () => sendPotdPush(env, now));
+  await attempt('new assignment pushes', () => sendNewAssignmentPushes(env, now, settings));
+  await attempt('assignment reminders', () => sendAssignmentReminders(env, now, settings));
+  await attempt('assignment sync job', async () => {
+    if (await assignmentSyncDue(env.DB, now, settings)) await dispatchWorkflow(env, 'sync-cpladder.yml');
+  });
   if (isProblemsetJobTick(now)) await attempt('problemset job', () => dispatchWorkflow(env, 'sync-problemset.yml'));
   if (isJudgesJobTick(now)) await attempt('daily judges job', () => dispatchWorkflow(env, 'daily-judges.yml'));
   if (isContestJobTick(now)) await attempt('contest job', () => dispatchWorkflow(env, 'sync-contests.yml'));

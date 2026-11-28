@@ -125,6 +125,20 @@ const RULE_GROUPS: { title: string; items: { key: SettingKey; label: string; ste
   { title: 'Attendance', items: [{ key: 'attendance_goal', label: 'Goal (%)', step: 5 }, { key: 'reason_inbox_days', label: 'Reason inbox after (days)' }, { key: 'exam_grace_days', label: 'Exam-week at-risk grace (days)' }] },
   { title: 'Seasons', items: [{ key: 'mom_min_solves', label: 'Member of the month minimum solves' }] },
   { title: 'Reminders', items: [{ key: 'potd_push_minute', label: 'POTD posted', step: 15, clock: true }, { key: 'mandatory_reminder_hours', label: 'Mandatory reminder (hours before)' }, { key: 'streak_push_minute', label: 'Streak reminder', step: 15, clock: true }, { key: 'recap_push_minute', label: 'Weekly recap (Sunday)', step: 15, clock: true }] },
+  {
+    title: 'Assignments',
+    items: [
+      { key: 'assignment_bonus', label: 'Bonus per problem' },
+      { key: 'assignment_default_days', label: 'Default deadline (days after arrival)' },
+      { key: 'assignment_sync_minute', label: 'CP Ladder sync', step: 15, clock: true },
+      { key: 'assignment_sync_until_minute', label: 'Retry a failed sync until', step: 60, clock: true },
+      { key: 'assignment_sync_cooldown_minutes', label: 'Sync now cooldown (minutes)' },
+      { key: 'assignment_push_delay_minutes', label: 'New assignment push after (minutes)' },
+      { key: 'assignment_reminder_days', label: 'First reminder (days before the deadline)' },
+      { key: 'assignment_reminder_minute', label: 'Reminder time', step: 15, clock: true },
+      { key: 'assignment_stuck_percent', label: 'Stuck: solved by under (% of group)', step: 5 },
+    ],
+  },
   { title: 'Record', items: [{ key: 'logged_per_day', label: 'Logged problems per member per day' }] },
 ];
 

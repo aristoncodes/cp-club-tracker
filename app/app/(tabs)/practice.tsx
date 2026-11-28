@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
 import { api, type Goal, type Me, type Potd } from '../../lib/api';
+import { AssignmentsPanel } from '../../lib/assignments-panel';
 import { SavedPanel } from '../../lib/learn-cards';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
 import { UpsolvesPanel } from '../../lib/upsolves-panel';
@@ -79,7 +80,7 @@ function GoalEditor({ data, onChange }: { data: Goal; onChange: () => void }) {
 
 export default function Practice() {
   const params = useLocalSearchParams<{ section?: Section }>();
-  const [section, setSection] = useState<Section>(params.section ?? 'daily');
+  const [section, setSection] = useState<Section>(params.section ?? 'assignments');
   useEffect(() => {
     if (params.section) setSection(params.section);
   }, [params.section]);
@@ -120,11 +121,7 @@ export default function Practice() {
       <Text style={common.title}>Practice</Text>
       <SectionTabs tabs={SECTIONS} value={section} onChange={setSection} />
       {error ? <Text style={common.error}>{error}</Text> : null}
-      {section === 'assignments' ? (
-        <View style={common.card}>
-          <Text style={common.muted}>No assignments right now. Your coach adds them on CP Ladder.</Text>
-        </View>
-      ) : null}
+      {section === 'assignments' ? <AssignmentsPanel /> : null}
       {section === 'saved' ? (
         <SavedPanel />
       ) : null}

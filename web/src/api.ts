@@ -34,6 +34,7 @@ export type User = {
   notifyRival: number;
   notifyBadges: number;
   notifyRecap: number;
+  notifyAssignments: number;
   rivalId: number | null;
 };
 

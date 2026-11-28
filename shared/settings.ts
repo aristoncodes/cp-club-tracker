@@ -22,6 +22,19 @@ export const SETTING_DEFAULTS = {
   recap_push_minute: 1260,
   verify_minutes: 5,
   logged_per_day: 30,
+  assignment_bonus: 3,
+  assignment_default_days: 7,
+  assignment_sync_minute: 360,
+  assignment_sync_until_minute: 720,
+  assignment_sync_cooldown_minutes: 10,
+  assignment_push_delay_minutes: 5,
+  assignment_reminder_days: 2,
+  assignment_reminder_minute: 1200,
+  assignment_stuck_percent: 50,
+  assignment_push: 1,
+  assignment_reminders: 1,
+  assignment_default_due: 1,
+  assignment_home: 1,
 };
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

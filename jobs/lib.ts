@@ -36,6 +36,12 @@ export async function postIngest<T = void>(path: string, body: unknown): Promise
   return response.json() as Promise<T>;
 }
 
+export async function getIngest<T>(path: string): Promise<T> {
+  const response = await fetch(ingestUrl(path), { headers: secretHeader() });
+  if (!response.ok) throw new Error(`Ingest ${path} returned ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
 export async function getHandles(platform: string, due = false): Promise<string[]> {
   const response = await fetch(ingestUrl(`/handles?platform=${platform}${due ? '&due=1' : ''}`), { headers: secretHeader() });
   if (!response.ok) throw new Error(`Handles for ${platform} returned ${response.status}`);

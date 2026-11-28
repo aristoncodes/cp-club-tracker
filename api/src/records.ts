@@ -2,6 +2,7 @@ import { judgeName } from 'shared/judges';
 import { problemRp, solvePoints } from 'shared/scoring';
 import type { IngestSolve } from 'shared/types';
 import type { Bindings } from './auth';
+import { assignmentBonuses } from './assignments';
 import { potdBonuses } from './practice';
 import { batchForStudyYear } from 'shared/batch';
 import { pushUsers, type UserPush } from './push';
@@ -32,7 +33,7 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
        OR tags IS NOT COALESCE(excluded.tags, tags) OR url IS NOT COALESCE(excluded.url, url)`,
   );
   const insertSolve = db.prepare(
-    `INSERT OR IGNORE INTO solves (user_id, platform, problem_id, solved_at, live, rp, points, potd_bonus, fingerprint, found) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO solves (user_id, platform, problem_id, solved_at, live, rp, points, potd_bonus, assignment_bonus, fingerprint, found) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   // A synced solve replaces the same problem if the member had logged it by hand.
   const unlog = db.prepare('DELETE FROM logged_problems WHERE user_id = ? AND platform = ? AND problem_id = ?');
@@ -59,6 +60,11 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
   const firstSyncs = new Map<string, [number, string]>();
   const settings = await getSettings(db);
   const bonuses = await potdBonuses(db, scoringCf, settings);
+  const owned = oldestFirst.flatMap((s) => {
+    const owner = byHandle.get(`${s.platform}:${s.handle.toLowerCase()}`);
+    return owner && s.solvedAt >= owner.approvedAt ? [{ userId: owner.userId, platform: s.platform, problemId: s.problemId, solvedAt: s.solvedAt }] : [];
+  });
+  const assignment = await assignmentBonuses(db, owned, Math.floor(Date.now() / 1000));
   const solvers: (number | null)[] = [];
   const statements = oldestFirst.flatMap((s) => {
     const owner = byHandle.get(`${s.via ?? s.platform}:${s.handle.toLowerCase()}`);
@@ -70,9 +76,10 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
     if (first) firstSyncs.set(`${owner.userId}:${owner.platform}`, [owner.userId, owner.platform]);
     const scores = s.solvedAt >= owner.approvedAt && !first;
     const bonus = scores && s.platform === 'cf' ? (bonuses.get(`${owner.userId}:${s.problemId}`) ?? 0) : 0;
+    const extra = scores ? (assignment.get(`${owner.userId}:${s.platform}:${s.problemId}`) ?? 0) : 0;
     return [
       upsertProblem.bind(s.platform, s.problemId, s.name ?? null, s.rating ?? null, s.tags ? JSON.stringify(s.tags) : null, s.url ?? null, owner.userId, s.platform, s.problemId),
-      insertSolve.bind(owner.userId, s.platform, s.problemId, s.solvedAt, s.live ? 1 : 0, rp, scores ? solvePoints(rp, owner.cfRating, s.live, settings.live_multiplier) + bonus : 0, bonus, s.fingerprint ?? null, scores ? (s.live ? 'live' : (s.found ?? 'sync')) : 'history'),
+      insertSolve.bind(owner.userId, s.platform, s.problemId, s.solvedAt, s.live ? 1 : 0, rp, scores ? solvePoints(rp, owner.cfRating, s.live, settings.live_multiplier) + bonus + extra : 0, bonus, extra, s.fingerprint ?? null, scores ? (s.live ? 'live' : (s.found ?? 'sync')) : 'history'),
       ...(s.platform === 'cf' ? [remember.bind(owner.userId, s.problemId)] : []),
       unlog.bind(owner.userId, s.platform, s.problemId),
     ];

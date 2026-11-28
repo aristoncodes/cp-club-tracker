@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import problems from '../fixtures/cpladder-problems.json';
-import { parseProblems, parseResources, parseTopics } from './cpladder';
+import { parseAssignment, parseAssignmentList, parseProblems, parseResources, parseTopics } from './cpladder';
 
 const page = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -64,5 +64,28 @@ describe('cpladder pages', () => {
   it('fails loudly on a page without its data', () => {
     expect(() => parseTopics('<html></html>', page('cpladder-prerequisites.html'))).toThrow(/no page data/);
     expect(() => parseResources(page('cpladder-topics.html'))).toThrow(/no "resources"/);
+  });
+});
+
+describe('cpladder assignments', () => {
+  const list = JSON.parse(page('cpladder-assignments.json'));
+  const detail = JSON.parse(page('cpladder-assignment-detail.json'));
+
+  it("lists only the coach's public assignments", () => {
+    expect(parseAssignmentList(list, 'anshul_johri')).toHaveLength(5);
+    expect(parseAssignmentList(list, 'someone_else')).toEqual([]);
+    expect(parseAssignmentList(list, 'Anshul_Johri')[0]).toEqual({ id: '61a92138-b301-449d-aafe-e1a5a3fb7233', title: 'Dynamic Programming (Div 2)' });
+    expect(() => parseAssignmentList({ public: 'x' }, 'a')).toThrow();
+  });
+
+  it('maps problems to our ids and marks what we cannot check as manual', () => {
+    const a = parseAssignment(detail);
+    expect(a.problems).toHaveLength(35);
+    expect(a.problems[0]).toMatchObject({ platform: 'atcoder', problemId: 'dp_a', name: 'Frog 1', estRating: 900, confidence: 'medium', manual: false });
+    expect(a.problems[1]).toMatchObject({ platform: 'cses', problemId: '1643', manual: false });
+    expect(a.problems.filter((p) => p.platform === 'cf').every((p) => /^\d+[A-Z]\d?$/.test(p.problemId))).toBe(true);
+    const usaco = { assignment: { id: 'x', title: 'T' }, problems: [{ id: 'usaco-1', t: 'Haybales', u: 'http://usaco.org/index.php?cpid=1', s: 'usaco', r: 900, rs: 'ag', rc: 'l' }] };
+    expect(parseAssignment(usaco).problems[0]).toMatchObject({ platform: 'usaco', problemId: 'usaco-1', manual: true, url: 'https://usaco.org/index.php?cpid=1' });
+    expect(() => parseAssignment({ assignment: {}, problems: [] })).toThrow();
   });
 });

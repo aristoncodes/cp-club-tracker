@@ -26,6 +26,7 @@ const SWITCHES = [
   { key: 'notifyPractice', title: 'Practice reminders', detail: 'Problem of the day and upsolves.' },
   { key: 'notifyRival', title: 'Rival alerts', detail: 'When your rival passes you.' },
   { key: 'notifyBadges', title: 'Badges', detail: 'When you earn a new badge.' },
+  { key: 'notifyAssignments', title: 'Assignments', detail: 'New assignments, added problems and deadline reminders.' },
   { key: 'notifyRecap', title: 'Weekly recap', detail: 'Your week, on Sunday at 9 PM.' },
 ] as const;
 

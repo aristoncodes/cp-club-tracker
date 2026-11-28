@@ -175,13 +175,13 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md �
     - Done when: a coach reaches only the coach pages and the Members and Attendance of members in a group targeted by a non-hidden assignment, and every coach write is in the audit log.
 68. [x] **Groups** (PRD 14.15).
     - Done when: a member who moves up a year or crosses a ladder's rating is in the right group the next day without anyone editing it.
-69. [ ] **CP Ladder assignment sync, backend** (PRD 9.1). Spike done (2026-11-28): fixtures in `jobs/fixtures/cpladder-*.json`.
+69. [x] **CP Ladder assignment sync, backend** (PRD 9.1). Spike done (2026-11-28): fixtures in `jobs/fixtures/cpladder-*.json`.
     - Done when: with the fixture, a new assignment reaches exactly its group, a changed one updates and pushes once, a deleted one disappears, and a new one is flagged until the coach picks a group.
-70. [ ] **Admin › Coach › Assignments** (PRD 14.16).
+70. [x] **Admin › Coach › Assignments** (PRD 14.16).
     - Done when: sync status, Sync now (429 within 10 min), editable group, deadline and bonus, and "Needs a look" (assignments waiting for a group) work on local D1.
-71. [ ] **Member assignment views, pushes and bonus** (PRD 9.1).
+71. [x] **Member assignment views, pushes and bonus** (PRD 9.1).
     - Done when: a solve made after arrival gets +3, an older solve ticks off without a bonus, and the new-assignment and reminder pushes reach only the right members.
-72. [ ] **Assignment progress and nudge** (PRD 14.17).
+72. [x] **Assignment progress and nudge** (PRD 14.17).
     - Done when: the grid matches a hand count, and a nudge reaches only members who haven't started.
 73. [x] **Contest designer** (PRD 14.18).
     - Done when: every pick respects the "already solved by" setting for a group with known solves, and a scheduled set shows in Compete › Virtuals.

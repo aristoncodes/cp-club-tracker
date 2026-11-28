@@ -7,7 +7,7 @@ import { Avatar, Button, Card, ErrorText, Eyebrow, ProgressBar, Toggle, useLoad 
 
 export type LaddersData = { rating: number | null; ladder: number; progress: TopicProgress };
 export type TopicProblem = { platform: string; problemId: string; name: string; url: string; estRating: number | null; confidence: Confidence | null; stars: number; solved: number; saved: number };
-type TopicData = { problems: TopicProblem[]; finishers: { count: number; people: { id: number; name: string; username: string | null }[] } };
+type TopicData = { assignment: { id: number; title: string } | null; problems: TopicProblem[]; finishers: { count: number; people: { id: number; name: string; username: string | null }[] } };
 
 const SHOWN = 30;
 const MISSING = 'Learn content has not been imported yet. It arrives with the next weekly import.';
@@ -213,6 +213,7 @@ export function Topic() {
       <div className="flex flex-wrap gap-2">
         <Eyebrow>{'★'.repeat(topic.stars)}{topic.stars >= 4 ? ' Must-know' : ''}</Eyebrow>
         <Eyebrow>Learn at {topic.minRating || LADDERS[topic.ladder].target || 'any rating'}</Eyebrow>
+        {data.data?.assignment && <Link to="/practice" className="inline-block rounded-full bg-lime-tint px-3 py-1 text-xs font-bold text-lime">In your coach's assignment</Link>}
       </div>
       <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
         <div className="flex flex-col gap-5">

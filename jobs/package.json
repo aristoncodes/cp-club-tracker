@@ -10,6 +10,7 @@
     "sync-problemset": "tsx --env-file-if-exists=.env sync-problemset.ts",
     "daily-judges": "tsx --env-file-if-exists=.env daily-judges.ts",
     "sync-learn": "tsx --env-file-if-exists=.env sync-learn.ts",
+    "sync-cpladder": "tsx --env-file-if-exists=.env sync-cpladder.ts",
     "participation": "tsx --env-file-if-exists=.env participation.ts",
     "backfill": "tsx --env-file-if-exists=.env backfill.ts",
     "verify-handle": "tsx --env-file-if-exists=.env verify-handle.ts",

@@ -7,7 +7,7 @@ import { api, type Announcement, type Contest, type Rival } from '../api';
 import type { DuelHub } from 'shared/duel';
 import { InviteCard } from './duels';
 import { LadderCard } from './learn';
-import { GoalRing, type Goal, type Potd, type Upsolve } from './practice';
+import { GoalRing, UpNextCard, upNext, type Goal, type MemberAssignments, type Potd, type Upsolve } from './practice';
 import { Avatar, Banner, Button, Card, ErrorText, inputClass, PinnedAnnouncement, platformLabel, ProgressBar, RatingChip, useLoad, useMe } from '../ui';
 
 type Standing = { userId: number; name: string; username: string | null; rank: number; points: number; solves: number; cfRating: number | null };
@@ -168,6 +168,7 @@ export function Home() {
   const duels = useLoad(() => api<DuelHub>('/duels'), []);
   const upsolves = useLoad(() => api<Upsolve[]>('/practice/upsolves'), []);
   const goal = useLoad(() => api<Goal>('/practice/goal'), []);
+  const assignments = useLoad(() => api<MemberAssignments>('/practice/assignments'), []);
 
   const rows = board.data ?? [];
   const index = rows.findIndex((row) => row.userId === me.user.id);
@@ -179,7 +180,8 @@ export function Home() {
   const upsolvesLeft = upsolves.data?.filter((row) => !row.done) ?? [];
   const problem = potd.data && 'band' in potd.data ? potd.data : null;
   const waiting = me.handles.some((h) => !h.approved);
-  const showContest = next && next.canRsvp !== 0 && !next.rsvp;
+  const assignment = upNext(assignments.data);
+  const showContest = !assignment && next && next.canRsvp !== 0 && !next.rsvp;
   const loading = !contests.data || !potd.data || !upsolves.data;
 
   return (
@@ -199,6 +201,7 @@ export function Home() {
       {inbox.data?.pinned && <PinnedAnnouncement item={inbox.data.pinned} />}
       <div className="grid items-start gap-5 min-[900px]:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-4">
+          {assignment && <UpNextCard assignment={assignment} />}
           {showContest && <NextContest contest={next} onChange={contests.reload} />}
           <Card className="flex flex-col gap-2">
             <h2 className="display mb-1 text-lg">Today</h2>
