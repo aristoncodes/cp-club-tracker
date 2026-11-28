@@ -324,8 +324,8 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 - **Top topics:** 6 bars in rotating accents, plus "Least solved: …".
 - **Contest history:** the same cells as the admin grid (Present ✓ lime, Excused X info, reason letter pink, no reason ? dashed sun), with name and "date · result". A coordinator note sits under its entry.
 - **Handle row (Settings):**
-  - a 40 px judge tile, name and hint ("Required" / "Optional · …");
-  - **Linked:** the handle in mono, a status pill ("Approved" lime-tint, "Waiting for approval" sun-tint, "Rejected — contact an admin" pink-tint), "Start verification" / Edit.
+  - a 40 px judge tile, name, "Required" / "Optional" and the "How do I find it?" disclosure;
+  - **Linked:** the handle in mono, a status pill ("Approved" lime-tint, "Waiting for a coordinator" sun-tint, "Rejected — contact an admin" pink-tint), "Start verification" / Edit.
   - **Unlinked:** an input + a lime "Link".
 - **Username field:** normal, editing and used states as specified for the one-time change: "1 change left", a `sun-tint` warning, "Use this name for good", and Locked.
 
@@ -492,7 +492,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 **Settings (`WebSettings`, `AppSettings`)**
 - "← Back to profile" and H1 "Settings".
 - **About you:** username with the one-time change, name, year.
-- **Coding handles:** CF, CC (required), LC, AtCoder, then CSES ("the digits in cses.fi/user/316452 · synced once a day"), SPOJ, VJudge ("adds UVa, LightOJ and others you solved there") and UVa.
+- **Coding handles:** all eight, in the order CF, CC (required), AtCoder, LC, CSES, SPOJ, VJudge, UVa. Each has a collapsed "How do I find it?" with numbered steps and a "Verification" line (from `shared/judges.ts`). Coordinator-approved judges show "Waiting for a coordinator" then "Approved".
 - **Notifications:** the switches from `PRD.md` 12.5.
 - "Get the Android app →", "Delete my account", and Sign out (pink outline).
 
@@ -501,7 +501,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
   - two columns: the headline "Welcome back. **Let's grind.**" (line 2 lime), a white "Continue with Google" pill, and Android / iPhone hints;
   - on the right, example cards marked as examples;
   - stacks under 900 px.
-- **Sign-up (`WebSignup`, `AppOnboarding`):** "Welcome to the club", name, username with live "✓ available", year chips, and handles; Continue → Home.
+- **Sign-up (`WebSignup`, `AppOnboarding`):** "Welcome to the club", name, username with live "✓ available", year chips, and all eight handles (required ones first, the rest marked "Optional", each with the "How do I find it?" disclosure); Continue → Home.
 - **Reason (`WebReason`):** reason chips + optional text.
 - **Announcements (`WebAnnouncements`):** the inbox.
 - **Recap (`WebRecap`, `AppRecap`):** the story.
@@ -537,7 +537,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
 3. **Students & handles:**
    - search and an "Only show handles waiting for approval" pill (`lime-tint` when on);
    - **Student cards:** a 40 px avatar, name, year, status chip, email · @username (`violet-soft`), Change username, Deactivate;
-   - **Handle rows:** an 86 px judge chip, mono handle, detail, status chip, actions, and a pink "Not found" chip when broken;
+   - **Handle rows:** an 86 px judge chip, mono handle, detail, status chip, actions, and a pink "Not found" chip when broken; a waiting CSES, SPOJ, VJudge or UVa handle also shows "How to check: …" and an "Open profile" link;
    - deactivated cards drop to 55% opacity with a lime "Reactivate";
    - empty: "Nothing waiting. Every handle is reviewed ✓".
 4. **At-risk:** 3 signal KPI cards and member cards (signal chips, three mini stats, "OK for 2 weeks" / Open / Nudge). The Nudge modal has template pills, a textarea and a phone preview on `#1B2233`.

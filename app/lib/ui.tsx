@@ -1,7 +1,9 @@
 import { Feather } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { HANDLE_HELP } from 'shared/judges';
+import type { Platform } from 'shared/types';
 import { ratingColor } from 'shared/rating-color';
 import { REASONS } from 'shared/reasons';
 import { formatIST } from 'shared/time';
@@ -156,6 +158,24 @@ export function Toggle({ on, label, onChange }: { on: boolean; label: string; on
 const PLATFORM_COLORS: Record<string, string> = { cf: theme.cfBlue, cc: theme.orange, atcoder: theme.text, leetcode: theme.sun, cses: '#C4B5FD', spoj: '#4ADE80', vjudge: '#FF8FBF', uva: '#7DD3FC' };
 export const PLATFORM_NAMES: Record<string, string> = { cf: 'Codeforces', cc: 'CodeChef', leetcode: 'LeetCode', atcoder: 'AtCoder', cses: 'CSES', spoj: 'SPOJ', vjudge: 'VJudge', uva: 'UVa' };
 export const platformColor = (platform: string) => PLATFORM_COLORS[platform] ?? theme.text;
+
+export function HandleHelp({ platform }: { platform: Platform }) {
+  const [open, setOpen] = useState(false);
+  const { howTo, verify } = HANDLE_HELP[platform];
+  return (
+    <View style={{ gap: 4 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} onPress={() => setOpen(!open)}>
+        <Text style={common.link}>{open ? 'Hide' : 'How do I find it?'}</Text>
+      </Pressable>
+      {open ? (
+        <>
+          {howTo.map((step, i) => <Text key={step} style={common.small}>{i + 1}. {step}</Text>)}
+          <Text style={common.small}><Text style={common.bold}>Verification:</Text> {verify}</Text>
+        </>
+      ) : null}
+    </View>
+  );
+}
 
 const RSVP_PILLS: Record<string, ReactNode> = {
   yes: <Pill tone="lime" label="Going" />,

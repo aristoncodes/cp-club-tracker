@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { STUDY_YEARS, batchForStudyYear, memberChoice, memberLabel, type MemberKind } from 'shared/batch';
+import { HANDLE_HELP, profileUrl } from 'shared/judges';
 import { formatIST, timeAgo } from 'shared/time';
+import type { Platform } from 'shared/types';
 import { api } from '../api';
 import { Avatar, CellMark, ErrorText, Rating, useLoad, useMe } from '../ui';
 import { AButton, ATable, Chip, fieldClass, Modal, PageHeader, PlatformChip, Segmented, useAct } from './admin-ui';
@@ -101,6 +103,12 @@ export function Students() {
                       <AButton small onClick={() => setStatus(handle, 'approved')}>Approve</AButton>
                     </>
                   )}
+                {handle.status === 'waiting' && HANDLE_HELP[handle.platform as Platform].adminCheck && (
+                  <p className="w-full text-xs text-muted">
+                    How to check: {HANDLE_HELP[handle.platform as Platform].adminCheck}{' '}
+                    <a className="font-bold text-lime hover:underline" href={profileUrl(handle.platform as Platform, handle.handle)} target="_blank" rel="noreferrer">Open profile</a>
+                  </p>
+                )}
               </div>
             );
           })}

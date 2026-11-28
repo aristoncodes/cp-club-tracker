@@ -27,6 +27,8 @@ Last updated: 2026-11-05. `IMPLEMENTATION_PLAN.md` has the full detail of each t
 
 ## Add-ons
 
+All eight handles are asked for at sign-up and in Settings, with "How do I find it?" steps from `shared/judges.ts`, and the admin handles list shows a how-to-check hint and profile link for waiting CSES, SPOJ, VJudge and UVa handles. Typechecked; not seen on a phone.
+
 **Live for testing since 2026-11-05:** migrations applied, Worker and website deployed, over-the-air update published to `preview` (runtime 1.1.0), and the first problem and history import done. Not announced to the club yet.
 
 | Task | Status |

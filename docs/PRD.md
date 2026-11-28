@@ -468,6 +468,7 @@ For problems on sites we don't sync.
 ### 12.4 Handles [live, changed]
 
 - **Required handles:** each student needs Codeforces and CodeChef to finish onboarding; coaches and alumni need only Codeforces; admins may skip. Everything else is optional.
+- **Onboarding and Settings ask for all eight handles** (Codeforces, CodeChef, AtCoder, LeetCode, CSES, SPOJ, VJudge, UVa). Only the required ones block onboarding; the rest are marked "Optional". Each field has a collapsed "How do I find it?" with short steps and how it is verified, written once in `shared/judges.ts`.
 - **Uniqueness:** one handle per judge per member, and a handle can't be linked by two members.
 - **Codeforces and CodeChef verify themselves:**
   - after linking, the member taps "Start verification" and gets a random problem (Codeforces: rated 800);
@@ -475,6 +476,7 @@ For problems on sites we don't sync.
   - a verified handle stays verified, and a different handle needs verifying again.
 - **AtCoder and LeetCode** count as soon as they're linked.
 - **CSES, SPOJ, VJudge and UVa [new]** go to coordinator approval. CSES asks for the user ID number: the digits in `cses.fi/user/316452`, and a pasted link is cut down to the number.
+- **Admin check [new]:** next to each waiting CSES, SPOJ, VJudge or UVa handle the admin sees a "How to check" hint and a link to the public profile (UVa links to uHunt, which has no page by name).
 - **Admin override:** admins can approve or reject any handle by hand, which overrides verification. Unverified or rejected handles aren't tracked, and a rejected one shows "Rejected — contact an admin".
 
 ### 12.5 Notification preferences [live]

@@ -25,7 +25,7 @@ Current state and what's left: `PROGRESS.md`.
 | File | Holds |
 |---|---|
 | `scoring.ts` | `cfScaleRating` (other judges' user ratings on the CF scale, display only), `problemRp` (daily judges score only with an official rating or CP Ladder estimate), `solvePoints`, challenge constants |
-| `judges.ts` | `JUDGES` (name, code, tile, colour, live or daily sync), `normaliseProblemLink`, `mapVjudge`, `LOGGED_JUDGES`, `howFound`, `foundText` |
+| `judges.ts` | `JUDGES` (name, code, tile, colour, live or daily sync), `normaliseProblemLink`, `mapVjudge`, `HANDLE_ORDER`, `HANDLE_HELP` (how to find and verify each handle, admin check) and `profileUrl`, `LOGGED_JUDGES`, `howFound`, `foundText` |
 | `contests.ts` | `countsForAttendance`, `SPECIAL_CF_ROUNDS` |
 | `time.ts` | IST helpers: `periodStart`, `istDay`, `istDate`, `istDateStart`, `formatIST`, `solveStreak`, `weekStrip`, `heatmapWeeks` |
 | `groups.ts` | `groupMembers(group, users, now, picked)`: members of a rule or custom group, computed at read time |

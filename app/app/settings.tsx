@@ -2,21 +2,12 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { isTracked, MEMBER_CHOICES, memberChoice, memberFromChoice } from 'shared/batch';
+import { HANDLE_HELP, HANDLE_ORDER, JUDGES } from 'shared/judges';
 import { api, clearSession, type Me } from '../lib/api';
-import { Button, common, Pill, platformColor, PLATFORM_NAMES, ScreenHeader, Toggle } from '../lib/ui';
+import { Button, common, HandleHelp, Pill, platformColor, PLATFORM_NAMES, ScreenHeader, Toggle } from '../lib/ui';
 import { theme } from '../theme';
 
-// The last four are daily judges: read once a day, and approved by a coordinator.
-const PLATFORMS: { id: string; required: boolean; code: string; hint?: string }[] = [
-  { id: 'cf', required: true, code: 'CF' },
-  { id: 'cc', required: true, code: 'CC' },
-  { id: 'leetcode', required: false, code: 'LC' },
-  { id: 'atcoder', required: false, code: 'AC' },
-  { id: 'cses', required: false, code: 'CS', hint: 'the digits in cses.fi/user/316452 · synced once a day' },
-  { id: 'spoj', required: false, code: 'SP', hint: 'synced once a day' },
-  { id: 'vjudge', required: false, code: 'VJ', hint: 'adds UVa, LightOJ and others you solved there' },
-  { id: 'uva', required: false, code: 'UV', hint: 'your uHunt username · synced once a day' },
-];
+const PLATFORMS = HANDLE_ORDER.map((id) => ({ id, required: id === 'cf' || id === 'cc', code: JUDGES[id].tile, coordinator: Boolean(HANDLE_HELP[id].adminCheck) }));
 const SWITCHES = [
   { key: 'notifyHour', title: '1 hour before', detail: 'A reminder before each counted contest.' },
   { key: 'notifyRsvp', title: '5 min RSVP', detail: 'Tell us if you are giving it.' },
@@ -98,15 +89,16 @@ function HandleRow({ platform, me, onChange }: { platform: (typeof PLATFORMS)[nu
         <View style={[styles.platformTile, { backgroundColor: platformColor(platform.id) }]}><Text style={styles.platformCode}>{platform.code}</Text></View>
         <View style={styles.flex}>
           <Text style={common.bold}>{PLATFORM_NAMES[platform.id]}</Text>
-          <Text style={common.small}>{linked ? `@${linked.handle}` : platform.required && (platform.id !== 'cc' || isTracked(me.user.kind, me.user.batchYear, Date.now() / 1000)) ? 'Required' : `Optional${platform.hint ? ` · ${platform.hint}` : ''}`}</Text>
+          <Text style={common.small}>{linked ? `@${linked.handle}` : platform.required && (platform.id !== 'cc' || isTracked(me.user.kind, me.user.batchYear, Date.now() / 1000)) ? 'Required' : 'Optional'}</Text>
         </View>
-        {linked ? <Pill tone={linked.status === 'rejected' ? 'pink' : linked.approved ? 'lime' : 'sun'} label={linked.status === 'rejected' ? 'Rejected — contact an admin' : linked.approved ? 'Verified' : platform.hint ? 'Waiting for approval' : 'Not verified'} /> : null}
+        {linked ? <Pill tone={linked.status === 'rejected' ? 'pink' : linked.approved ? 'lime' : 'sun'} label={linked.status === 'rejected' ? 'Rejected — contact an admin' : linked.approved ? (platform.coordinator ? 'Approved' : 'Verified') : platform.coordinator ? 'Waiting for a coordinator' : 'Not verified'} /> : null}
         {!editing ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`${linked ? 'Edit' : 'Link'} ${PLATFORM_NAMES[platform.id]}`} hitSlop={12} onPress={() => setEditing(true)}>
             <Text style={common.link}>{linked ? 'Edit' : 'Link'}</Text>
           </Pressable>
         ) : null}
       </View>
+      <HandleHelp platform={platform.id} />
       {editing ? (
         <View style={common.row}>
           <TextInput style={[common.input, styles.flex, common.mono]} value={value} onChangeText={setValue} autoCapitalize="none" autoCorrect={false} accessibilityLabel={`${PLATFORM_NAMES[platform.id]} handle`} />

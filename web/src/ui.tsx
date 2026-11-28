@@ -1,6 +1,8 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom';
 import { studyYearLabel } from 'shared/batch';
+import { HANDLE_HELP } from 'shared/judges';
+import type { Platform } from 'shared/types';
 import { ratingColor } from 'shared/rating-color';
 import { REASONS } from 'shared/reasons';
 import { formatIST, timeAgo } from 'shared/time';
@@ -15,14 +17,6 @@ export const PLATFORMS = [
   { id: 'cc', label: 'CodeChef', required: true },
   { id: 'leetcode', label: 'LeetCode', required: false },
   { id: 'atcoder', label: 'AtCoder', required: false },
-];
-
-// Daily judges: read once a day, linked in Settings only, and approved by a coordinator.
-export const DAILY_HANDLES = [
-  { id: 'cses', label: 'CSES', required: false, hint: 'the digits in cses.fi/user/316452 · synced once a day' },
-  { id: 'spoj', label: 'SPOJ', required: false, hint: 'synced once a day' },
-  { id: 'vjudge', label: 'VJudge', required: false, hint: 'adds UVa, LightOJ and others you solved there' },
-  { id: 'uva', label: 'UVa', required: false, hint: 'your uHunt username · synced once a day' },
 ];
 
 export const platformLabel = (id: string) => PLATFORMS.find((p) => p.id === id)?.label ?? id;
@@ -222,6 +216,17 @@ const PILLS: Record<string, string> = {
   pink: 'bg-pink-tint text-pink-text',
   muted: 'bg-card-2 text-muted',
 };
+
+export function HandleHelp({ platform }: { platform: Platform }) {
+  const { howTo, verify } = HANDLE_HELP[platform];
+  return (
+    <details className="text-xs text-muted">
+      <summary className="cursor-pointer font-bold text-lime">How do I find it?</summary>
+      <ol className="mt-1 list-decimal pl-4">{howTo.map((step) => <li key={step}>{step}</li>)}</ol>
+      <p className="mt-1"><b>Verification:</b> {verify}</p>
+    </details>
+  );
+}
 
 export function Pill({ tone, children }: { tone: keyof typeof PILLS & string; children: ReactNode }) {
   return <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold ${PILLS[tone]}`}>{children}</span>;

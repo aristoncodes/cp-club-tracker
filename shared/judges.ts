@@ -15,6 +15,68 @@ export const JUDGES: Record<Platform | 'usaco' | 'logged', Judge> = {
   logged: { name: 'Logged by hand', code: 'Logged', tile: 'ME', colour: '#9A9AAE', sync: 'none' },
 };
 
+// The handles a member can link, in the order they are asked for. `adminCheck` is set only for the judges a coordinator approves.
+export type HandleHelp = { howTo: string[]; verify: string; adminCheck?: string };
+
+export const HANDLE_ORDER: Platform[] = ['cf', 'cc', 'atcoder', 'leetcode', 'cses', 'spoj', 'vjudge', 'uva'];
+
+const COORDINATOR_CHECK = 'Open the profile link. Check the name or institution matches the member, and that it has solves.';
+
+export const HANDLE_HELP: Record<Platform, HandleHelp> = {
+  cf: {
+    howTo: ['Open your profile on codeforces.com.', 'Your handle is the name in the address: codeforces.com/profile/<handle>.'],
+    verify: 'Tap Start verification and you get a random 800-rated problem. Submit code that gives Compilation Error within the time shown, then tap Verify.',
+  },
+  cc: {
+    howTo: ['Open your profile on codechef.com.', 'Your handle is the name in the address: codechef.com/users/<handle>.'],
+    verify: 'Tap Start verification and you get a problem. Submit a Wrong Answer to it within the time shown, then tap Verify.',
+  },
+  atcoder: {
+    howTo: ['Open your profile on atcoder.jp.', 'Your username is the name in the address: atcoder.jp/users/<name>.'],
+    verify: 'Counts as soon as it is linked. There is no check.',
+  },
+  leetcode: {
+    howTo: ['Open your profile on leetcode.com.', 'Your username is in the address: leetcode.com/u/<name>. It is not your display name.'],
+    verify: 'Counts as soon as it is linked. There is no check.',
+  },
+  cses: {
+    howTo: ['Log in to cses.fi and click your name at the top right.', 'Copy the number in the address, like 316452 in cses.fi/user/316452. A pasted link is cut down to the number.'],
+    verify: 'A coordinator approves it.',
+    adminCheck: COORDINATOR_CHECK,
+  },
+  spoj: {
+    howTo: ['Open your profile on spoj.com.', 'Your username is the name in the address: spoj.com/users/<name>.'],
+    verify: 'A coordinator approves it.',
+    adminCheck: COORDINATOR_CHECK,
+  },
+  vjudge: {
+    howTo: ['Open your profile on vjudge.net.', 'Your username is the name in the address: vjudge.net/user/<name>.', 'Solves you made on UVa, LightOJ and others through VJudge are brought in too.'],
+    verify: 'A coordinator approves it.',
+    adminCheck: COORDINATOR_CHECK,
+  },
+  uva: {
+    howTo: ['Use your uHunt username (uhunt.onlinejudge.org).', 'It is the same as your UVa Online Judge username.'],
+    verify: 'A coordinator approves it.',
+    adminCheck: 'uHunt has no profile page by name. Open uHunt, search the username, and check it has solves that match the member.',
+  },
+};
+
+// Public profile page for a handle. uHunt has none by name, so it links to the site.
+export function profileUrl(platform: Platform, handle: string): string {
+  const h = encodeURIComponent(handle);
+  const urls: Record<Platform, string> = {
+    cf: `https://codeforces.com/profile/${h}`,
+    cc: `https://www.codechef.com/users/${h}`,
+    atcoder: `https://atcoder.jp/users/${h}`,
+    leetcode: `https://leetcode.com/u/${h}`,
+    cses: `https://cses.fi/user/${h}`,
+    spoj: `https://www.spoj.com/users/${h}`,
+    vjudge: `https://vjudge.net/user/${h}`,
+    uva: 'https://uhunt.onlinejudge.org/',
+  };
+  return urls[platform];
+}
+
 // Judges a member can log a problem for by hand (usaco is also in JUDGES, for its tile).
 export const LOGGED_JUDGES: Record<string, string> = { usaco: 'USACO', kattis: 'Kattis', hackerrank: 'HackerRank', gfg: 'GeeksforGeeks', other: 'Other' };
 

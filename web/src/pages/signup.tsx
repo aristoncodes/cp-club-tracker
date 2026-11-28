@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { MEMBER_CHOICES, memberChoice, memberFromChoice } from 'shared/batch';
+import { HANDLE_ORDER, JUDGES } from 'shared/judges';
 import { api, getSession, type Me } from '../api';
-import { Button, ErrorText, inputClass, Logo, PLATFORMS } from '../ui';
+import { Button, ErrorText, HandleHelp, inputClass, Logo } from '../ui';
 
 const LABEL_COLORS: Record<string, string> = { cf: 'text-cf-blue', cc: 'text-orange' };
 
@@ -18,8 +19,7 @@ function Form({ me }: { me: Me }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const student = memberFromChoice(year, now).kind === 'student';
-  const isRequired = (id: string, required: boolean) => required && !isAdmin && (id !== 'cc' || student);
-  const required = PLATFORMS.filter((p) => isRequired(p.id, p.required));
+  const isRequired = (id: string) => !isAdmin && (id === 'cf' || (id === 'cc' && student));
 
   useEffect(() => {
     if (!username || username === me.user.username) return setCheck(username ? { available: true } : null);
@@ -34,7 +34,7 @@ function Form({ me }: { me: Me }) {
     setSaving(true);
     try {
       await api('/me', 'PUT', { name, username, ...memberFromChoice(year, now) });
-      for (const { id } of PLATFORMS) {
+      for (const id of HANDLE_ORDER) {
         if (handles[id]?.trim()) await api(`/me/handles/${id}`, 'PUT', { handle: handles[id] });
       }
       await api('/me/onboarding', 'POST');
@@ -80,15 +80,18 @@ function Form({ me }: { me: Me }) {
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {PLATFORMS.map(({ id, label, required: needed }) => (
-          <label key={id} className="flex flex-col gap-1">
-            <span className={`text-xs font-bold ${LABEL_COLORS[id] ?? 'text-muted'}`}>{label}{isRequired(id, needed) ? '' : ' (optional)'}</span>
-            <input className={`${inputClass} handle h-12 rounded-[14px]`} autoCapitalize="none" autoCorrect="off" value={handles[id] ?? ''} onChange={(e) => setHandles((current) => ({ ...current, [id]: e.target.value }))} />
-          </label>
+        {HANDLE_ORDER.map((id) => (
+          <div key={id} className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
+              <span className={`text-xs font-bold ${LABEL_COLORS[id] ?? 'text-muted'}`}>{JUDGES[id].name}{isRequired(id) ? '' : ' (optional)'}</span>
+              <input className={`${inputClass} handle h-12 rounded-[14px]`} autoCapitalize="none" autoCorrect="off" value={handles[id] ?? ''} onChange={(e) => setHandles((current) => ({ ...current, [id]: e.target.value }))} />
+            </label>
+            <HandleHelp platform={id} />
+          </div>
         ))}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
-      <Button disabled={saving || !name.trim() || !year || !check?.available || required.some((p) => !handles[p.id]?.trim())} onClick={submit}>Continue</Button>
+      <Button disabled={saving || !name.trim() || !year || !check?.available || HANDLE_ORDER.some((id) => isRequired(id) && !handles[id]?.trim())} onClick={submit}>Continue</Button>
     </div>
   );
 }

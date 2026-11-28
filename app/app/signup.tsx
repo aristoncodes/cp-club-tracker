@@ -2,12 +2,12 @@ import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MEMBER_CHOICES, memberChoice, memberFromChoice } from 'shared/batch';
+import { HANDLE_ORDER } from 'shared/judges';
 import { api, getSession, type Me } from '../lib/api';
-import { Button, common, platformColor, PLATFORM_NAMES } from '../lib/ui';
+import { Button, common, HandleHelp, platformColor, PLATFORM_NAMES } from '../lib/ui';
 import { theme } from '../theme';
 
 const REQUIRED = ['cf', 'cc'];
-const OPTIONAL = ['leetcode', 'atcoder'];
 
 export default function Signup() {
   const [me, setMe] = useState<Me | null>(null);
@@ -60,7 +60,7 @@ export default function Signup() {
     setSaving(true);
     try {
       await api('/me', 'PUT', { name, username, ...memberFromChoice(year, Date.now() / 1000) });
-      for (const id of [...REQUIRED, ...OPTIONAL]) {
+      for (const id of HANDLE_ORDER) {
         if (handles[id]?.trim()) await api(`/me/handles/${id}`, 'PUT', { handle: handles[id] });
       }
       await api('/me/onboarding', 'POST');
@@ -100,10 +100,11 @@ export default function Signup() {
           ))}
         </View>
       </View>
-      {[...REQUIRED, ...OPTIONAL].map((id) => (
+      {HANDLE_ORDER.map((id) => (
         <View key={id} style={styles.field}>
-          <Text style={[common.label, { color: platformColor(id) }]}>{PLATFORM_NAMES[id].toUpperCase()}{REQUIRED.includes(id) && !isAdmin ? '' : ' (OPTIONAL)'}</Text>
+          <Text style={[common.label, { color: platformColor(id) }]}>{PLATFORM_NAMES[id].toUpperCase()}{needed.includes(id) && !isAdmin ? '' : ' (OPTIONAL)'}</Text>
           <TextInput style={[common.input, common.mono]} value={handles[id] ?? ''} onChangeText={(value) => setHandles((current) => ({ ...current, [id]: value }))} autoCapitalize="none" autoCorrect={false} />
+          <HandleHelp platform={id} />
         </View>
       ))}
       {error ? <Text style={common.error}>{error}</Text> : null}
