@@ -8,6 +8,7 @@ import './index.css';
 import { AdminLayout } from './pages/admin';
 import { Attendance as AdminAttendance, AtRisk, Contests as AdminContests, ExamWeeks, Overview, Sessions } from './pages/admin-club';
 import { Groups } from './pages/admin-coach';
+import { ContestDesigner } from './pages/admin-contest-designer';
 import { Engagement, Fairness, Seasons } from './pages/admin-engage';
 import { AdminsAudit, Members, Students } from './pages/admin-people';
 import { Reports, Rules } from './pages/admin-reports';
@@ -256,6 +257,7 @@ function App() {
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<Overview />} />
             <Route path="coach/groups" element={<Groups />} />
+            <Route path="coach/contest-designer" element={<ContestDesigner />} />
             <Route path="members" element={<Members />} />
             <Route path="students" element={<Students />} />
             <Route path="at-risk" element={<AtRisk />} />

@@ -780,6 +780,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 | POST | `/admin/coach/assignments/sync` | admin, coach | Dispatches the job; 429 within 10 min |
 | POST | `/admin/coach/assignments/:id/nudge` | admin, coach | Once a day |
 | POST | `/admin/coach/contest-designer/pick` | admin, coach | Never writes |
+| POST | `/admin/coach/contest-designer/schedule` | admin, coach | `{ groupId, startAt, minutes, counts, problems }`: a designed club virtual |
 | POST | `/ingest/assignments`, `/ingest/learn` | secret | Writes only changed rows |
 
 ### D1 write budget at 100 members
@@ -806,7 +807,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 - **Upsolve goal** is stored as a count of problems in contest page order (sub-problems like D1/D2 are separate positions). The picker shows the problem labels.
 - **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
 - **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes: `runCron` writes its minute row as its last step and prunes rows older than 2 days in the same batch; minutes before the first row and the last 2 minutes are not counted. Heavy-job schedule (IST, one per minute, constants in `admin-jobs.ts`): 00:00 season freeze, 01:00 at-risk, 01:01 fairness, 01:02 `stats_daily`, 02:00 member of the month (1st only), 03:00–03:29 badge sweep slices. Only at-risk, fairness and stats skip the Codeforces queue.
-- **Club virtual standings** read Codeforces only. A designed set's standings use one `user.status` call per participant through `cf-queue.ts` (2 s gap).
+- **Club virtual standings** read Codeforces only. A designed set's standings use one `user.status` call per participant through `cf-queue.ts` (2 s gap). A designed set is a `virtual_contests` row with `cf_contest_id` 0 and `problems` as `[{index, name, problemId}]`; everyone's clock is the club start.
 - **Coach visibility** (PRD §3): a coach sees Members and Attendance for members of any group that is the target of a non-hidden assignment. `coachScope` in `api/src/coach.ts` is the one place that says so; until the `assignments` table exists (0028) it returns nobody. Group rules are JSON in `groups.rule` (`{"year":1}`, `{"min":1200,"max":1399}`, `{"unrated":true}`); ladder ranges follow PRD 8.1, with L0 = unrated.
 - **Daily-judge solves** score 0 until the problem has an official rating or an imported CP Ladder estimate.
 - **Live-behaviour changes** the PRD and DESIGN require (code changes inside the listed task):
