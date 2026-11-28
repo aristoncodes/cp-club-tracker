@@ -56,20 +56,21 @@ async function syncCfHandle(env: Bindings, row: CfHandleRow, now: number): Promi
 // The only caller of Codeforces in the Worker, so the 2 s gap in cf.ts really is a gap.
 // Before every call it looks again for urgent work: duels first, then virtuals, and solve sync gets what's left.
 // `maxCalls` keeps the whole cron run under the Worker's subrequest limit; a duel check reads both players (2 calls) and a handle sync makes up to 3.
-// Solve sync walks the handles in id order, SOLVE_SYNC_HANDLES a minute, with the minute number saying where: there is no cursor to write.
-// A handle the budget cut off waits for the next pass. The `cf` row of `sync_state` is written once per pass, when the last handle is reached.
+// Solve sync walks the handles in id order, SOLVE_SYNC_HANDLES a minute. The walk's place is the last handle visited, kept in the `marker` of the `cf` row of `sync_state`, so a minute reads
+// only its own slice. A handle the budget cut off is still next in line. The pass ends when a slice runs out of handles, and that is when the row's pass times are written.
 export async function runCfQueue(env: Bindings, now: number, maxCalls: number): Promise<void> {
   const startedAt = Date.now();
-  const { results } = await env.DB.prepare(
-    `WITH due AS (
-       SELECT h.user_id AS userId, h.handle, h.last_seen_submission AS lastSeen, ROW_NUMBER() OVER (ORDER BY h.user_id) AS n
-       FROM handles h JOIN users u ON u.id = h.user_id
-       WHERE h.platform = 'cf' AND h.approved_at IS NOT NULL AND h.broken = 0 AND u.active = 1)
-     SELECT userId, handle, lastSeen, n, (SELECT COUNT(*) FROM due) AS total FROM due
-     WHERE n > ?1 % MAX((SELECT COUNT(*) FROM due), 1) ORDER BY n LIMIT ?2`,
-  )
-    .bind(Math.floor(now / 60) * SOLVE_SYNC_HANDLES, SOLVE_SYNC_HANDLES)
-    .all<CfHandleRow & { n: number; total: number }>();
+  const [saved, slice] = await env.DB.batch<{ marker: string | null } & CfHandleRow>([
+    env.DB.prepare(`SELECT marker FROM sync_state WHERE lane = 'cf'`),
+    env.DB.prepare(
+      `SELECT h.user_id AS userId, h.handle, h.last_seen_submission AS lastSeen FROM handles h JOIN users u ON u.id = h.user_id
+       WHERE h.platform = 'cf' AND h.approved_at IS NOT NULL AND h.broken = 0 AND u.active = 1
+         AND h.user_id > COALESCE((SELECT CAST(marker AS INTEGER) FROM sync_state WHERE lane = 'cf'), 0)
+       ORDER BY h.user_id LIMIT ?`,
+    ).bind(SOLVE_SYNC_HANDLES),
+  ]);
+  const results = slice.results as CfHandleRow[];
+  const walking = Number((saved.results[0] as { marker: string | null } | undefined)?.marker ?? 0) > 0;
   const readDuel = (contestId: string, handle: string) => fetchContestStatus(contestId, handle, DUEL_READ_SUBMISSIONS);
   let next = 0;
   let calls = 0;
@@ -99,13 +100,16 @@ export async function runCfQueue(env: Bindings, now: number, maxCalls: number): 
     // Duels are live but none is due, so wait here: a "check now" gets picked up within seconds.
     await new Promise((resolve) => setTimeout(resolve, IDLE_WAIT_MS));
   }
-  if (results.some((row) => row.n === row.total)) {
+  const walked = results.slice(0, next);
+  if (next === results.length && results.length < SOLVE_SYNC_HANDLES && (walked.length || walking)) {
     await env.DB.prepare(
-      `INSERT INTO sync_state (lane, pass_started_at, last_run_at) VALUES ('cf', ?1, ?1)
-       ON CONFLICT (lane) DO UPDATE SET pass_started_at = ?1, last_run_at = ?1`,
+      `INSERT INTO sync_state (lane, pass_started_at, last_run_at, marker) VALUES ('cf', ?1, ?1, NULL)
+       ON CONFLICT (lane) DO UPDATE SET pass_started_at = ?1, last_run_at = ?1, marker = NULL`,
     )
       .bind(now)
       .run();
+  } else if (walked.length) {
+    await env.DB.prepare(`INSERT INTO sync_state (lane, marker) VALUES ('cf', ?1) ON CONFLICT (lane) DO UPDATE SET marker = ?1`).bind(String(walked[walked.length - 1].userId)).run();
   }
 }
 

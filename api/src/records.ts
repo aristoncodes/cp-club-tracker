@@ -13,12 +13,16 @@ import { getSettings } from './settings';
 
 // Returns who got a new solve, so the caller can check their badges.
 export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promise<number[]> {
+  // Only the handles this call names, found by the lower(handle) index.
+  const wanted = [...new Set(solves.flatMap((s) => [`${s.platform}:${s.handle.toLowerCase()}`, `${s.via ?? s.platform}:${s.handle.toLowerCase()}`]))];
   const { results: handles } = await db
     .prepare(
       `SELECT h.platform, lower(h.handle) AS handle, h.user_id AS userId, h.approved_at AS approvedAt, u.cf_rating AS cfRating, h.history_imported_at AS historyImportedAt
-       FROM handles h JOIN users u ON u.id = h.user_id
+       FROM json_each(?) j JOIN handles h ON h.platform = substr(j.value, 1, instr(j.value, ':') - 1) AND lower(h.handle) = substr(j.value, instr(j.value, ':') + 1)
+       JOIN users u ON u.id = h.user_id
        WHERE h.approved_at IS NOT NULL AND u.active = 1`,
     )
+    .bind(JSON.stringify(wanted))
     .all<{ platform: string; handle: string; userId: number; approvedAt: number; cfRating: number | null; historyImportedAt: number | null }>();
   const byHandle = new Map(handles.map((h) => [`${h.platform}:${h.handle}`, h]));
 

@@ -165,17 +165,20 @@ async function advanceContest(env: Bindings, contest: ContestRow, now: number): 
   await setStage(db, contest, 2);
 }
 
+// A solve on an IST day, written as a range so the solves index can be used.
+const dayStart = (day: number) => day * DAY - IST_OFFSET;
+const onDay = (start: string) => `s.solved_at >= ${start} AND s.solved_at < ${start} + ${DAY}`;
+
 export function streakReminderQuery(db: D1Database, now: number): D1PreparedStatement {
   const today = istDay(now);
-  const dayOf = `(s.solved_at + ${IST_OFFSET}) / ${DAY}`;
   return db
     .prepare(
       `SELECT u.id FROM users u
        WHERE u.active = 1 AND u.notify_streak = 1
-         AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND ${dayOf} = ?1)
-         AND NOT EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND ${dayOf} = ?2)`,
+         AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND ${onDay('?1')})
+         AND NOT EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND ${onDay('?2')})`,
     )
-    .bind(today - 1, today);
+    .bind(dayStart(today - 1), dayStart(today));
 }
 
 async function sendStreakReminders(env: Bindings, now: number): Promise<void> {
@@ -186,19 +189,19 @@ async function sendStreakReminders(env: Bindings, now: number): Promise<void> {
 export function mealRecipientsQuery(db: D1Database, now: number): D1PreparedStatement {
   return db
     .prepare(
-      `SELECT u.id, EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND (s.solved_at + ${IST_OFFSET}) / ${DAY} = ?1) AS solvedToday
+      `SELECT u.id, EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND ${onDay('?1')}) AS solvedToday
        FROM users u
        WHERE u.active = 1 AND u.notify_meals = 1`,
     )
-    .bind(istDay(now));
+    .bind(dayStart(istDay(now)));
 }
 
 // The 9 PM streak reminder and Sunday's recap replace dinner's line for the people they go to, so nobody gets both.
 async function sendMealPushes(env: Bindings, meal: Meal, now: number, settings: Settings): Promise<void> {
   const today = istDay(now);
   const { results } = await mealRecipientsQuery(env.DB, now).all<{ id: number; solvedToday: number }>();
-  const peers = await env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM solves s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (s.solved_at + ${IST_OFFSET}) / ${DAY} = ?`)
-    .bind(today)
+  const peers = await env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM solves s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND ${onDay('?1')}`)
+    .bind(dayStart(today))
     .first<{ n: number }>();
   const streak = isStreakReminderTick(now, settings.streak_push_minute) ? (await streakReminderQuery(env.DB, now).all<{ id: number }>()).results.map((r) => r.id) : [];
   if (isRecapTick(now, settings.recap_push_minute)) {

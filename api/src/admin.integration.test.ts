@@ -1242,7 +1242,7 @@ describe('assignments', { timeout: 120_000 }, () => {
     expect(ticked.days[today].items[0]).toMatchObject({ problemId: first.problemId, done: 1 });
 
     // A fifth member reaching 1200 switches the benchmark to the club median at the moment each reached it (30 dp solves; later solves don't count).
-    sql(`${member(705, 50)}${solveRow(701, 'PD59', reachedAt + 5)}`);
+    sql(`${member(705, 50)}${solveRow(701, 'PD59', reachedAt + 5)}; DELETE FROM plan_benchmarks`); // the benchmark is kept for a day, so this is the next day
     const club = await view();
     expect(club.gaps).toMatchObject({ fallback: false, members: 5 });
     expect(club.gaps.rows.find((g: { category: string }) => g.category === 'dp')).toMatchObject({ benchmark: 30 });

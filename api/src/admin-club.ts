@@ -30,7 +30,7 @@ adminClubRoutes.get('/overview', async (c) => {
   const week = periodStart('week', now);
   const [attendance, active, potd, duels, handles, reasons, flags, trend, risk, upcoming, deletions] = await db.batch<Record<string, unknown>>([
     db.prepare(`SELECT COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present, COUNT(CASE WHEN a.status IN ('present','absent') THEN 1 END) AS total FROM attendance a JOIN contests c ON c.id = a.contest_id WHERE c.counts = 1 AND c.start_at >= ?`).bind(now - 28 * DAY),
-    db.prepare('SELECT COUNT(DISTINCT s.user_id) AS active, (SELECT COUNT(*) FROM users WHERE active = 1) AS total FROM solves s JOIN users u ON u.id = s.user_id WHERE s.solved_at >= ? AND u.active = 1').bind(week),
+    db.prepare('SELECT COUNT(*) AS active, (SELECT COUNT(*) FROM users WHERE active = 1) AS total FROM users u WHERE u.active = 1 AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND s.solved_at >= ?)').bind(week),
     db.prepare('SELECT COUNT(DISTINCT user_id) AS solved FROM solves WHERE potd_division IS NOT NULL AND solved_at >= ?').bind(week),
     db.prepare('SELECT COUNT(*) AS n FROM duels WHERE finished_at >= ?').bind(week),
     db.prepare(`SELECT h.user_id AS userId, u.name, h.platform, h.handle FROM handles h JOIN users u ON u.id = h.user_id WHERE h.status = 'waiting' AND u.active = 1 ORDER BY u.name`),

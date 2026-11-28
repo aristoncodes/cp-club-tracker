@@ -9,7 +9,7 @@ import { dispatchWorkflow } from './cron';
 import { atRiskCount } from './admin-jobs';
 import { pushUsers } from './push';
 import { getSettings } from './settings';
-import { recentSolvesJoin, standing } from './standing';
+import { recentSolves, standing } from './standing';
 
 const DAY = 86400;
 
@@ -39,14 +39,15 @@ adminRoutes.get('/badges', async (c) => {
 adminRoutes.get('/students', async (c) => {
   const db = c.env.DB;
   const now = Math.floor(Date.now() / 1000);
-  const [[users, handles], settings] = await Promise.all([db.batch<{ cfRating: number | null; divisionOverride: number | null; recent: number | null }>([
-    db.prepare(`SELECT u.id, u.email, u.name, u.username, u.batch_year AS batchYear, u.kind, u.role, u.active, u.cf_rating AS cfRating, u.division_override AS divisionOverride, w.n AS recent FROM users u ${recentSolvesJoin(now, 'u.id')} ORDER BY u.name`),
+  const settings = await getSettings(db, now);
+  const [users, handles] = await db.batch<{ cfRating: number | null; divisionOverride: number | null; recent: number | null }>([
+    db.prepare(`SELECT u.id, u.email, u.name, u.username, u.batch_year AS batchYear, u.kind, u.role, u.active, u.cf_rating AS cfRating, u.division_override AS divisionOverride, ${recentSolves(now, 'u.id', settings.inactive_solves_30d)} AS recent FROM users u ORDER BY u.name`),
     db.prepare(
       `SELECT h.user_id AS userId, h.platform, h.handle, h.status, h.broken,
               (SELECT COUNT(*) FROM solves s WHERE s.user_id = h.user_id AND s.platform = h.platform) AS solved
        FROM handles h ORDER BY h.platform`,
     ),
-  ]), getSettings(db, now)]);
+  ]);
   return c.json({ users: users.results.map((user) => ({ ...user, ...standing(user, settings.inactive_solves_30d) })), handles: handles.results });
 });
 

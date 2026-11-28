@@ -9,7 +9,8 @@ import { requireUser, type AppEnv } from './auth';
 import { pushUsers } from './push';
 import { adjustmentSum, trackedMember } from './records';
 import { getSettings } from './settings';
-import { recentSolvesJoin, standing } from './standing';
+import { remember } from './memo';
+import { recentSolves, standing } from './standing';
 import { approveHandle, AUTO_VERIFIED, startVerify, verifyHandle, VerifyError } from './verify';
 import { isTracked } from 'shared/batch';
 
@@ -375,24 +376,21 @@ async function boardWindow(db: D1Database, period: Period | 'season', now: numbe
 const currentSeason = (db: D1Database, now: number) =>
   db.prepare('SELECT id, name, start_at AS startAt, end_at AS endAt FROM seasons WHERE frozen_at IS NULL AND start_at <= ?1 AND end_at > ?1 LIMIT 1').bind(now).first<{ id: number; name: string; startAt: number; endAt: number }>();
 
-function leaderboardQueries(db: D1Database, { start, previousStart }: PeriodWindow, batch: number | null, platform: string | null, now: number) {
-  const filters = (b: number, p: number) => `AND (?${b} IS NULL OR u.batch_year = ?${b}) AND (?${p} IS NULL OR s.platform = ?${p})`;
+// Each query walks the members and adds up their scored solves in the window from the covering index, one read a solve (a GROUP BY over the whole window would also sort it, and count every row twice).
+function leaderboardQueries(db: D1Database, { start, previousStart }: PeriodWindow, batch: number | null, platform: string | null, now: number, activeCap: number) {
+  const forMembers = (b: number) => `WHERE u.active = 1 AND (?${b} IS NULL OR u.batch_year = ?${b}) GROUP BY u.id ORDER BY points DESC`;
   return [
     db
       .prepare(
-        `SELECT u.id AS userId, u.name, u.username, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.division_override AS divisionOverride, w.n AS recent,
+        `SELECT u.id AS userId, u.name, u.username, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.division_override AS divisionOverride, ${recentSolves(now, 'u.id', activeCap)} AS recent,
                 SUM(s.points) + ${adjustmentSum('u.id', '?1')} AS points, COUNT(*) AS solves, MAX(s.rp) AS hardest
-         FROM solves s JOIN users u ON u.id = s.user_id ${recentSolvesJoin(now, 'u.id')}
-         WHERE s.solved_at >= ?1 AND s.points > 0 AND u.active = 1 ${filters(2, 3)}
-         GROUP BY u.id ORDER BY points DESC`,
+         FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?1 AND s.points > 0 AND (?3 IS NULL OR s.platform = ?3) ${forMembers(2)}`,
       )
       .bind(start, batch, platform),
     db
       .prepare(
-        `SELECT s.user_id AS userId, SUM(s.points) + ${adjustmentSum('s.user_id', '?1', '?2')} AS points
-         FROM solves s JOIN users u ON u.id = s.user_id
-         WHERE s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND u.active = 1 ${filters(3, 4)}
-         GROUP BY s.user_id ORDER BY points DESC`,
+        `SELECT u.id AS userId, SUM(s.points) + ${adjustmentSum('u.id', '?1', '?2')} AS points
+         FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND (?4 IS NULL OR s.platform = ?4) ${forMembers(3)}`,
       )
       .bind(previousStart, start, batch, platform),
   ] as const;
@@ -402,23 +400,32 @@ function periodFrom(value: string | undefined): Period | 'season' | null {
   return PERIODS.includes(value ?? 'day') ? ((value ?? 'day') as Period | 'season') : null;
 }
 
+const BOARD_SECONDS = 60;
+const BOARD_BEFORE_SECONDS = 600;
+
 studentRoutes.get('/leaderboard', async (c) => {
   const period = periodFrom(c.req.query('period'));
   if (!period) return c.json({ error: 'period must be day, week, month or season' }, 400);
   const now = Math.floor(Date.now() / 1000);
-  const window = await boardWindow(c.env.DB, period, now);
-  if (!window) return c.json([]);
-  const [[current, previous], settings] = await Promise.all([
-    c.env.DB.batch<{ userId: number; points: number; cfRating: number | null; divisionOverride: number | null; recent: number | null }>([
-      ...leaderboardQueries(c.env.DB, window, Number(c.req.query('batch')) || null, c.req.query('platform') || null, now),
-    ]),
-    getSettings(c.env.DB, now),
-  ]);
-  const earlierRank = new Map(withRanks(previous.results).map((row) => [row.userId, row.rank]));
+  const batch = Number(c.req.query('batch')) || null;
+  const platform = c.req.query('platform') || null;
+  const db = c.env.DB;
+  const key = JSON.stringify([period, batch, platform]);
+  // The same for every member, so a burst of visits reads the database once; the earlier period is final enough to keep for ten minutes.
   return c.json(
-    withRanks(current.results).map((row) => {
-      const before = earlierRank.get(row.userId);
-      return { ...row, ...standing(row, settings.inactive_solves_30d), moved: before ? before - row.rank : null };
+    await remember(`board:${key}`, BOARD_SECONDS, now, async () => {
+      const window = await boardWindow(db, period, now);
+      if (!window) return [];
+      const settings = await getSettings(db, now);
+      const [current, previous] = leaderboardQueries(db, window, batch, platform, now, settings.inactive_solves_30d);
+      const [{ results: rows }, before] = await Promise.all([
+        current.all<{ userId: number; points: number; cfRating: number | null; divisionOverride: number | null; recent: number | null }>(),
+        remember(`board-before:${key}`, BOARD_BEFORE_SECONDS, now, async () => new Map(withRanks((await previous.all<{ userId: number; points: number }>()).results).map((row) => [row.userId, row.rank]))),
+      ]);
+      return withRanks(rows).map((row) => {
+        const earlier = before.get(row.userId);
+        return { ...row, ...standing(row, settings.inactive_solves_30d), moved: earlier ? earlier - row.rank : null };
+      });
     }),
   );
 });
@@ -432,7 +439,7 @@ studentRoutes.get('/leaderboard/extras', async (c) => {
   const window = await boardWindow(db, period, now);
   if (!window) return c.json({ years: [], climbers: [], toughest: [] });
   const [current, previous, years, toughest] = await db.batch<Record<string, unknown>>([
-    ...leaderboardQueries(db, window, null, platform, now),
+    ...leaderboardQueries(db, window, null, platform, now, 1),
     db
       .prepare(
         `SELECT u.batch_year AS batchYear, SUM(s.points) + COALESCE((SELECT SUM(adj.points) FROM point_adjustments adj JOIN users v ON v.id = adj.user_id WHERE v.batch_year = u.batch_year AND adj.kind = 'adjust' AND adj.undone_at IS NULL AND adj.at >= ?1), 0) AS points

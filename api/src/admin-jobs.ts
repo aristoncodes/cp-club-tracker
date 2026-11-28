@@ -85,7 +85,7 @@ export function fairnessChecks(db: D1Database, s: Settings, now: number): D1Prep
       .prepare(
         `${flag('fast_solves', 'high')} (SELECT s.user_id, json_group_array(${item('s')}) AS evidence FROM solves s JOIN users u ON u.id = s.user_id
            WHERE s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND s.rp >= COALESCE(u.cf_rating, 1200) + ?3
-             AND (SELECT COUNT(*) FROM solves x WHERE x.user_id = s.user_id AND x.points > 0 AND x.rp >= COALESCE(u.cf_rating, 1200) + ?3 AND ABS(x.solved_at - s.solved_at) <= ?4 * 60) >= ?5
+             AND (SELECT COUNT(*) FROM solves x WHERE x.user_id = s.user_id AND x.points > 0 AND x.rp >= COALESCE(u.cf_rating, 1200) + ?3 AND x.solved_at BETWEEN s.solved_at - ?4 * 60 AND s.solved_at + ?4 * 60) >= ?5
            GROUP BY s.user_id)`,
       )
       .bind(from, to, s.fairness_fast_gap, s.fairness_fast_minutes, s.fairness_fast_count),
