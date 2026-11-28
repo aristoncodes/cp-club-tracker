@@ -6,6 +6,7 @@ import { formatIST, IST_OFFSET, weekStrip } from 'shared/time';
 import { api, type Announcement, type Contest, type Rival } from '../api';
 import type { DuelHub } from 'shared/duel';
 import { InviteCard } from './duels';
+import { LadderCard } from './learn';
 import { GoalRing, type Goal, type Potd, type Upsolve } from './practice';
 import { Avatar, Banner, Button, Card, ErrorText, inputClass, PinnedAnnouncement, platformLabel, ProgressBar, RatingChip, useLoad, useMe } from '../ui';
 
@@ -260,6 +261,7 @@ export function Home() {
               </Card>
             </Link>
           )}
+          <LadderCard />
           {rival.data && 'me' in rival.data && <RivalCard data={rival.data} />}
           {duels.data?.invites.map((duel) => <InviteCard key={duel.id} duel={duel} myId={me.user.id} now={duels.data!.now} onChange={duels.reload} />)}
         </aside>

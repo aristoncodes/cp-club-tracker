@@ -8,6 +8,7 @@
     "sync-contests": "tsx --env-file-if-exists=.env sync-contests.ts",
     "sync-solves": "tsx --env-file-if-exists=.env sync-solves.ts",
     "sync-problemset": "tsx --env-file-if-exists=.env sync-problemset.ts",
+    "sync-learn": "tsx --env-file-if-exists=.env sync-learn.ts",
     "participation": "tsx --env-file-if-exists=.env participation.ts",
     "backfill": "tsx --env-file-if-exists=.env backfill.ts",
     "verify-handle": "tsx --env-file-if-exists=.env verify-handle.ts",

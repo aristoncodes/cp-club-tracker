@@ -8,6 +8,7 @@ import { formatIST, IST_OFFSET, istDay, weekStrip } from 'shared/time';
 import { ApiError, api, clearSession, getSession, type Announcement, type Me, type Goal, type Potd, type Rival, type Upsolve } from '../../lib/api';
 import { Celebration } from '../../lib/badge-tile';
 import { GoalRing } from '../../lib/practice-cards';
+import { LadderCard } from '../../lib/learn-cards';
 import { registerPushToken } from '../../lib/push';
 import { AvatarButton, BellButton, Button, common, openLink, RatingChip, StreakPill } from '../../lib/ui';
 import { theme } from '../../theme';
@@ -315,6 +316,7 @@ export default function Home() {
           </View>
         </Pressable>
       ) : null}
+      <LadderCard />
       {rival && 'me' in rival ? <RivalCard data={rival} /> : null}
       {waiting ? (
         <Pressable accessibilityRole="button" style={styles.banner} onPress={() => router.push('/settings')}>

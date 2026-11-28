@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
 import { api, type Goal, type Me, type Potd } from '../../lib/api';
+import { SavedPanel } from '../../lib/learn-cards';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
 import { UpsolvesPanel } from '../../lib/upsolves-panel';
 import { Button, common, SectionTabs } from '../../lib/ui';
@@ -125,9 +126,7 @@ export default function Practice() {
         </View>
       ) : null}
       {section === 'saved' ? (
-        <View style={common.card}>
-          <Text style={common.muted}>Problems you bookmarked from Learn, to come back to.</Text>
-        </View>
+        <SavedPanel />
       ) : null}
       {section === 'daily' ? <>
       {potd ? <PotdCard data={potd} onChange={load} /> : null}

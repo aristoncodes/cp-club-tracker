@@ -42,6 +42,7 @@ Current state and what's left: `PROGRESS.md`.
 | `virtual.ts` | `virtualStart`, `applySubmissions`, `rankVirtual` |
 | `app-version.ts` | `appVersionAction` |
 | `settings.ts` | `SETTING_DEFAULTS`, `effectiveValue` |
+| `learn.ts` | `LADDERS`, `ladderFor`, `topicState`, `ladderSummary`, `ratingLabel`, Learn content types |
 
 ## api/src/ (Cloudflare Worker; mounted in `index.ts`)
 
@@ -53,6 +54,7 @@ Current state and what's left: `PROGRESS.md`.
 | `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
 | `admin.ts` | `/admin/` badges, students, handles, users, admins, audit | |
 | `ingest.ts` | `/ingest/*` (secret) | Health report; `/handles` and `/synced` read and write `sync_state` |
+| `learn.ts` | `/learn/*` (content pass-through of the website's static JSON, `ladders` progress, `topic/:id`, `problems`), `/me/bookmarks*` | Progress is computed from solves on every call; Problems filters are one SQL query |
 | `announcements.ts` | `/announcements`, `/admin/announcements` | `sendDueAnnouncements` |
 | `practice.ts` | `/practice/*` (potd, upsolves, goal), `/me/upsolve-goals`, `/contests/:id/upsolve-goal` | `createUpsolves` (uses `goalFor`, records `upsolve_results`), `pickPotd`, `potdBonuses`, reminders |
 | `rivals.ts` | `/me/rival` | `checkRivals` |
@@ -77,7 +79,7 @@ Current state and what's left: `PROGRESS.md`.
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
 
-Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0022` sync state (`sync_state`, `handles.last_seen_submission`), `0023` cron runs (`cron_runs`, one row per finished minute), `0024` coach (users rebuilt for the `coach` role; `groups`, `group_members`, `group_handles` and the built-in groups), `0025` record (`logged_problems`, `solves.found`, `logged_per_day`), `0026` upsolve goals (`upsolve_goal_defaults`, `upsolve_goals`, `upsolves.
+Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0022` sync state (`sync_state`, `handles.last_seen_submission`), `0023` cron runs (`cron_runs`, one row per finished minute), `0024` coach (users rebuilt for the `coach` role; `groups`, `group_members`, `group_handles` and the built-in groups), `0025` record (`logged_problems`, `solves.found`, `logged_per_day`), `0026` upsolve goals (`upsolve_goal_defaults`, `upsolve_goals`, `upsolves.added`, `upsolve_results`), `0027` learn (problem estimates, `problem_topics`, `bookmarks`, `solves_by_problem`).
 
 Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test.ts` runs the real Worker on a throwaway local D1, and adds about 2 minutes to `pnpm -r test`.
 
@@ -91,6 +93,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 | `sync-contests.ts` | Contest list |
 | `sync-solves.ts` | CodeChef, LeetCode or AtCoder solves (one platform per matrix job); active members every run, others daily |
 | `sync-problemset.ts` | Problems, rounds, full history import, and nightly CodeChef/AtCoder/LeetCode ratings |
+| `adapters/cpladder.ts`, `sync-learn.ts` | CP Ladder content: problems.json plus topics, prerequisites and resources parsed from its page data (throws on a changed shape). Writes `web/public/learn/{topics,resources}.json`, posts problems to `/ingest/learn` (changed rows only). Weekly workflow opens a PR for changed JSON |
 | `participation.ts` | Attendance and upsolve data after a contest |
 | `backfill.ts` | 6 months of solves on approval |
 | `verify-handle.ts` | Reads a CodeChef handle's recent wrong answers for verification |
@@ -102,14 +105,14 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 - `nav.tsx`: `WebNav` (section pills with the weekly rank chip, member search with `/`, bell, streak, avatar menu, bottom tabs with icons under 640 px).
 - `ui.tsx`: shared pieces (`Button`, `Card`, `Banner`, `Tabs`, `SectionLayout` (header + link tabs for a section), `Avatar`, `ContestRow`, `InboxList`, `useLoad`, `useMe`).
 - `api.ts`: `api()`, `signOut()` and shared types. `index.css`: tokens.
-- URLs: `/learn`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
-- `pages/`: `home`, `learn`, `leaderboard`, `practice` (Assignments, Daily, Upsolves with the goal picker, defaults, past-goal + Add and goals-hit card, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile` (+ `profile-solved`: the Problems solved tab), `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins; admins make coaches on Members), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest), `admin-coach` (Groups, at `/admin/coach/groups`).
+- URLs: `/learn`, `/learn/ladder/:n`, `/learn/topic/:slug`, `/learn/problems`, `/learn/map`; `/practice` (Assignments), `/practice/daily|upsolves|saved`; `/compete` (Contests), `/compete/duels|virtuals`, `/compete/duel/:id`, `/compete/virtual/:id`; `/leaderboard`, `/leaderboard/feed|badges`. Old `/contests`, `/duels`, `/duel/:id`, `/virtual/:id`, `/feed`, `/badges` redirect.
+- `pages/`: `home`, `learn` (Ladders, Topic, shared problem row and bookmarks), `learn-problems` (Problems), `learn-map` (Map), `leaderboard`, `practice` (Assignments, Daily, Upsolves with the goal picker, defaults, past-goal + Add and goals-hit card, Saved; also exports `PotdCard`, `GoalRing`), `duels` (also exports `InviteCard`), `duel`, `contests`, `virtual` (Virtuals list and standings), `feed`, `badges` (also exports `Celebration`), `recap`, `profile`, `settings`, `reason`, `login`, `signup`, `download`, `admin` (layout and sidebar), `admin-ui` (shared pieces), `admin-club` (Overview, At-risk, Attendance, Exam weeks, Contests, Sessions), `admin-people` (Students, Members, Admins), `admin-engage` (Engagement, Fairness, Seasons), `admin-reports` (Reports, Rules), `admin-tools` (Announcements, virtuals, Digest).
 
 ## app/ (Expo; pushed screens use the same paths as web where possible)
 
-- `app/_layout.tsx`: root, fonts, notification routing (`pushPath` maps old and new web paths to screens). `app/(tabs)/`: five tabs `index` (Home), `learn` (empty state until Phase G), `practice` (Assignments · Daily · Upsolves · Saved), `compete` (Contests · Duels · Virtuals), `leaderboard` (Board: Rankings · Feed · Badges). Each takes a `section` param to open a section.
+- `app/_layout.tsx`: root, fonts, notification routing (`pushPath` maps old and new web paths to screens). `app/(tabs)/`: five tabs `index` (Home), `learn` (ladders and topic list; topics open the pushed `topic/[id]`), `practice` (Assignments · Daily · Upsolves · Saved), `compete` (Contests · Duels · Virtuals), `leaderboard` (Board: Rankings · Feed · Badges). Each takes a `section` param to open a section.
 - Pushed screens in `app/`: `profile`, `solved` (Problems solved), `user/[id]`, `settings`, `reason`, `announcements`, `badges`, `recap`, `duel/new`, `duel/[id]`, `virtual/[id]`, `login`, `signup`.
-- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `upsolves-panel.tsx` (Practice > Upsolves: next-contest picker, contest sections, defaults sheet), `duel-cards.tsx`, `badge-tile.tsx`, `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`, `log-sheet.tsx` (Log a problem bottom sheet). Tokens: `theme.ts`.
+- `lib/`: `api.ts`, `ui.tsx` (incl. `SectionTabs`), `push.ts`, `update-card.tsx` (update card and APK prompts), `practice-cards.tsx`, `upsolves-panel.tsx` (Practice > Upsolves: next-contest picker, contest sections, defaults sheet), `duel-cards.tsx`, `badge-tile.tsx`, `learn-cards.tsx` (`useLearn`, Home ladder card, marks, problem row with bookmark, Practice › Saved panel), `badges-panel.tsx` (Board › Badges and the pushed `badges` screen), `duels-panel.tsx` (Compete › Duels), `feed-panel.tsx`, `profile-view.tsx`. Tokens: `theme.ts`.
 
 ## Things that are easy to get wrong
 

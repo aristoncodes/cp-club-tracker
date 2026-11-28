@@ -151,6 +151,44 @@ ingestRoutes.post('/problemset', async (c) => {
   return c.json({ ok: true });
 });
 
+// CP Ladder problems, 100 per request. Every upsert only writes when something differs, so an unchanged import writes nothing.
+ingestRoutes.post('/learn', async (c) => {
+  const body = await c.req.text();
+  const db = c.env.DB;
+  const results = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO problems (platform, problem_id, name, rating, url, est_rating, confidence, stars, ladder)
+         SELECT json_extract(value, '$.platform'), json_extract(value, '$.problemId'), json_extract(value, '$.name'),
+                CASE WHEN json_extract(value, '$.confidence') = 'official' THEN json_extract(value, '$.estRating') END, json_extract(value, '$.url'),
+                json_extract(value, '$.estRating'), json_extract(value, '$.confidence'), json_extract(value, '$.stars'), json_extract(value, '$.ladder')
+         FROM json_each(?) WHERE true
+         ON CONFLICT (platform, problem_id) DO UPDATE SET
+           name = COALESCE(name, excluded.name), url = COALESCE(url, excluded.url),
+           est_rating = excluded.est_rating, confidence = excluded.confidence, stars = excluded.stars, ladder = excluded.ladder
+         WHERE name IS NULL OR url IS NULL OR est_rating IS NOT excluded.est_rating OR confidence IS NOT excluded.confidence
+           OR stars IS NOT excluded.stars OR ladder IS NOT excluded.ladder`,
+      )
+      .bind(body),
+    db
+      .prepare(
+        `INSERT INTO problem_topics (platform, problem_id, topic_id, essential)
+         SELECT json_extract(p.value, '$.platform'), json_extract(p.value, '$.problemId'), json_extract(t.value, '$.id'), json_extract(t.value, '$.essential')
+         FROM json_each(?) p, json_each(p.value, '$.topics') t WHERE true
+         ON CONFLICT (platform, problem_id, topic_id) DO UPDATE SET essential = excluded.essential WHERE essential IS NOT excluded.essential`,
+      )
+      .bind(body),
+    db
+      .prepare(
+        `DELETE FROM problem_topics WHERE EXISTS (
+           SELECT 1 FROM json_each(?) p WHERE json_extract(p.value, '$.platform') = problem_topics.platform AND json_extract(p.value, '$.problemId') = problem_topics.problem_id
+             AND NOT EXISTS (SELECT 1 FROM json_each(p.value, '$.topics') t WHERE json_extract(t.value, '$.id') = problem_topics.topic_id))`,
+      )
+      .bind(body),
+  ]);
+  return c.json({ ok: true, written: results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0) });
+});
+
 ingestRoutes.get('/history-missing', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT h.handle FROM handles h JOIN users u ON u.id = h.user_id

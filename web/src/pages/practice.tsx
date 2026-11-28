@@ -6,7 +6,8 @@ import { ratingColor } from 'shared/rating-color';
 import { formatIST } from 'shared/time';
 import { problemLetter } from 'shared/upsolve';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, RatingChip, useLoad, useMe } from '../ui';
+import { Avatar, Button, Card, ErrorText, RatingChip, Toggle, useLoad, useMe } from '../ui';
+import { ProblemRow, useSaving, type TopicProblem } from './learn';
 
 export type Potd =
   | { problem: null; reason: 'needsHandle' | 'notPicked' }
@@ -413,9 +414,23 @@ export function Upsolves() {
 }
 
 export function Saved() {
+  const { data, error } = useLoad(() => api<TopicProblem[]>('/me/bookmarks'), []);
+  const [hideSolved, setHideSolved] = useState(false);
+  const saving = useSaving();
+  if (error) return <ErrorText>{error}</ErrorText>;
+  if (!data) return null;
+  const solved = data.filter((p) => p.solved).length;
   return (
-    <Card>
-      <p className="text-muted">Nothing saved yet. Problems you bookmarked from Learn, to come back to, show up here.</p>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <p className="text-muted">Problems you bookmarked from Learn, to come back to.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted"><span className="num text-text">{data.length}</span> saved · <span className="num text-text">{solved}</span> solved</p>
+        <Toggle on={hideSolved} label="Hide solved" onChange={setHideSolved} />
+      </div>
+      <div className="overflow-hidden rounded-[20px] border border-line bg-card">
+        {data.filter((p) => !hideSolved || !p.solved).map((p) => <ProblemRow key={`${p.platform}:${p.problemId}`} problem={saving.view(p)} onSave={() => saving.save(p)} />)}
+        {!data.length && <p className="p-5 text-muted">Nothing saved yet. Bookmark a problem in Learn and it shows up here.</p>}
+      </div>
+    </div>
   );
 }
