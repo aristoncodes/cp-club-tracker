@@ -21,7 +21,7 @@ type UserProfile = {
   cfRating: number | null;
   ratingHistory: RatingPoint[];
   handles: { platform: string; handle: string; rating: number | null; approved: number }[];
-  stats: { monthPoints: number; monthSolves: number; totalSolves: number };
+  stats: { monthPoints: number; monthSolves: number; totalSolves: number; loggedSolves: number };
   streak: number;
   topTags: { tag: string; count: number }[];
   heatmap: { day: number; count: number }[];
@@ -184,6 +184,14 @@ export function ProfileView({ id, own }: { id: number; own?: boolean }) {
           </Pressable>
         ) : null}
       </View>
+      <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/solved', params: own ? {} : { user: String(profile.id) } })} style={[common.card, common.between]}>
+        <View style={styles.flex}>
+          <Text style={common.heading}>Problems solved</Text>
+          <Text style={common.small} numberOfLines={1}>{profile.handles.map((h) => CODES[h.platform] ?? h.platform).join(' · ') || 'No judges linked'}</Text>
+        </View>
+        <Text style={styles.solvedCount}>{profile.stats.totalSolves + profile.stats.loggedSolves}</Text>
+        <Feather name="chevron-right" size={20} color={theme.muted} />
+      </Pressable>
       <View style={styles.grid}>
         <Tile label="This month" detail={solvesText(profile.stats.monthSolves)} filled>{round(profile.stats.monthPoints)}</Tile>
         <Tile label="Streak" detail="days"><Text style={{ color: theme.sun }}>{profile.streak}</Text></Tile>
@@ -276,6 +284,7 @@ const styles = StyleSheet.create({
   tileFilled: { backgroundColor: theme.lime, borderColor: theme.lime },
   tileLabel: { fontFamily: theme.font.bold },
   bigStat: { fontFamily: theme.font.monoHeavy, fontSize: 32, letterSpacing: -1 },
+  solvedCount: { color: theme.lime, fontFamily: theme.font.monoHeavy, fontSize: 20 },
   count: { color: theme.muted, fontFamily: theme.font.monoHeavy, fontSize: 13 },
   heatmap: { flexDirection: 'row', gap: 2, justifyContent: 'space-between' },
   dimmed: { opacity: 0.3 },

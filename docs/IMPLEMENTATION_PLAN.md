@@ -203,7 +203,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: for a member with solves on 5 judges and 2 logged problems on local D1, every count matches a hand count, filters narrow correctly, and the CSV has every filtered row.
 80. [x] **Log a problem** (PRD 12.3), on web and app.
     - Done when: each logging rule holds over HTTP on local D1.
-81. [ ] **App Problems solved screen and profile row** (PRD 12.2).
+81. [x] **App Problems solved screen and profile row** (PRD 12.2).
     - Done when: the app screen shows the same counts and rows as the web tab for the same member.
 
 ### Phase J â€” Own upsolve goals
