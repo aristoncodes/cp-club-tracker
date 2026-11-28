@@ -188,9 +188,11 @@ ingestRoutes.post('/learn', async (c) => {
       .bind(body),
     db
       .prepare(
-        `DELETE FROM problem_topics WHERE EXISTS (
-           SELECT 1 FROM json_each(?) p WHERE json_extract(p.value, '$.platform') = problem_topics.platform AND json_extract(p.value, '$.problemId') = problem_topics.problem_id
-             AND NOT EXISTS (SELECT 1 FROM json_each(p.value, '$.topics') t WHERE json_extract(t.value, '$.id') = problem_topics.topic_id))`,
+        // Starts from the posted problems and reads only their topic rows through the primary key; scanning problem_topics per row read millions of rows.
+        `DELETE FROM problem_topics WHERE (platform, problem_id, topic_id) IN (
+           SELECT pt.platform, pt.problem_id, pt.topic_id FROM json_each(?) p JOIN problem_topics pt
+             ON pt.platform = json_extract(p.value, '$.platform') AND pt.problem_id = json_extract(p.value, '$.problemId')
+           WHERE NOT EXISTS (SELECT 1 FROM json_each(p.value, '$.topics') t WHERE json_extract(t.value, '$.id') = pt.topic_id))`,
       )
       .bind(body),
   ]);
