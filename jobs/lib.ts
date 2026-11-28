@@ -57,6 +57,9 @@ export type WorkflowRun = { createdAt: number; conclusion: string | null };
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 const CF_FETCH_LIMIT = 30 * 60;
+const OTHER_LANE_LIMIT = 10 * 60;
+const PUSH_BACKLOG_LIMIT = 50;
+export const D1_WRITES_LIMIT = 70_000;
 const SOLVE_SILENCE_LIMIT = 14 * DAY;
 const SOLVE_SILENCE_MIN_HANDLES = 5;
 const JOB_LIMITS: Record<string, number> = { 'sync-solves': 30 * 60, 'sync-contests': 13 * HOUR, 'sync-problemset': 26 * HOUR };
@@ -83,8 +86,25 @@ export function healthProblems(report: HealthReport, runs: Record<string, Workfl
   }
   if (report.stuckContests.length) problems.push(`Attendance not finished for: ${report.stuckContests.join(', ')}`);
   if (report.pushErrors.length) problems.push(`Push notifications are failing: ${report.pushErrors.join(', ')}`);
+  // Codeforces has its own pass check above; the other lanes run every 5 minutes, so two missed runs is a problem.
+  for (const { platform, approvedHandles, lastRun } of report.platforms) {
+    if (platform !== 'cf' && approvedHandles && now - (lastRun ?? 0) > OTHER_LANE_LIMIT) problems.push(`${platform} members have not been synced in over 10 min`);
+  }
+  if (report.cronMissed) problems.push(`${report.cronMissed} cron runs in the last day never finished (likely cut off for CPU)`);
+  if (report.pushBacklog > PUSH_BACKLOG_LIMIT) problems.push(`${report.pushBacklog} push messages have waited over 5 min`);
   if (report.potdPicks === 0) problems.push('No problem of the day was picked today');
   if (report.brokenHandles.length) problems.push(`Broken handles: ${report.brokenHandles.join(', ')}`);
   for (const [name, list] of Object.entries(runs)) problems.push(...workflowProblems(name, list, now));
   return problems;
 }
+
+// The Cloudflare GraphQL answer for d1AnalyticsAdaptiveGroups: groups holding the day's summed writes, or none on a day with no queries.
+export function parseRowsWritten(response: unknown): number {
+  const body = response as { errors?: { message: string }[] | null; data?: { viewer?: { accounts?: { d1AnalyticsAdaptiveGroups?: { sum: { rowsWritten: number } }[] }[] } } };
+  if (body.errors?.length) throw new Error(`Cloudflare analytics: ${body.errors[0].message}`);
+  const groups = body.data?.viewer?.accounts?.[0]?.d1AnalyticsAdaptiveGroups;
+  if (!groups) throw new Error('Cloudflare analytics returned no account');
+  return groups.reduce((total, group) => total + group.sum.rowsWritten, 0);
+}
+
+export const rowsWrittenProblem = (rows: number): string[] => (rows > D1_WRITES_LIMIT ? [`${rows} D1 rows written yesterday (limit ${D1_WRITES_LIMIT})`] : []);

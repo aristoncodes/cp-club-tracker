@@ -146,7 +146,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: a push to 100 test subscriptions (60 Expo, 40 web) reaches all within 3 cron runs, with no run over 50 subrequests.
 58. [x] **Fewer sync writes** (PRD 15). `sync_state` per lane, `handles` written only on a new submission.
     - Done when: a simulated day for 100 members writes under 10,000 rows.
-59. [ ] **Cron slices and health checks** (PRD 15). One heavy job per minute, `cron_runs`, `jobs/health.ts` checks.
+59. [x] **Cron slices and health checks** (PRD 15). One heavy job per minute, `cron_runs`, `jobs/health.ts` checks.
     - Done when: `wrangler tail` on staging with 100 made-up members shows no `exceededCpu` over 2 hours, and each check fires at its threshold on local D1.
 
 ### Phase F â€” Five sections

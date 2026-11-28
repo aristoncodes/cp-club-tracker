@@ -26,3 +26,5 @@ jobs:
           API_URL: ${{ secrets.API_URL }}
           INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
           GITHUB_TOKEN: ${{ github.token }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}

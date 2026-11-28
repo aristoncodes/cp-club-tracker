@@ -31,6 +31,7 @@ const CONTEST_JOB_SECONDS = 6 * HOUR;
 const HEALTH_JOB_SECOND_OF_DAY = 0.5 * HOUR;
 const PROBLEMSET_JOB_SECOND_OF_DAY = 16.5 * HOUR;
 const DAY = 86400;
+const CRON_RUNS_KEPT_MINUTES = 2 * 1440;
 const SUNDAY = 6; // Days after Monday.
 
 type ContestRow = {
@@ -269,7 +270,14 @@ export async function runCron(env: Bindings, now: number): Promise<void> {
     pushCalls = await drainPushQueue(env);
   });
   // The nightly admin jobs get these minutes to themselves, so the two costs don't add up. Solve sync catches up next minute.
-  if (isNightlyJobMinute(now)) return;
   // Last, because it runs for most of a minute and shouldn't delay anything above.
-  await attempt('codeforces queue', () => runCfQueue(env, now, SUBREQUEST_LIMIT - OTHER_SUBREQUESTS - pushCalls));
+  if (!isNightlyJobMinute(now)) await attempt('codeforces queue', () => runCfQueue(env, now, SUBREQUEST_LIMIT - OTHER_SUBREQUESTS - pushCalls));
+  // The very last step: a run killed for CPU never gets here, and health reads the gap.
+  const minute = Math.floor(now / 60);
+  await attempt('cron run record', async () => {
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR REPLACE INTO cron_runs (minute, finished_at) VALUES (?, ?)').bind(minute, now),
+      env.DB.prepare('DELETE FROM cron_runs WHERE minute < ?').bind(minute - CRON_RUNS_KEPT_MINUTES),
+    ]);
+  });
 }

@@ -8,6 +8,14 @@ import { finishContest, insertSolves, reportBrokenHandle } from './records';
 import { finishCcVerify } from './verify';
 
 const STUCK_CONTEST_SECONDS = 6 * 3600;
+const PUSH_BACKLOG_SECONDS = 300;
+const CRON_WATCH_MINUTES = 1440;
+
+// Minutes in the last day with no cron_runs row, leaving out minutes before the first row and the run that may still be going.
+export function missedCronMinutes(first: number | null, finished: number, nowMinute: number): number {
+  if (first === null) return 0;
+  return Math.max(0, nowMinute - 2 - Math.max(first, nowMinute - CRON_WATCH_MINUTES) + 1 - finished);
+}
 const DAY = 86400;
 const ACTIVE_SECONDS = 7 * DAY;
 
@@ -22,14 +30,16 @@ ingestRoutes.use(async (c, next) => {
 
 ingestRoutes.get('/health', async (c) => {
   const db = c.env.DB;
-  const stuckAfter = Math.floor(Date.now() / 1000) - STUCK_CONTEST_SECONDS;
-  const [cf, platforms, latestContests, stuckContests, brokenHandles, pushErrors, potdPicks] = await db.batch<Record<string, unknown>>([
+  const now = Math.floor(Date.now() / 1000);
+  const nowMinute = Math.floor(now / 60);
+  const stuckAfter = now - STUCK_CONTEST_SECONDS;
+  const [cf, platforms, latestContests, stuckContests, brokenHandles, pushErrors, potdPicks, cronRuns, pushBacklog] = await db.batch<Record<string, unknown>>([
     db.prepare(
       `SELECT COUNT(*) AS cfHandles, (SELECT COALESCE(pass_started_at, 0) FROM sync_state WHERE lane = 'cf') AS oldestCfSync FROM handles h JOIN users u ON u.id = h.user_id
        WHERE h.platform = 'cf' AND h.approved_at IS NOT NULL AND h.broken = 0 AND u.active = 1`,
     ),
     db.prepare(
-      `SELECT h.platform, COUNT(*) AS approvedHandles, (SELECT MAX(s.solved_at) FROM solves s WHERE s.platform = h.platform) AS lastSolve
+      `SELECT h.platform, COUNT(*) AS approvedHandles, (SELECT last_run_at FROM sync_state WHERE lane = h.platform) AS lastRun, (SELECT MAX(s.solved_at) FROM solves s WHERE s.platform = h.platform) AS lastSolve
        FROM handles h JOIN users u ON u.id = h.user_id
        WHERE h.approved_at IS NOT NULL AND h.broken = 0 AND u.active = 1 GROUP BY h.platform`,
     ),
@@ -37,7 +47,9 @@ ingestRoutes.get('/health', async (c) => {
     db.prepare('SELECT name FROM contests WHERE counts = 1 AND stage < 4 AND end_at < ?').bind(stuckAfter),
     db.prepare(`SELECT platform || ':' || handle AS handle FROM handles WHERE broken = 1`),
     db.prepare('SELECT DISTINCT error FROM push_errors WHERE at > unixepoch() - 86400'),
-    db.prepare('SELECT COUNT(*) AS n FROM potd WHERE day = ?').bind(istDay(Math.floor(Date.now() / 1000))),
+    db.prepare('SELECT COUNT(*) AS n FROM potd WHERE day = ?').bind(istDay(now)),
+    db.prepare('SELECT (SELECT MIN(minute) FROM cron_runs) AS first, COUNT(*) AS finished FROM cron_runs WHERE minute >= ?1 - ?2 AND minute <= ?1 - 2').bind(nowMinute, CRON_WATCH_MINUTES),
+    db.prepare('SELECT COUNT(*) AS n FROM push_queue WHERE not_before < ?').bind(now - PUSH_BACKLOG_SECONDS),
   ]);
   return c.json({
     ...(cf.results[0] as Pick<HealthReport, 'cfHandles' | 'oldestCfSync'>),
@@ -47,6 +59,8 @@ ingestRoutes.get('/health', async (c) => {
     brokenHandles: brokenHandles.results.map((row) => row.handle),
     pushErrors: pushErrors.results.map((row) => row.error),
     potdPicks: (potdPicks.results[0] as { n: number }).n,
+    cronMissed: missedCronMinutes((cronRuns.results[0] as { first: number | null }).first, (cronRuns.results[0] as { finished: number }).finished, nowMinute),
+    pushBacklog: (pushBacklog.results[0] as { n: number }).n,
   });
 });
 

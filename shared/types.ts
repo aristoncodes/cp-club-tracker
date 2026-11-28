@@ -31,10 +31,12 @@ export type IngestSolve = {
 export type HealthReport = {
   cfHandles: number;
   oldestCfSync: number | null;
-  platforms: { platform: string; approvedHandles: number; lastSolve: number | null }[];
+  platforms: { platform: string; approvedHandles: number; lastRun: number | null; lastSolve: number | null }[];
   latestContests: { platform: string; startAt: number }[];
   stuckContests: string[];
   brokenHandles: string[];
   pushErrors: string[];
   potdPicks: number;
+  cronMissed: number;
+  pushBacklog: number;
 };
