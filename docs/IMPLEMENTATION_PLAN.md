@@ -181,7 +181,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
     - Done when: sync status, Sync now (429 within 10 min), editable group, deadline and bonus, and "Needs a look" (assignments waiting for a group) work on local D1.
 71. [x] **Member assignment views, pushes and bonus** (PRD 9.1).
     - Done when: a solve made after arrival gets +3, an older solve ticks off without a bonus, and the new-assignment and reminder pushes reach only the right members.
-72. [ ] **Assignment progress and nudge** (PRD 14.17).
+72. [x] **Assignment progress and nudge** (PRD 14.17).
     - Done when: the grid matches a hand count, and a nudge reaches only members who haven't started.
 73. [ ] **Contest designer** (PRD 14.18).
     - Done when: every pick respects the "already solved by" setting for a group with known solves, and a scheduled set shows in Compete â€º Virtuals.

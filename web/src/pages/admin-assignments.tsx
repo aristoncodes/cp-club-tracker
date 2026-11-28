@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
 import { Card, ErrorText, useLoad } from '../ui';
-import { AButton, AToggle, fieldClass, PageHeader, unixToIstDate, useAct } from './admin-ui';
+import { AButton, AToggle, ATable, fieldClass, Modal, PageHeader, unixToIstDate, useAct } from './admin-ui';
 
 const CPLADDER = 'https://cpladder.vercel.app/assignments';
 
@@ -99,6 +100,7 @@ function AssignmentCard({ item, groups, onSaved }: { item: CoachAssignment; grou
       {act.error && <ErrorText>{act.error}</ErrorText>}
       <div className="flex items-center justify-between gap-3">
         <p className="num text-sm"><span className="text-lime">{item.finished}</span> of {item.members} finished</p>
+        <Link to={`/admin/coach/assignments/${item.id}`} className="font-bold text-lime hover:underline">Progress →</Link>
       </div>
     </Card>
   );
@@ -158,6 +160,102 @@ export function CoachAssignments() {
           <ArrivalSwitches switches={data.switches} onSaved={reload} />
         </div>
       )}
+    </>
+  );
+}
+
+type Progress = {
+  id: number;
+  title: string;
+  group: string;
+  dueAt: number | null;
+  bonus: number;
+  syncedAt: number | null;
+  counts: { finished: number; halfway: number; notStarted: number };
+  problems: { platform: string; problemId: string; name: string; url: string | null; manual: number; solvedBy: number }[];
+  people: { userId: number; name: string; username: string | null; solved: boolean[]; done: number }[];
+  stuck: { problemId: string; name: string; solvedBy: number }[];
+  nudge: { count: number; preview: { title: string; body: string }; canNudge: boolean; lastNudgeAt: number | null };
+};
+
+function ExtendDeadline({ id, dueAt, onDone }: { id: number; dueAt: number | null; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(dueAt === null ? '' : unixToIstDate(dueAt - 1));
+  const act = useAct(() => { setOpen(false); onDone(); });
+  if (!open) return <AButton variant="secondary" onClick={() => setOpen(true)}>Extend deadline</AButton>;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <input type="date" aria-label="New deadline" className={`${fieldClass} w-auto`} value={date} onChange={(e) => setDate(e.target.value)} />
+      <AButton disabled={act.busy || !date} onClick={() => act.run(() => api(`/admin/coach/assignments/${id}`, 'PATCH', { dueDate: date }))}>Save</AButton>
+      <AButton variant="secondary" onClick={() => setOpen(false)}>Cancel</AButton>
+      {act.error && <ErrorText>{act.error}</ErrorText>}
+    </span>
+  );
+}
+
+function NudgeButton({ id, nudge, onDone }: { id: number; nudge: Progress['nudge']; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const act = useAct(() => { setOpen(false); onDone(); });
+  return (
+    <>
+      <AButton disabled={!nudge.canNudge} onClick={() => setOpen(true)}>{nudge.count === 0 ? 'Everyone has started' : nudge.canNudge ? `Nudge ${nudge.count} not started` : 'Nudged today'}</AButton>
+      {open && (
+        <Modal title={`Nudge ${nudge.count} not started`} onClose={() => setOpen(false)}>
+          <p className="text-muted">Members who haven't solved anything in this assignment get this push. You can nudge once a day.</p>
+          <div className="rounded-2xl bg-card-2 p-4"><p className="font-bold">{nudge.preview.title}</p><p className="text-muted">{nudge.preview.body}</p></div>
+          {act.error && <ErrorText>{act.error}</ErrorText>}
+          <div className="flex gap-2">
+            <AButton disabled={act.busy} onClick={() => act.run(() => api(`/admin/coach/assignments/${id}/nudge`, 'POST'))}>Send nudge</AButton>
+            <AButton variant="secondary" onClick={() => setOpen(false)}>Cancel</AButton>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+export function CoachProgress() {
+  const { id } = useParams();
+  const { data, error, reload } = useLoad(() => api<Progress>(`/admin/coach/assignments/${id}`), [id]);
+  if (error) return <><Link to="/admin/coach/assignments" className="font-bold text-lime hover:underline">← Assignments</Link><ErrorText>{error}</ErrorText></>;
+  if (!data) return null;
+  const synced = data.syncedAt ? `, synced ${formatIST(data.syncedAt).split(' · ')[1]}` : '';
+  return (
+    <>
+      <Link to="/admin/coach/assignments" className="font-bold text-lime hover:underline">← Assignments</Link>
+      <PageHeader title={data.title} line={`${data.group} · ${data.dueAt === null ? 'no deadline' : `due ${formatIST(data.dueAt - 1).split(' · ')[0]}`} · from CP Ladder${synced}`} action={<div className="flex flex-wrap items-center gap-2"><ExtendDeadline key={data.dueAt} id={data.id} dueAt={data.dueAt} onDone={reload} /><NudgeButton id={data.id} nudge={data.nudge} onDone={reload} /></div>} />
+      <div className="grid grid-cols-3 gap-3">
+        {([['Finished', data.counts.finished, 'text-lime'], ['Halfway', data.counts.halfway, 'text-sun'], ['Not started', data.counts.notStarted, 'text-pink-text']] as const).map(([label, value, color]) => (
+          <Card key={label}><p className="label">{label}</p><p className={`num text-[32px] ${color}`}>{value}</p></Card>
+        ))}
+      </div>
+      {data.stuck.length > 0 && (
+        <Card className="flex flex-col gap-2">
+          <h2 className="display text-lg">The group is stuck on</h2>
+          {data.stuck.map((p) => <p key={p.problemId} className="flex justify-between gap-3"><span className="font-bold">{p.name}</span><span className="num text-muted">{p.solvedBy} of {data.people.length} solved</span></p>)}
+        </Card>
+      )}
+      <ATable>
+        <table className="w-full text-left">
+          <thead>
+            <tr className="label border-b border-line">
+              <th className="p-3">Member</th>
+              {data.problems.map((p, i) => <th key={p.problemId} title={p.name} className="num p-1 text-center">{i + 1}</th>)}
+              <th className="p-3 text-right">Done</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.people.map((person) => (
+              <tr key={person.userId} className="border-b border-line last:border-0">
+                <td className="p-3 font-bold">{person.name}</td>
+                {person.solved.map((done, i) => <td key={i} className="p-1 text-center"><span role="img" aria-label={done ? 'Solved' : 'Not solved'} className={`inline-flex size-6 items-center justify-center rounded-md text-xs font-extrabold ${done ? 'bg-lime text-ink' : 'bg-card-2'}`}>{done ? '✓' : ''}</span></td>)}
+                <td className="num p-3 text-right">{person.done}/{data.problems.length}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ATable>
+      <p className="text-xs text-muted">Columns are the problems in order; hover a number for its name. A manual problem counts once the member logs it.</p>
     </>
   );
 }

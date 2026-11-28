@@ -14,6 +14,7 @@ import { getSettings } from './settings';
 const DAY = 86400;
 const HOUR = 3600;
 const PAST_SHOWN = 10;
+const STUCK_SHOWN = 5;
 const FEED_ASSIGNMENT_DAYS = 30;
 
 // The last day of the deadline counts in full, so due_at is the IST midnight that ends it.
@@ -262,7 +263,7 @@ coachAssignmentRoutes.patch('/:id', async (c) => {
     dueAt = istDateStart(body.dueDate) + DAY;
   }
   await adminWrite(c, { area: 'members', action: 'edited assignment', target: row.title, before: { groupId: row.groupId, dueAt: row.dueAt, bonus: row.bonus }, after: { groupId, dueAt, bonus } }, [
-    db.prepare('UPDATE assignments SET group_id = ?, due_at = ?, bonus = ?, flagged = NULL WHERE id = ?').bind(groupId, dueAt, bonus, id),
+    db.prepare('UPDATE assignments SET group_id = ?, due_at = ?, bonus = ?, flagged = NULL, reminders_sent = CASE WHEN due_at IS ? THEN reminders_sent ELSE 0 END WHERE id = ?').bind(groupId, dueAt, bonus, dueAt, id),
   ]);
   return c.json({ ok: true });
 });
@@ -451,3 +452,82 @@ export async function sendAssignmentReminders(env: Bindings, now: number, settin
     await pushUsers(env, `assignment_reminder_${a.id}_${a.bit}`, messages, { preference: 'notify_assignments' });
   }
 }
+
+type Roster = { problems: { platform: string; problemId: string; name: string; url: string | null; manual: number }[]; people: { userId: number; name: string; username: string | null; solved: boolean[]; done: number }[] };
+
+// The group's members against the assignment's problems. Nothing here is stored.
+async function roster(db: D1Database, assignmentId: number, memberIds: number[]): Promise<Roster> {
+  const [problems, people, done] = await db.batch<Record<string, any>>([
+    db
+      .prepare(
+        `SELECT ap.platform, ap.problem_id AS problemId, ap.manual, COALESCE(p.name, ap.problem_id) AS name, p.url FROM assignment_problems ap
+         LEFT JOIN problems p ON p.platform = ap.platform AND p.problem_id = ap.problem_id WHERE ap.assignment_id = ? ORDER BY ap.position`,
+      )
+      .bind(assignmentId),
+    db.prepare('SELECT id, name, username FROM users WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name').bind(JSON.stringify(memberIds)),
+    db.prepare(`SELECT DISTINCT userId, key FROM (${DONE})`).bind(JSON.stringify([assignmentId])),
+  ]);
+  return {
+    problems: problems.results as Roster['problems'],
+    people: people.results.map((u) => {
+      const solved = problems.results.map((p) => done.results.some((d) => d.userId === u.id && d.key === `${p.platform}:${p.problemId}`));
+      return { userId: u.id, name: u.name, username: u.username, solved, done: solved.filter(Boolean).length };
+    }),
+  };
+}
+
+const nudgeText = (title: string, firstProblem: string | undefined) => ({ title: 'Your coach is waiting on you', body: `${title} · start with ${firstProblem ?? 'the first problem'}` });
+
+coachAssignmentRoutes.get('/:id', async (c) => {
+  const db = c.env.DB;
+  const now = clock();
+  const settings = await getSettings(db, now);
+  const row = await db
+    .prepare('SELECT id, title, group_id AS groupId, due_at AS dueAt, bonus, arrived_at AS arrivedAt, last_nudge_at AS lastNudgeAt FROM assignments WHERE id = ? AND hidden = 0')
+    .bind(Number(c.req.param('id')))
+    .first<{ id: number; title: string; groupId: number; dueAt: number | null; bonus: number; arrivedAt: number; lastNudgeAt: number | null }>();
+  if (!row) return c.json({ error: 'Assignment not found' }, 404);
+  const group = (await loadGroups(db, now)).find((g) => g.id === row.groupId);
+  const { problems, people } = await roster(db, row.id, group?.memberIds ?? []);
+  const total = problems.length;
+  const finished = people.filter((p) => total > 0 && p.done === total).length;
+  const notStarted = people.filter((p) => p.done === 0);
+  const sync = await db.prepare('SELECT MAX(finished_at) AS at FROM cpladder_syncs WHERE ok = 1').first<{ at: number | null }>();
+  const solvedBy = problems.map((_, i) => people.filter((p) => p.solved[i]).length);
+  return c.json({
+    id: row.id,
+    title: row.title,
+    group: group?.name ?? '',
+    dueAt: row.dueAt,
+    bonus: row.bonus,
+    syncedAt: sync?.at ?? null,
+    counts: { finished, halfway: people.length - finished - notStarted.length, notStarted: notStarted.length },
+    problems: problems.map((p, i) => ({ ...p, solvedBy: solvedBy[i] })),
+    people,
+    // Problems fewer than `assignment_stuck_percent` of the group has solved, hardest first.
+    stuck: problems.flatMap((p, i) => (people.length && solvedBy[i] * 100 < settings.assignment_stuck_percent * people.length ? [{ problemId: p.problemId, name: p.name, solvedBy: solvedBy[i] }] : [])).sort((a, b) => a.solvedBy - b.solvedBy).slice(0, STUCK_SHOWN),
+    nudge: { count: notStarted.length, preview: nudgeText(row.title, problems[0]?.name), canNudge: notStarted.length > 0 && (row.lastNudgeAt ?? 0) < periodStart('day', now), lastNudgeAt: row.lastNudgeAt },
+  });
+});
+
+// Once per assignment per IST day, to the members of its group who haven't solved anything in it.
+coachAssignmentRoutes.post('/:id/nudge', async (c) => {
+  const db = c.env.DB;
+  const now = clock();
+  const id = Number(c.req.param('id'));
+  const row = await db.prepare('SELECT title, group_id AS groupId, last_nudge_at AS lastNudgeAt FROM assignments WHERE id = ? AND hidden = 0').bind(id).first<{ title: string; groupId: number; lastNudgeAt: number | null }>();
+  if (!row) return c.json({ error: 'Assignment not found' }, 404);
+  const today = periodStart('day', now);
+  if ((row.lastNudgeAt ?? 0) >= today) return c.json({ error: 'You already nudged this assignment today.' }, 429);
+  const group = (await loadGroups(db, now)).find((g) => g.id === row.groupId);
+  const { problems, people } = await roster(db, id, group?.memberIds ?? []);
+  const waiting = people.filter((p) => p.done === 0);
+  if (!waiting.length) return c.json({ error: 'Everyone in the group has started.' }, 400);
+  const [claimed] = await adminWrite(c, { area: 'communicate', action: 'nudged assignment', target: row.title, after: { members: waiting.length } }, [
+    db.prepare('UPDATE assignments SET last_nudge_at = ?1 WHERE id = ?2 AND (last_nudge_at IS NULL OR last_nudge_at < ?3)').bind(now, id, today),
+  ]);
+  if (!claimed.meta.changes) return c.json({ error: 'You already nudged this assignment today.' }, 429);
+  const { title, body } = nudgeText(row.title, problems[0]?.name);
+  await pushUsers(c.env, `assignment_nudge_${id}`, waiting.map((p) => ({ userId: p.userId, title, body, data: { path: '/practice' } })));
+  return c.json({ sent: waiting.length });
+});

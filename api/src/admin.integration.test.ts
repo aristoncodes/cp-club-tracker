@@ -925,4 +925,51 @@ describe('assignments', { timeout: 120_000 }, () => {
     expect(card(await mine(BOB), 'Four')).toMatchObject({ total: 3, done: 3 });
     expect(stored(BOB, '7001A').assignment_bonus).toBe(3);
   });
+
+  it('72. the progress grid matches a hand count, and a nudge reaches only members who have not started, once a day', async () => {
+    const [COACH, EVE] = [210, 204];
+    const ids = ['7101A', '7102A', '7103A', '7104A'];
+    const problems = ids.map((id) => ({ platform: 'cf', problemId: id, name: `Problem ${id}`, url: 'https://codeforces.com/x', estRating: 1000, confidence: 'official' as const, manual: false }));
+    sql(`INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (${TEAM}, ${DAN})`);
+    await sync([{ externalId: 'ext-i', title: 'Grid', problems }]);
+    const id = idOf('ext-i');
+    expect((await call(ADMIN, `/admin/coach/assignments/${id}`, 'PATCH', { groupId: TEAM })).status).toBe(200);
+    const at = row('ext-i').arrived_at + 1;
+    await ingest('/solves', [...ids.map((p) => solve('asg_h_bob', p, at)), solve('asg_h_amy', '7101A', at), solve('asg_h_amy', '7102A', at)]);
+
+    // Amy 2 of 4, Bob 4 of 4, Dan and Eve nothing; solved by 2, 2, 1, 1.
+    const progress = async (user = COACH) => call(user, `/admin/coach/assignments/${id}`);
+    const { json } = await progress();
+    expect(json.counts).toEqual({ finished: 1, halfway: 1, notStarted: 2 });
+    expect(json.people.map((p: { name: string; solved: boolean[]; done: number }) => [p.name, p.solved, p.done])).toEqual([
+      ['Amy', [true, true, false, false], 2],
+      ['Bob', [true, true, true, true], 4],
+      ['Dan', [false, false, false, false], 0],
+      ['Eve', [false, false, false, false], 0],
+    ]);
+    expect(json.problems.map((p: { solvedBy: number }) => p.solvedBy)).toEqual([2, 2, 1, 1]);
+    expect(json.stuck.map((p: { problemId: string }) => p.problemId)).toEqual(['7103A', '7104A']);
+    expect(json.nudge).toMatchObject({ count: 2, canNudge: true, preview: { title: 'Your coach is waiting on you', body: 'Grid · start with 7101A' } });
+    expect((await progress(AMY)).status).toBe(403);
+    expect((await call(COACH, '/admin/coach/assignments/424242')).status).toBe(404);
+
+    // The nudge goes to Dan and Eve only, once per day, and is audited.
+    expect((await call(AMY, `/admin/coach/assignments/${id}/nudge`, 'POST')).status).toBe(403);
+    expect(await call(COACH, `/admin/coach/assignments/${id}/nudge`, 'POST')).toMatchObject({ status: 200, json: { sent: 2 } });
+    expect(pushedTo(`assignment_nudge_${id}`)).toEqual([DAN, EVE]);
+    expect(query<{ admin_id: number }>(`SELECT admin_id FROM audit_log WHERE action = 'nudged assignment'`)).toEqual([{ admin_id: COACH }]);
+    expect((await call(COACH, `/admin/coach/assignments/${id}/nudge`, 'POST')).status).toBe(429);
+    expect((await progress()).json.nudge).toMatchObject({ canNudge: false });
+    sql(`UPDATE assignments SET last_nudge_at = last_nudge_at - ${DAY} WHERE id = ${id}`);
+    expect((await call(COACH, `/admin/coach/assignments/${id}/nudge`, 'POST')).status).toBe(200);
+
+    // Everyone started: nothing to nudge. Extending the deadline re-arms its reminders.
+    await ingest('/solves', [solve('asg_h_dan', '7101A', at), solve('asg_h_dan', '7102A', at)]);
+    sql(`INSERT OR IGNORE INTO handles (user_id, platform, handle, approved_at, status, broken) VALUES (${EVE}, 'cf', 'asg_h_eve', 1, 'approved', 1); UPDATE assignments SET last_nudge_at = NULL, reminders_sent = 3 WHERE id = ${id}`);
+    await ingest('/solves', [solve('asg_h_eve', '7101A', at)]);
+    expect((await call(COACH, `/admin/coach/assignments/${id}/nudge`, 'POST')).status).toBe(400);
+    expect((await call(COACH, `/admin/coach/assignments/${id}`, 'PATCH', { dueDate: '2031-02-01' })).status).toBe(200);
+    expect(query<{ reminders_sent: number }>(`SELECT reminders_sent FROM assignments WHERE id = ${id}`)[0].reminders_sent).toBe(0);
+    expect((await progress()).json.counts).toEqual({ finished: 1, halfway: 3, notStarted: 0 });
+  });
 });
