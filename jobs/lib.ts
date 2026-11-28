@@ -25,13 +25,14 @@ function ingestUrl(path: string): string {
 
 const secretHeader = () => ({ 'X-Ingest-Secret': process.env.INGEST_SECRET ?? '' });
 
-export async function postIngest(path: string, body: unknown): Promise<void> {
+export async function postIngest<T = void>(path: string, body: unknown): Promise<T> {
   const response = await fetch(ingestUrl(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...secretHeader() },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`Ingest ${path} returned ${response.status}: ${await response.text()}`);
+  return response.json() as Promise<T>;
 }
 
 export async function getHandles(platform: string, due = false): Promise<string[]> {

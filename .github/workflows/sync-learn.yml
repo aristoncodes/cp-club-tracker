@@ -1,0 +1,39 @@
+name: sync-learn
+on:
+  schedule:
+    - cron: '30 22 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --filter jobs...
+      - run: pnpm --filter jobs sync-learn
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+      # Topics and resources change through a pull request so a bad import can be reviewed; the built-in token is enough.
+      - name: Open a pull request for changed content
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- web/public/learn; then exit 0; fi
+          branch="learn-content-$(date +%Y%m%d)"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add web/public/learn
+          git commit -m "web: refresh Learn content from CP Ladder"
+          git push --force origin "$branch"
+          gh pr create --title "Refresh Learn content from CP Ladder" --body "Weekly import of topics, prerequisites and resources." || true

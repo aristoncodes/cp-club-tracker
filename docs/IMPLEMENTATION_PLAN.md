@@ -160,7 +160,7 @@ Rules are in `PRD.md`, looks in `DESIGN.md` and the design in `ARCHITECTURE.md â
 
 ### Phase G â€” Learn
 
-63. [ ] **Content import** (PRD 8.1). Spike done (2026-11-28): `problems.json` is public; ladders, topics, resources and prerequisites come from parsed page data.
+63. [x] **Content import** (PRD 8.1). Spike done (2026-11-28): `problems.json` is public; ladders, topics, resources and prerequisites come from parsed page data.
     - Done when: topics, graph and resources are static JSON, problems are in D1, and a re-import with no changes writes nothing.
 64. [ ] **Ladders and topic pages** (PRD 8.2).
     - Done when: for a member with known solves on local D1, ladder progress and topic done marks match a hand count.

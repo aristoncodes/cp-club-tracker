@@ -416,4 +416,16 @@ describe('admin', { timeout: 120_000 }, () => {
     expect(stubRequests.web).toBe(40);
     expect(Math.max(...perRun)).toBeLessThanOrEqual(50);
   });
+
+  it('12. a Learn import writes rows once, nothing when repeated, and only the changed rows when one changes', async () => {
+    const learn = (rows: unknown[]) =>
+      fetch(`${BASE}/api/ingest/learn`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(rows) }).then((r) => r.json() as Promise<{ written: number }>);
+    const row = (problemId: string, estRating: number, topics: string[]) => ({ platform: 'cf', problemId, name: problemId, url: 'https://codeforces.com', estRating, confidence: 'low', stars: 3, ladder: 1, topics: topics.map((id) => ({ id, essential: 1 })) });
+    const rows = [row('L1A', 800, ['t1', 't2']), row('L1B', 900, ['t1'])];
+    expect((await learn(rows)).written).toBeGreaterThan(0);
+    expect((await learn(rows)).written).toBe(0);
+    expect((await learn([row('L1A', 800, ['t1']), rows[1]])).written).toBeGreaterThan(0);
+    expect(query<{ n: number }>(`SELECT COUNT(*) AS n FROM problem_topics WHERE problem_id = 'L1A'`)[0].n).toBe(1);
+    expect((await learn([row('L1A', 800, ['t1']), rows[1]])).written).toBe(0);
+  });
 });

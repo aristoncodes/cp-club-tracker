@@ -1,0 +1,238 @@
+[
+ {
+  "id": "cf-669E",
+  "t": "Little Artem and Time Machine",
+  "u": "http://codeforces.com/contest/669/problem/E",
+  "s": "cf",
+  "r": 1900,
+  "rs": "ag",
+  "tp": [
+   "bit",
+   "coordinate_compression"
+  ],
+  "ts": [
+   2,
+   3
+  ],
+  "st": 3,
+  "ld": [
+   3,
+   4
+  ],
+  "rc": "m",
+  "k": "669E"
+ },
+ {
+  "id": "cf-1325A",
+  "t": "EhAb AnD gCd",
+  "u": "https://codeforces.com/problemset/problem/1325/A",
+  "s": "cf",
+  "r": 800,
+  "rs": "cf",
+  "tp": [
+   "constructive_algorithms",
+   "gcd_and_lcm"
+  ],
+  "ts": [
+   3,
+   3
+  ],
+  "st": 3,
+  "ld": [
+   0,
+   1
+  ],
+  "rc": "h",
+  "k": "1325A"
+ },
+ {
+  "id": "cf-edu283911A",
+  "t": "Binary Search",
+  "u": "https://codeforces.com/edu/course/2/lesson/6/1/practice/contest/283911/problem/A",
+  "s": "cf",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "binary_search"
+  ],
+  "ts": [
+   4
+  ],
+  "st": 4,
+  "ld": [
+   1
+  ],
+  "rc": "m",
+  "o": "EDU",
+  "k": "edu283911A"
+ },
+ {
+  "id": "ac-abc061_b",
+  "t": "Counting Roads",
+  "u": "https://atcoder.jp/contests/abc061/tasks/abc061_b",
+  "s": "ac",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "graph_representations"
+  ],
+  "ts": [
+   4
+  ],
+  "st": 4,
+  "ld": [
+   1
+  ],
+  "rc": "m",
+  "k": "abc061_b"
+ },
+ {
+  "id": "cc-CCOP8",
+  "t": "8 Use Priority Queue Please ",
+  "u": "https://www.codechef.com/problems/CCOP8",
+  "s": "cc",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "priority_queue"
+  ],
+  "ts": [
+   4
+  ],
+  "st": 4,
+  "ld": [
+   0
+  ],
+  "rc": "l",
+  "k": "CCOP8"
+ },
+ {
+  "id": "lc-find-center-of-star-graph",
+  "t": "Find Center of Star Graph",
+  "u": "https://leetcode.com/problems/find-center-of-star-graph/",
+  "s": "lc",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "graph_representations"
+  ],
+  "ts": [
+   3
+  ],
+  "st": 3,
+  "ld": [
+   1
+  ],
+  "rc": "m",
+  "k": "find-center-of-star-graph"
+ },
+ {
+  "id": "cses-1068",
+  "t": "Weird Algorithm",
+  "u": "https://cses.fi/problemset/task/1068",
+  "s": "cses",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "loops"
+  ],
+  "ts": [
+   2
+  ],
+  "st": 2,
+  "ld": [
+   0
+  ],
+  "rc": "m",
+  "k": "1068"
+ },
+ {
+  "id": "o-spoj-abacaba",
+  "t": "Print The Pattern",
+  "u": "https://vjudge.net/problem/SPOJ-ABACABA",
+  "s": "spoj",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "recursion",
+   "strings",
+   "divide_and_conquer"
+  ],
+  "ts": [
+   2,
+   1,
+   2
+  ],
+  "st": 2,
+  "ld": [
+   0,
+   2
+  ],
+  "rc": "l"
+ },
+ {
+  "id": "usaco-567",
+  "t": "Fence Painting",
+  "u": "http://www.usaco.org/index.php?page=viewproblem2&cpid=567",
+  "s": "other",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "conditional_statements"
+  ],
+  "ts": [
+   3
+  ],
+  "st": 3,
+  "ld": [
+   0
+  ],
+  "rc": "l",
+  "o": "USACO",
+  "k": "567",
+  "dv": "Bronze"
+ },
+ {
+  "id": "o-aizu-alds1_11_a",
+  "t": "Graph",
+  "u": "https://vjudge.net/problem/Aizu-ALDS1_11_A",
+  "s": "other",
+  "r": 700,
+  "rs": "ag",
+  "tp": [
+   "graph_representations"
+  ],
+  "ts": [
+   4
+  ],
+  "st": 4,
+  "ld": [
+   1
+  ],
+  "rc": "l",
+  "o": "Aizu"
+ },
+ {
+  "id": "cf-669E-dup",
+  "t": "Little Artem and Time Machine",
+  "u": "http://codeforces.com/contest/669/problem/E",
+  "s": "cf",
+  "r": 1900,
+  "rs": "ag",
+  "tp": [
+   "bit",
+   "coordinate_compression"
+  ],
+  "ts": [
+   2,
+   3
+  ],
+  "st": 3,
+  "ld": [
+   3,
+   4
+  ],
+  "rc": "m",
+  "k": "669E"
+ }
+]

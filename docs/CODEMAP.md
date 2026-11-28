@@ -41,6 +41,7 @@ Current state and what's left: `PROGRESS.md`.
 | `virtual.ts` | `virtualStart`, `applySubmissions`, `rankVirtual` |
 | `app-version.ts` | `appVersionAction` |
 | `settings.ts` | `SETTING_DEFAULTS`, `effectiveValue` |
+| `learn.ts` | `LADDERS`, `ladderFor`, `topicState`, `ladderSummary`, `ratingLabel`, Learn content types |
 
 ## api/src/ (Cloudflare Worker; mounted in `index.ts`)
 
@@ -74,7 +75,7 @@ Current state and what's left: `PROGRESS.md`.
 | `web-push.ts` | | RFC 8291 encryption, VAPID |
 | `meal-pushes.ts` | | Meal lines and timing |
 
-Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue.
+Migrations: `0000` baseline, `0001` accounts, `0002` meals, `0003` push errors, `0004` announcements + `push_log`, `0005` upsolves, `0006` problem of the day + `cf_history`, `0007` goals, `0008` rivals, `0009` badges, `0010` duels, `0011` recap switch, `0012` virtuals, `0013` admin redesign, `0014` member kind (coach, alumni), `0015` handle rating (CodeChef, AtCoder, LeetCode), `0016` handle verify code, `0017` verify by a failed submission (drops the code), `0018` deletion requests, `0019` rival any time (drops `rival_set_at`), `0020` solves by user and time index, `0021` push queue, `0027` learn (problem estimates, `problem_topics`, `bookmarks`, `solves_by_problem`).
 
 Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test.ts` runs the real Worker on a throwaway local D1, and adds about 2 minutes to `pnpm -r test`.
 
@@ -88,6 +89,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `admin.integration.test
 | `sync-contests.ts` | Contest list |
 | `sync-solves.ts` | CodeChef, LeetCode or AtCoder solves (one platform per matrix job); active members every run, others daily |
 | `sync-problemset.ts` | Problems, rounds, full history import, and nightly CodeChef/AtCoder/LeetCode ratings |
+| `adapters/cpladder.ts`, `sync-learn.ts` | CP Ladder content: problems.json plus topics, prerequisites and resources parsed from its page data (throws on a changed shape). Writes `web/public/learn/{topics,resources}.json`, posts problems to `/ingest/learn` (changed rows only). Weekly workflow opens a PR for changed JSON |
 | `participation.ts` | Attendance and upsolve data after a contest |
 | `backfill.ts` | 6 months of solves on approval |
 | `verify-handle.ts` | Reads a CodeChef handle's recent wrong answers for verification |

@@ -690,8 +690,10 @@ ALTER TABLE problems ADD COLUMN stars INTEGER;
 ALTER TABLE problems ADD COLUMN ladder INTEGER;
 CREATE TABLE problem_topics (platform TEXT, problem_id TEXT, topic_id TEXT, essential INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (platform, problem_id, topic_id)) WITHOUT ROWID;
+CREATE INDEX problem_topics_by_topic ON problem_topics (topic_id, essential);
 CREATE TABLE bookmarks (user_id INTEGER, platform TEXT, problem_id TEXT, saved_at INTEGER,
   PRIMARY KEY (user_id, platform, problem_id)) WITHOUT ROWID;
+CREATE INDEX solves_by_problem ON solves (platform, problem_id);  -- the Club column
 
 -- coach (0024, tasks 67-68). users.role gains 'coach': the CHECK is `role IN ('student','admin')` in 0000_baseline.sql, so rebuild users the way 0013 did (PRAGMA defer_foreign_keys, users_new, copy, drop, rename). users.kind already allows 'coach' (0014)
 CREATE TABLE groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
@@ -792,6 +794,7 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 
 ### Implementation notes
 
+- **Learn import:** CP Ladder `problems.json` (no `?v=` needed), and `/topics`, `/prerequisites` and `/topics/<id>` page data (575 requests at 1/s, about 10 minutes weekly). `/prerequisites` embeds `topics:[{id,t,l,c,s,r:[needed ids]}]` and `categories`; `/topics` embeds `topics:{id:{id,title,category,minRating,stars,ladder,seq,tag}}`; `/topics/<id>` embeds `resources:[…]`. Our problem ids come from `normaliseProblemLink` (judges it can't place keep CP Ladder's key and are Learn-only). **Essential** = a topic's problems at that topic's highest per-topic star (`ts`), normally 4, so every topic with problems has some; CP Ladder's own "essential problems" count is the problems with overall `st` 4. Fields `ro`, `o`, `alt`, `dv` (old rating, origin, alternate id, USACO division) are not used. `/ingest/learn` takes 100 problems per request and returns the rows D1 wrote (0 on an unchanged import). Topics with no problems are left out of progress counts. The workflow needs "Allow GitHub Actions to create pull requests" on in the repository settings.
 - **Upsolve goal** is stored as a count of problems in contest page order (sub-problems like D1/D2 are separate positions). The picker shows the problem labels.
 - **Push queue:** `push.ts` becomes enqueue plus `drainPushQueue`, called from `runCron`. The per-run web-push cap starts at 15 and is lowered if `wrangler tail` shows CPU over budget (web push encryption runs in the Worker). Expo rows go one request per 100. Each run keeps a subrequest budget so the minute stays under 50.
 - **Health:** "D1 rows written yesterday" can't be read from D1, so `jobs/health.ts` reads it from the Cloudflare GraphQL Analytics API using the `CF_API_TOKEN` secret. CPU cut-offs are inferred from missing `cron_runs` minutes. Rows older than 2 days are pruned.
