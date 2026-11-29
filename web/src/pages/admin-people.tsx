@@ -223,7 +223,9 @@ function MemberDrawer({ member, onClose, onChange }: { member: Member; onClose: 
 }
 
 export function Members() {
+  const { me } = useMe();
   const { data, error, reload } = useLoad(() => api<Member[]>('/admin/members'), []);
+  const act = useAct(reload);
   const [query, setQuery] = useState('');
   const [batch, setBatch] = useState('');
   const [status, setStatus] = useState('');
@@ -250,13 +252,13 @@ export function Members() {
           <option value="coach">Coach</option>
         </select>
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
+      {(error || act.error) && <ErrorText>{error || act.error}</ErrorText>}
       <div className="flex flex-col items-start gap-4 xl:flex-row">
         <div className="w-full min-w-0 flex-1">
           <ATable>
             <table className="w-full text-left">
               <thead>
-                <tr className="label border-b border-line"><th className="p-3">Name</th><th className="p-3">Year</th><th className="p-3">Username</th><th className="p-3 text-right">CF</th><th className="p-3 text-right">Attendance</th><th className="p-3">Last solve</th><th className="p-3">Status</th></tr>
+                <tr className="label border-b border-line"><th className="p-3">Name</th><th className="p-3">Year</th><th className="p-3">Username</th><th className="p-3 text-right">CF</th><th className="p-3 text-right">Attendance</th><th className="p-3">Last solve</th><th className="p-3">Status</th><th className="p-3">Member</th></tr>
               </thead>
               <tbody>
                 {rows.map((member) => {
@@ -271,6 +273,16 @@ export function Members() {
                       <td className="num p-2 text-right">{rate === null ? '—' : `${rate}%`}</td>
                       <td className="p-2 whitespace-nowrap text-xs text-muted">{member.lastSolve ? timeAgo(member.lastSolve, now) : 'Never'}</td>
                       <td className="p-2"><Chip tone={state === 'active' ? 'ok' : state === 'alumni' || state === 'coach' ? 'info' : 'plain'}>{state}</Chip></td>
+                      <td className="p-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`${member.name} is a club member`}
+                          className="size-5 cursor-pointer disabled:cursor-default"
+                          checked={!!member.clubMember}
+                          disabled={me.user.role !== 'admin' || act.busy}
+                          onChange={(e) => act.run(() => api(`/admin/students/${member.id}/member`, 'PATCH', { member: e.target.checked }))}
+                        />
+                      </td>
                     </tr>
                   );
                 })}

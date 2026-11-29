@@ -560,7 +560,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
    - attendance bars (lime ≥ 70%, otherwise `#3A3A4A`);
    - the at-risk preview;
    - upcoming contests with a stacked RSVP bar (lime going, pink not going, line no reply).
-2. **Members:** a filter row and table; a right drawer with a stats grid, an 8-cell contest strip, handles, a notes textarea ("Note (shown to the member)") and danger buttons.
+2. **Members:** a filter row and table (the last column, Member, is a checkbox that sets club membership; read-only for coaches); a right drawer with a stats grid, an 8-cell contest strip, handles, a notes textarea ("Note (shown to the member)") and danger buttons.
 3. **Students & handles:**
    - search and an "Only show handles waiting for approval" pill (`lime-tint` when on);
    - **Student cards:** a 40 px avatar, name, year, status chip, email · @username (`violet-soft`), Change username, Deactivate;

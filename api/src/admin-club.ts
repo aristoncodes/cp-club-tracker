@@ -58,7 +58,7 @@ adminClubRoutes.get('/overview', async (c) => {
 
 adminClubRoutes.get('/members', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.name, u.username, u.email, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.role, u.active,
+    `SELECT u.id, u.name, u.username, u.email, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.role, u.active, u.club_member AS clubMember,
        (SELECT MAX(solved_at) FROM solves s WHERE s.user_id = u.id) AS lastSolve,
        (SELECT COUNT(*) FROM attendance a JOIN contests k ON k.id = a.contest_id WHERE a.user_id = u.id AND k.counts = 1 AND a.status = 'present') AS present,
        (SELECT COUNT(*) FROM attendance a JOIN contests k ON k.id = a.contest_id WHERE a.user_id = u.id AND k.counts = 1 AND a.status IN ('present','absent')) AS total
