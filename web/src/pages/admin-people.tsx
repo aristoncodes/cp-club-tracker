@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { STUDY_YEARS, batchForStudyYear, memberChoice, memberLabel, type MemberKind } from 'shared/batch';
-import { DIVISIONS, divisionLabel, type PracticeStatus } from 'shared/divisions';
+import { DIVISIONS, divisionLabel, PRACTICE_LABELS, type PracticeStatus } from 'shared/divisions';
 import { HANDLE_HELP, profileUrl } from 'shared/judges';
 import { formatIST, timeAgo } from 'shared/time';
 import type { Platform } from 'shared/types';
 import { api } from '../api';
 import { Avatar, CellMark, ErrorText, Rating, useLoad, useMe } from '../ui';
 import { AButton, ATable, Chip, fieldClass, Modal, PageHeader, PlatformChip, Segmented, useAct } from './admin-ui';
-
-const MEMBER_CHIP: Record<PracticeStatus, string> = { not_member: 'Not a member yet', active: 'Active member', inactive: 'Inactive member' };
 
 type AdminUser = { id: number; email: string; name: string; username: string | null; batchYear: number | null; kind: MemberKind; role: string; active: number; cfRating: number | null; division: number; divisionOverride: number | null; practice: PracticeStatus; clubMember: number };
 type AdminHandle = { userId: number; platform: string; handle: string; status: string; broken: number; solved: number };
@@ -79,7 +77,7 @@ export function Students() {
                 <span className="font-normal text-muted">{memberLabel(user.kind, user.batchYear, now)}</span>
                 <Chip tone={user.active ? 'ok' : 'plain'}>{user.active ? 'Active' : 'Deactivated'}</Chip>
                 <Chip tone="plain">{divisionLabel(user.division)}</Chip>
-                <Chip tone={user.practice === 'active' ? 'ok' : user.practice === 'inactive' ? 'wait' : 'plain'}>{MEMBER_CHIP[user.practice]}</Chip>
+                <Chip tone={user.practice === 'active' ? 'ok' : user.practice === 'inactive' ? 'wait' : 'plain'}>{PRACTICE_LABELS[user.practice]}</Chip>
                 {user.role === 'admin' && <Chip tone="admin">Admin</Chip>}
                 {user.role === 'coach' && <Chip tone="admin">Coach</Chip>}
               </p>

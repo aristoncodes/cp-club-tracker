@@ -8,8 +8,15 @@ const TITLE_MAX = 80;
 const BODY_MAX = 280;
 const INBOX_SIZE = 30;
 const SENT_SIZE = 20;
-const IN_AUDIENCE = `(a.audience = 'all' OR (a.audience = 'admins' AND u.role = 'admin') OR (a.audience = 'batch' AND u.batch_year = a.batch_year))`;
+const IN_AUDIENCE = `(a.user_id IS NULL AND (a.audience = 'all' OR (a.audience = 'admins' AND u.role = 'admin') OR (a.audience = 'batch' AND u.batch_year = a.batch_year)))`;
 const FIELDS = `a.id, a.title, a.body, a.audience, a.batch_year AS batchYear, a.link, a.sent_at AS sentAt, a.pinned, author.name AS authorName`;
+
+// The membership welcome, in the bell and as a push. Personal messages are sent on insert, so the scheduled sender never sees them.
+export const WELCOME = { title: 'Welcome to the club 🎉', body: "Congrats! You're now an official member of the club.", link: '/profile' };
+export const welcomeInsert = (db: D1Database, userId: number, adminId: number) =>
+  db
+    .prepare(`INSERT INTO announcements (author_id, title, body, audience, link, send_at, sent_at, user_id) VALUES (?1, ?2, ?3, 'all', ?4, unixepoch(), unixepoch(), ?5)`)
+    .bind(adminId, WELCOME.title, WELCOME.body, WELCOME.link, userId);
 
 export type AnnouncementDraft = { title?: string; body?: string; audience?: string; studyYear?: number; link?: string; sendAt?: number };
 
@@ -27,9 +34,9 @@ announcementRoutes.use(requireUser);
 
 announcementRoutes.get('/', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT ${FIELDS}, a.sent_at > u.inbox_seen_at AS unread
+    `SELECT ${FIELDS}, a.user_id IS NOT NULL AS personal, a.sent_at > u.inbox_seen_at AS unread
      FROM announcements a JOIN users author ON author.id = a.author_id JOIN users u ON u.id = ?
-     WHERE a.sent_at IS NOT NULL AND ${IN_AUDIENCE}
+     WHERE a.sent_at IS NOT NULL AND (${IN_AUDIENCE} OR a.user_id = u.id)
      ORDER BY a.sent_at DESC LIMIT ${INBOX_SIZE}`,
   )
     .bind(c.get('user').id)
@@ -52,7 +59,7 @@ adminAnnouncementRoutes.get('/', async (c) => {
               (SELECT COUNT(*) FROM users u WHERE u.active = 1 AND ${IN_AUDIENCE}) AS audienceCount,
               (SELECT COUNT(*) FROM users u WHERE u.active = 1 AND ${IN_AUDIENCE} AND u.inbox_seen_at >= a.sent_at) AS seenCount
        FROM announcements a JOIN users author ON author.id = a.author_id
-       ORDER BY a.send_at DESC LIMIT ${SENT_SIZE}`,
+       WHERE a.user_id IS NULL ORDER BY a.send_at DESC LIMIT ${SENT_SIZE}`,
     ),
     db.prepare(`SELECT batch_year AS batchYear, role, COUNT(*) AS n FROM users WHERE active = 1 GROUP BY batch_year, role`),
   ]);

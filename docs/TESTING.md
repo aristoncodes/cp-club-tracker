@@ -183,7 +183,7 @@ curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"
 | 82. Goal functions | Run `pnpm --filter shared test`; the migration applies on a populated local D1 |
 | 83. Goals API | Queues for a member with a contest goal, a default only, and neither match the PRD table; a goal change after the start returns 409; + Add works |
 | 84. Upsolves screens | Set a contest goal and defaults on web and app; "Past your goal", + Add and "Goals hit X of Y" show real data |
-| 89. Membership | A new user's tag reads Not a member yet; mark them a member on Admin › Students (or tick Member on Admin › Members) and it reads Active or Inactive by their 30-day solves; untick and it goes back; a coach sees the Members checkbox disabled; each change is in the audit log; a student gets 403 |
+| 89. Membership | A new user's tag reads Not a member yet; mark them a member on Admin › Students (or tick Member on Admin › Members) and it reads Active member or Inactive member by their 30-day solves, and they get a "Welcome to the club" push and the same message in their bell only (none when unticked); untick and it goes back; a coach sees the Members checkbox disabled; each change is in the audit log; a student gets 403 |
 | 85. Final check | Run the whole of `TESTING.md`; 375 px and desktop with no console errors; a real CP Ladder sync and daily-judges run on staging; a full day of `wrangler tail` with no `exceededCpu` |
 
 ## Before onboarding the club

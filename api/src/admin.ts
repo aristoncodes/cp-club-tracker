@@ -4,6 +4,7 @@ import { JUDGES } from 'shared/judges';
 import type { Platform } from 'shared/types';
 import { normalizeUsername, usernameError } from './accounts';
 import { adminWrite } from './admin-write';
+import { WELCOME, welcomeInsert } from './announcements';
 import type { AppEnv } from './auth';
 import { dispatchWorkflow } from './cron';
 import { atRiskCount } from './admin-jobs';
@@ -65,7 +66,7 @@ adminRoutes.patch('/students/:id/division', async (c) => {
   return c.json({ ok: true });
 });
 
-// Who counts as a club member for the practice tag only; it changes nothing else. Can be undone.
+// Who counts as a club member for the practice tag only; it changes nothing else. Can be undone. Becoming a member puts a welcome in their bell and pushes it.
 adminRoutes.patch('/students/:id/member', async (c) => {
   const { member } = await c.req.json<{ member?: boolean }>();
   if (typeof member !== 'boolean') return c.json({ error: 'member must be true or false' }, 400);
@@ -75,7 +76,9 @@ adminRoutes.patch('/students/:id/member', async (c) => {
   if (user.clubMember === Number(member)) return c.json({ ok: true });
   await adminWrite(c, { area: 'members', action: member ? 'made a club member' : 'removed as a club member', target: user.email, before: user.clubMember, after: Number(member) }, [
     c.env.DB.prepare('UPDATE users SET club_member = ? WHERE id = ?').bind(Number(member), id),
+    ...(member ? [welcomeInsert(c.env.DB, id, c.get('user').id)] : []),
   ]);
+  if (member) await pushUsers(c.env, 'membership', [{ userId: id, title: WELCOME.title, body: WELCOME.body, data: { path: WELCOME.link } }]);
   return c.json({ ok: true });
 });
 
@@ -116,7 +119,7 @@ adminRoutes.delete('/users/:id', async (c) => {
   const target = await db.prepare('SELECT email, name, role FROM users WHERE id = ?').bind(id).first<{ email: string; name: string; role: string }>();
   if (!target) return c.json({ error: 'User not found' }, 404);
   if (target.role === 'admin') return c.json({ error: 'Remove their admin role first' }, 400);
-  const own = ['attendance', 'handles', 'push_tokens', 'solves', 'push_log', 'upsolves', 'cf_history', 'potd_reveals', 'goals', 'badges', 'virtual_results', 'admin_notes', 'at_risk', 'fairness_flags', 'nudges', 'point_adjustments', 'session_checkins', 'deletion_requests', 'group_members'];
+  const own = ['attendance', 'handles', 'push_tokens', 'solves', 'push_log', 'upsolves', 'cf_history', 'potd_reveals', 'goals', 'badges', 'virtual_results', 'admin_notes', 'at_risk', 'fairness_flags', 'nudges', 'point_adjustments', 'session_checkins', 'deletion_requests', 'group_members', 'announcements'];
   try {
     await adminWrite(c, { area: 'members', action: 'delete account', target: target.email, before: target.name }, [
       ...own.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),

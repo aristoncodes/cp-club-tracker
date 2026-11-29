@@ -64,6 +64,7 @@ export type Announcement = {
   pinned: number;
   authorName: string;
   unread: number;
+  personal: number;
 };
 
 export type Contest = {

@@ -240,7 +240,7 @@ Solving a problem before the one below it is solved gives no extra for it, and i
 - **Division from rating:** from the member's current Codeforces rating: under 1200 or unrated → **Div 4**; 1200–1399 → **Div 3**; 1400–1899 → **Div 2**; 1900 and above → **Div 1**.
 - **Set by hand:** an admin can set a member's division on Admin › Students. A division set by hand stays fixed, even if the rating changes, until the admin clears it back to "Auto". Each set or clear is logged.
 - **Where it shows:** a small "Div 2" badge on the profile, leaderboard rows, the admin Students list (with the editor) and the problem-of-the-day card.
-- **Practice tag**, visible to everyone, with three states: **Not a member yet** (the default for everyone, including all existing accounts), **Active** and **Inactive**. An admin chooses who is a club member on Admin › Students or in the Member column of Admin › Members (a toggle that can be undone; each change is logged; coaches see the column but cannot change it). Only for members: **Inactive** if they solved fewer than **30** distinct problems in the last 30 days (rolling; any row in `solves`, history included), otherwise **Active**. The 30 is the setting `inactive_solves_30d`. It shows on the profile, leaderboard rows and the admin Students list. **Scope: this changes the tag only.** It does not change leaderboard eligibility, attendance, the problem of the day, scoring or anything else. This is not `users.active` (an enabled account) and not the "active member" of the engagement KPIs (synced in 7 days).
+- **Practice tag**, visible to everyone, with three states: **Not a member yet** (the default for everyone, including all existing accounts), **Active member** and **Inactive member**. An admin chooses who is a club member on Admin › Students or in the Member column of Admin › Members (a toggle that can be undone; each change is logged; coaches see the column but cannot change it). Becoming a member puts a message in their bell (labelled "Just you") and pushes it: "Welcome to the club 🎉 / Congrats! You're now an official member of the club.", opening their profile (always on; nothing is sent when it is undone, and making them a member again sends it again). Only for members: **Inactive** if they solved fewer than **30** distinct problems in the last 30 days (rolling; any row in `solves`, history included), otherwise **Active**. The 30 is the setting `inactive_solves_30d`. It shows on the profile, leaderboard rows and the admin Students list. **Scope: this changes the tag only.** It does not change leaderboard eligibility, attendance, the problem of the day, scoring or anything else. This is not `users.active` (an enabled account) and not the "active member" of the engagement KPIs (synced in 7 days).
 
 ### 9.3 Daily: weekly goal [live]
 
@@ -774,6 +774,7 @@ The Worker and Actions split stays. Already done: active members sync every run 
 | Streak about to break | 21:00 IST | Streak (off by default) |
 | Meal nudges | 9 AM, 1 PM, 5 PM, 9 PM IST | Meal-time nudges |
 | Announcement, admin nudge, coordinator note | When sent | Always on |
+| Welcome to the club | When an admin makes someone a club member | Always on |
 
 Members in an exam week get no contest, POTD or upsolve reminders. Every push goes through the push queue.
 

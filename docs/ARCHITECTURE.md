@@ -544,7 +544,7 @@ Picks run in the Worker, not an Action, because GitHub's timing is unreliable an
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | GET | /app-version | none | `{ latest, min, url, notes }` from `wrangler.toml` vars |
-| GET | /announcements | student | Inbox for my audience, plus `unread` and `pinned` |
+| GET | /announcements | student | Inbox for my audience and my own messages (`personal`), plus `unread` and `pinned` |
 | POST | /announcements/seen | student | Sets `inbox_seen_at` |
 | GET, POST | /admin/announcements | admin | List with seen counts; create |
 | PATCH, DELETE | /admin/announcements/:id | admin | PATCH sets or clears the pin; DELETE cancels one still scheduled |
@@ -734,6 +734,10 @@ CREATE TABLE plan_benchmarks (target INTEGER PRIMARY KEY, built_at INTEGER NOT N
 
 -- membership (0032, task 89): 0 = not a member yet (everyone to start with). Only the practice tag reads it.
 ALTER TABLE users ADD COLUMN club_member INTEGER NOT NULL DEFAULT 0;
+
+-- personal inbox (0033): set = only that member sees the row in their bell (the membership welcome, inserted already sent; audience is 'all' and ignored).
+-- The admin Sent list leaves these out, and deleting the member deletes them.
+ALTER TABLE announcements ADD COLUMN user_id INTEGER REFERENCES users(id);
 
 -- my plan (0030, task 88). day and rest_day: 0 = Monday ... 6 = Sunday; carried = 0, or the day the problem was moved from + 1
 CREATE TABLE plans (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, week_start INTEGER NOT NULL, target INTEGER NOT NULL,

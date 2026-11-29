@@ -247,7 +247,7 @@ Build only these. Each lives in the file that uses it unless 2+ screens need it.
   - a dashed "Reveal tags · 1.5× → 1×" chip, which opens a confirm ("Reveal tags? You'll get normal points instead of 1.5×." with **Keep hidden** primary and **Reveal** outline). Revealed tags show as chips, and the line reads "normal points · tags revealed";
   - an `ink` button with `lime` text, "Open on Codeforces" or "Open on AtCoder";
   - **Practice adds:** "next in 8h 12m", a 7-day strip, and (web) a "Your division today" card: @username + "solved · time" (lime), "trying · 2 WA" (sun) or "not yet" (muted).
-- **Division badge and practice tag:** a small `card-2` pill "Div 2" and a pill "Not a member yet" (`muted`, the default), "Active" (`lime-tint`) or "Inactive" (`pink-tint`) beside a member's name on the profile, leaderboard rows and the admin Students list. Admin Students labels the chip "Not a member yet" / "Active member" / "Inactive member" (so it never reads like the account-enabled chip), and has a "Member" checkbox and a select (Auto, Div 1–4) per member.
+- **Division badge and practice tag:** a small `card-2` pill "Div 2" and a pill "Not a member yet" (`muted`, the default), "Active member" (`lime-tint`) or "Inactive member" (`pink-tint`) beside a member's name on the profile, leaderboard rows and the admin Students list. Admin Students shows the same chip, and has a "Member" checkbox and a select (Auto, Div 1–4) per member.
 - **Weekly goal ring:**
   - a 52–72 px SVG ring, with an 8 px `lime` arc on `card-2` and mono "6/7" inside, next to "7 at 1300+ · 1 to go";
   - **Editor:** two rows of 4 mono chips (count, minimum rating) and Save. It's hidden from Thursday.

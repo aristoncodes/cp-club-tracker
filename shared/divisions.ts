@@ -29,4 +29,4 @@ export type PracticeStatus = 'not_member' | 'active' | 'inactive';
 export const practiceStatus = (member: boolean, solvesLast30Days: number, threshold: number = SETTING_DEFAULTS.inactive_solves_30d): PracticeStatus =>
   !member ? 'not_member' : solvesLast30Days >= threshold ? 'active' : 'inactive';
 
-export const PRACTICE_LABELS: Record<PracticeStatus, string> = { not_member: 'Not a member yet', active: 'Active', inactive: 'Inactive' };
+export const PRACTICE_LABELS: Record<PracticeStatus, string> = { not_member: 'Not a member yet', active: 'Active member', inactive: 'Inactive member' };

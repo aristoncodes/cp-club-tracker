@@ -94,6 +94,7 @@ export type Announcement = {
   pinned: number;
   authorName: string;
   unread?: number;
+  personal?: number;
 };
 
 export function getSession(): string | null {

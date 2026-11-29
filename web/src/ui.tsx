@@ -275,7 +275,8 @@ export function ContestRow({ contest }: { contest: Contest }) {
   );
 }
 
-export function audienceLabel(item: Pick<Announcement, 'audience' | 'batchYear'>): string {
+export function audienceLabel(item: Pick<Announcement, 'audience' | 'batchYear' | 'personal'>): string {
+  if (item.personal) return 'Just you';
   if (item.audience === 'admins') return 'Admins';
   if (item.audience === 'batch') return studyYearLabel(item.batchYear, Date.now() / 1000) || 'One year';
   return 'Everyone';

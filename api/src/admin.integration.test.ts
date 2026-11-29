@@ -1360,8 +1360,16 @@ describe('divisions', { timeout: 120_000 }, () => {
     expect(await tags()).toEqual(['active', 'active', 'inactive']);
     const board = (await call(NEW, '/leaderboard?period=month')).json as { userId: number; practice: string }[];
     expect(board.find((r) => r.userId === NEW)?.practice).toBe('active');
+    const welcomed = () => query<{ user_id: number }>(`SELECT user_id FROM push_log WHERE type = 'membership' AND user_id IN (${NEW}, ${NEW2}) ORDER BY user_id`).map((r) => r.user_id);
+    expect(welcomed()).toEqual([NEW, NEW2]);
+    const bell = async (id: number) => ((await call(id, '/announcements')).json.items as { title: string; personal: number; unread: number }[]).filter((i) => i.personal);
+    expect(await bell(NEW)).toEqual([expect.objectContaining({ title: 'Welcome to the club 🎉', unread: 1 })]);
+    expect(await bell(ADMIN)).toEqual([]);
+    expect(((await call(ADMIN, '/admin/announcements')).json.items as { title: string }[]).some((i) => i.title.startsWith('Welcome to the club'))).toBe(false);
     expect((await call(ADMIN, `/admin/students/${NEW}/member`, 'PATCH', { member: false })).status).toBe(200);
+    expect(await bell(NEW)).toHaveLength(1);
     expect(auditCount()).toBe(before + 3);
+    expect(welcomed()).toEqual([NEW, NEW2]);
     expect((await tags())[0]).toBe('not_member');
   });
 
