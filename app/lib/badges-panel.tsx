@@ -5,7 +5,7 @@ import { BADGES, type BadgeId } from 'shared/badges';
 import { formatIST } from 'shared/time';
 import { api } from './api';
 import { BadgeTile } from './badge-tile';
-import { common, ProgressBar } from './ui';
+import { common, ErrorLine, ProgressBar } from './ui';
 import { theme } from '../theme';
 
 type BadgeRow = { id: BadgeId; goal: number; value: number; earnedAt: number | null };
@@ -26,7 +26,7 @@ export function BadgesPanel({ user }: { user?: string }) {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Text style={common.muted}>{earned} of {BADGES.length} earned</Text>
-      {error ? <Text style={common.error}>{error}</Text> : null}
+      {error ? <ErrorLine message={error} /> : null}
       <View style={styles.grid}>
         {extra.map((badge) => (
           <View key={badge.id} style={[common.card, styles.tile]}>

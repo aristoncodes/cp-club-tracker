@@ -5,7 +5,7 @@ import { contestResult, type ContestOutcome } from 'shared/reasons';
 import { formatIST } from 'shared/time';
 import { api, refresh, type Contest } from '../../lib/api';
 import { DuelsPanel } from '../../lib/duels-panel';
-import { CellMark, common, ContestRow, SectionTabs } from '../../lib/ui';
+import { CellMark, common, ErrorLine, ContestRow, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type PastContest = ContestOutcome & { id: number; name: string; url: string; startAt: number; note: string | null; source: string; claimedAt: number | null };
@@ -57,7 +57,7 @@ export default function Compete() {
       <SectionTabs tabs={SECTIONS} value={section} onChange={setSection} />
       {section === 'duels' ? <DuelsPanel /> : (
         <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}>
-          {error ? <Text style={common.error}>{error}</Text> : null}
+          {error ? <ErrorLine message={error} onRetry={() => refresh(load)} /> : null}
           {section === 'contests' ? (
             <>
               <View style={common.card}>

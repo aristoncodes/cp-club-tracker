@@ -4,7 +4,7 @@ import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } 
 import { timeAgo } from 'shared/time';
 import { theme } from '../theme';
 import { api, refresh } from './api';
-import { Avatar, Rating } from './ui';
+import { Avatar, ErrorLine, Rating } from './ui';
 
 type FeedItem = {
   kind: 'solve' | 'duel' | 'assignment';
@@ -75,14 +75,14 @@ export function FeedPanel() {
   const now = Date.now() / 1000;
   return (
     <View style={styles.panel}>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <ErrorLine message={error} onRetry={() => refresh(load)} /> : null}
       <FlatList
         data={items}
         contentContainerStyle={styles.list}
         keyExtractor={(item) => (item.kind === 'duel' ? `duel-${item.id}` : `${item.userId}-${item.platform}-${item.problemId}`)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}
         onEndReached={loadMore}
-        ListEmptyComponent={refreshing ? undefined : <Text style={styles.muted}>No solves yet. Be the first on the board.</Text>}
+        ListEmptyComponent={refreshing || error ? undefined : <Text style={styles.muted}>No solves yet. Be the first on the board.</Text>}
         renderItem={({ item }) => item.kind === 'assignment' ? (
           <Pressable style={styles.row} onPress={() => router.push({ pathname: '/user/[id]', params: { id: String(item.userId) } })}>
             <Avatar userId={item.userId} name={item.name} />
@@ -120,7 +120,6 @@ export function FeedPanel() {
 
 const styles = StyleSheet.create({
   panel: { flex: 1, gap: 12 },
-  error: { color: theme.pink, fontFamily: theme.font.regular, fontSize: 14 },
   list: { gap: 6, paddingBottom: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.card },
   main: { flex: 1, gap: 2 },

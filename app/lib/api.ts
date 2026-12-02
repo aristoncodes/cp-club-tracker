@@ -156,9 +156,13 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     method,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => {
+    throw new ApiError("Can't reach OOPS.Grind. Check your connection.", 0);
   });
   if (method !== 'GET') forgetSaved();
-  const json = await response.json();
+  const json = await response.json().catch(() => {
+    throw new ApiError('Something went wrong', response.status);
+  });
   if (!response.ok) throw new ApiError(json.error ?? 'Something went wrong', response.status);
   const seconds = Number(/max-age=(\d+)/.exec(response.headers.get('Cache-Control') ?? '')?.[1] ?? 0);
   if (method === 'GET' && seconds > 0) {

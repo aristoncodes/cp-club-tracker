@@ -7,7 +7,7 @@ import { formatIST, istDate } from 'shared/time';
 import { theme } from '../theme';
 import { api, type Me } from '../lib/api';
 import { LogSheet, type LoggedRow } from '../lib/log-sheet';
-import { common, openLink, RatingChip, ScreenHeader } from '../lib/ui';
+import { common, ErrorLine, openLink, RatingChip, ScreenHeader } from '../lib/ui';
 
 type Row = LoggedRow & { code: string | null; points: number; found: Found };
 type Solved = { own: boolean; counts: Record<string, number>; total: number; page: number; pageSize: number; rows: Row[] };
@@ -33,7 +33,7 @@ export default function SolvedScreen() {
           const search = new URLSearchParams({ ...(filter.platform && { platform: filter.platform }), ...(filter.q && { q: filter.q }), page: String(page) });
           return api<Solved>(`/users/${resolved}/solved?${search}`);
         })
-        .then((data) => setPages((current) => (page === 1 ? [data] : [...current, data])))
+        .then((data) => { setError(''); setPages((current) => (page === 1 ? [data] : [...current, data])); })
         .catch((err: Error) => setError(err.message));
     },
     [id, filter],
@@ -64,7 +64,7 @@ export default function SolvedScreen() {
           </Pressable>
         ) : undefined}
       />
-      {error ? <Text style={common.error}>{error}</Text> : null}
+      {error ? <ErrorLine message={error} onRetry={() => load(1)} /> : null}
       {first ? <Text style={common.muted}>{first.counts.all} problems across {judges} {judges === 1 ? 'judge' : 'judges'}</Text> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {['', ...CHIPS].map((platform) => (

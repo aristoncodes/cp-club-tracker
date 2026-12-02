@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { studyYearLabel } from 'shared/batch';
 import { timeAgo } from 'shared/time';
 import { api, type Announcement } from '../lib/api';
-import { common, openLink, Pill, ScreenHeader } from '../lib/ui';
+import { common, ErrorLine, openLink, Pill, ScreenHeader } from '../lib/ui';
 import { theme } from '../theme';
 
 function audienceLabel(item: Announcement): string {
@@ -33,7 +33,7 @@ export default function Announcements() {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <ScreenHeader title="Announcements" />
-      {error ? <Text style={common.error}>{error}</Text> : null}
+      {error ? <ErrorLine message={error} /> : null}
       {items?.length === 0 ? <Text style={common.muted}>Nothing here yet. Club news shows up here.</Text> : null}
       {items?.map((item) => (
         <Pressable key={item.id} disabled={!item.link} onPress={() => item.link && openLink(item.link)} style={[common.card, item.unread ? styles.unread : null]}>

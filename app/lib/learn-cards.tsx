@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { JUDGES } from 'shared/judges';
 import { LADDERS, ladderSummary, ratingLabel, type Confidence, type LearnTopics, type TopicProgress, type TopicState } from 'shared/learn';
 import { theme } from '../theme';
 import { api } from './api';
-import { common, ProgressBar } from './ui';
+import { common, ProgressBar, Toggle } from './ui';
 
 export type LaddersData = { rating: number | null; ladder: number; progress: TopicProgress };
 export type TopicProblem = { platform: string; problemId: string; name: string; url: string; estRating: number | null; confidence: Confidence | null; stars: number; solved: number; saved: number };
@@ -95,7 +95,7 @@ export function SavedPanel() {
       <Text style={common.muted}>Problems you bookmarked from Learn, to come back to.</Text>
       <View style={common.between}>
         <Text style={common.text}>{saved.length} saved · {saved.filter((p) => p.solved).length} solved</Text>
-        <View style={common.row}><Text style={common.text}>Hide solved</Text><Switch value={hideSolved} onValueChange={setHideSolved} /></View>
+        <View style={common.row}><Text style={common.bold}>Hide solved</Text><Toggle on={hideSolved} label="Hide solved" onChange={setHideSolved} /></View>
       </View>
       {saved.filter((p) => !hideSolved || !p.solved).map((p) => <ProblemRow key={`${p.platform}:${p.problemId}`} problem={p} />)}
       {!saved.length ? <Text style={common.muted}>Nothing saved yet. Bookmark a problem in Learn and it shows up here.</Text> : null}

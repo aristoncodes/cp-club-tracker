@@ -7,7 +7,7 @@ import { AssignmentsPanel } from '../../lib/assignments-panel';
 import { SavedPanel } from '../../lib/learn-cards';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
 import { UpsolvesPanel } from '../../lib/upsolves-panel';
-import { Button, common, SectionTabs } from '../../lib/ui';
+import { Button, common, ErrorLine, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Section = 'assignments' | 'daily' | 'upsolves' | 'saved';
@@ -120,7 +120,7 @@ export default function Practice() {
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}>
       <Text style={common.title}>Practice</Text>
       <SectionTabs tabs={SECTIONS} value={section} onChange={setSection} />
-      {error ? <Text style={common.error}>{error}</Text> : null}
+      {error ? <ErrorLine message={error} onRetry={() => refresh(load)} /> : null}
       {section === 'assignments' ? <AssignmentsPanel /> : null}
       {section === 'saved' ? (
         <SavedPanel />

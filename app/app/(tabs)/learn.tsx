@@ -1,11 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LADDERS, ladderSummary, topicState } from 'shared/learn';
 import { LadderCode, Mark, openTopic, Stars, useLearn } from '../../lib/learn-cards';
 import { MyPlan } from '../../lib/learn-plan';
 import { Problems, type Filters } from '../../lib/learn-problems';
-import { Button, common, SectionTabs } from '../../lib/ui';
+import { Button, common, ErrorLine, SectionTabs, Toggle } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Tab = 'ladders' | 'problems' | 'plan';
@@ -13,7 +13,7 @@ const TABS: { id: Tab; label: string }[] = [{ id: 'ladders', label: 'Ladders' },
 
 export default function Learn() {
   const params = useLocalSearchParams<{ ladder?: string; view?: string }>();
-  const { content, mine, error } = useLearn();
+  const { content, mine, error, reload } = useLearn();
   const [picked, setPicked] = useState<number | null>(params.ladder ? Number(params.ladder) : null);
   const [view, setView] = useState<Tab>(params.view === 'plan' ? 'plan' : 'ladders');
   const [practise, setPractise] = useState<Partial<Filters> | null>(null);
@@ -44,7 +44,7 @@ export default function Learn() {
       {header}
       {view === 'plan' ? <MyPlan content={content} mine={mine} onPractise={(filters) => { setPractise(filters); setView('problems'); }} /> : <>
       <Text style={common.muted}>Seven ladders from Newbie to Master. Pick a topic, read, then practise.</Text>
-      {error ? <Text style={common.error}>{error}</Text> : null}
+      {error ? <ErrorLine message={error} onRetry={reload} /> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {LADDERS.map((l) => (
           <Pressable key={l.n} accessibilityRole="button" accessibilityState={{ selected: l.n === ladder }} style={[styles.chip, l.n === ladder && styles.chipOn]} onPress={() => setPicked(l.n)}>
@@ -68,8 +68,8 @@ export default function Learn() {
           {summary.next ? <Button title={`Continue: ${summary.next.title}`} onPress={() => openTopic(summary.next!.id)} /> : null}
         </View>
       ) : null}
-      <View style={common.between}><Text style={common.text}>Must-know only</Text><Switch value={mustOnly} onValueChange={setMustOnly} /></View>
-      <View style={common.between}><Text style={common.text}>Hide done</Text><Switch value={hideDone} onValueChange={setHideDone} /></View>
+      <View style={common.between}><Text style={common.bold}>Must-know only</Text><Toggle on={mustOnly} label="Must-know only" onChange={setMustOnly} /></View>
+      <View style={common.between}><Text style={common.bold}>Hide done</Text><Toggle on={hideDone} label="Hide done" onChange={setHideDone} /></View>
       {mine ? (
         <View style={common.card}>
           {topics.length ? topics.map((t) => (

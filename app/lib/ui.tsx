@@ -178,6 +178,15 @@ export function StandingTags({ division, practice }: { division: number; practic
   );
 }
 
+export function ErrorLine({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <View style={{ gap: 8, alignItems: 'flex-start' }}>
+      <Text style={[common.error, { color: theme.pinkText }]}>{message}</Text>
+      {onRetry ? <Button title="Try again" variant="secondary" onPress={onRetry} /> : null}
+    </View>
+  );
+}
+
 export function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
     <Pressable
