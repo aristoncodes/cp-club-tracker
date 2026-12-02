@@ -26,7 +26,7 @@ export function staticJson<T>(file: string): Promise<T> {
 export function useLearn() {
   const content = useLoad(() => staticJson<LearnTopics>('topics'), []);
   const mine = useLoad(() => api<LaddersData>('/learn/ladders'), []);
-  return { content: content.data, mine: mine.data, error: content.error || mine.error, reload: mine.reload };
+  return { content: content.data, mine: mine.data, error: content.error || mine.error, reload: () => { content.reload(); mine.reload(); } };
 }
 
 export const Stars = ({ n }: { n: number }) => (
@@ -87,10 +87,10 @@ function TopicRow({ topic, progress, category }: { topic: LearnTopic; progress: 
 
 export function Ladders() {
   const { n } = useParams();
-  const { content, mine, error } = useLearn();
+  const { content, mine, error, reload } = useLearn();
   const [mustOnly, setMustOnly] = useState(false);
   const [hideDone, setHideDone] = useState(false);
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!content || !mine) return null;
   const ladder = n === undefined ? mine.ladder : Math.min(6, Math.max(0, Number(n) || 0));
   const info = LADDERS[ladder];
@@ -101,7 +101,7 @@ export function Ladders() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted">Seven ladders from Newbie to Master. Pick a topic, read, then practise.</p>
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <nav aria-label="Ladders" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
           {LADDERS.map((l) => {
             const s = ladderSummary(content.topics, mine.progress, l.n);
@@ -128,9 +128,9 @@ export function Ladders() {
             </div>
             {summary.next && <Link to={`/learn/topic/${summary.next.id}`} className="w-fit"><Button>Continue: {summary.next.title}</Button></Link>}
           </Card>
-          <div className="flex flex-wrap gap-4">
-            <Toggle on={mustOnly} label="Must-know only" onChange={setMustOnly} />
-            <Toggle on={hideDone} label="Hide done" onChange={setHideDone} />
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            <div className="flex items-center gap-3"><Toggle on={mustOnly} label="Must-know only" onChange={setMustOnly} /><span className="font-bold">Must-know only</span></div>
+            <div className="flex items-center gap-3"><Toggle on={hideDone} label="Hide done" onChange={setHideDone} /><span className="font-bold">Hide done</span></div>
           </div>
           <div className="overflow-hidden rounded-[20px] border border-line bg-card">
             {topics.length ? topics.map((t) => <TopicRow key={t.id} topic={t} progress={mine.progress} category={categories.get(t.category) ?? t.category} />) : <p className="p-5 text-muted">Nothing to show with these filters.</p>}
@@ -192,13 +192,13 @@ export function TopicProblems({ problems }: { problems: TopicProblem[] }) {
 
 export function Topic() {
   const { slug = '' } = useParams();
-  const { content, mine, error } = useLearn();
+  const { content, mine, error, reload } = useLearn();
   const resources = useLoad(() => staticJson<Record<string, Resource[]>>('resources'), []);
   const data = useLoad(() => api<TopicData>(`/learn/topic/${slug}`), [slug]);
   const navigate = useNavigate();
   const [planError, setPlanError] = useState('');
   const addToPlan = () => api('/learn/plan/topic', 'POST', { topicId: slug }).then(() => navigate('/learn/plan')).catch((e: Error) => setPlanError(e.message));
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!content || !mine) return null;
   const topic = content.topics.find((t) => t.id === slug);
   if (!topic) return <ErrorText>That topic does not exist.</ErrorText>;
@@ -216,11 +216,11 @@ export function Topic() {
         <Eyebrow>Learn at {topic.minRating || LADDERS[topic.ladder].target || 'any rating'}</Eyebrow>
         {data.data?.assignment && <Link to="/practice" className="inline-block rounded-full bg-lime-tint px-3 py-1 text-xs font-bold text-lime">In your coach's assignment</Link>}
       </div>
-      <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-5">
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-bold">1 · Read</h2>
-            {resources.error ? <ErrorText>{resources.error}</ErrorText> : list.length === 0 ? <Card><p className="text-muted">No reading listed for this topic.</p></Card> : (
+            {resources.error ? <ErrorText onRetry={resources.reload}>{resources.error}</ErrorText> : list.length === 0 ? <Card><p className="text-muted">No reading listed for this topic.</p></Card> : (
               <div className="overflow-hidden rounded-[20px] border border-line bg-card">
                 {list.map((r) => (
                   <a key={r.url} href={r.url} target="_blank" rel="noreferrer" className="flex min-h-14 items-center gap-3 border-b border-line px-4 py-2 last:border-b-0 hover:bg-card-2">
@@ -234,7 +234,7 @@ export function Topic() {
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-bold">2 · Practise</h2>
-            {data.error && <ErrorText>{data.error}</ErrorText>}
+            {data.error && <ErrorText onRetry={data.reload}>{data.error}</ErrorText>}
             {data.data && (data.data.problems.length ? <TopicProblems problems={data.data.problems} /> : <Card><p className="text-muted">No problems for this topic yet.</p></Card>)}
             <p className="text-xs text-muted">1900 = official · ~1700 = estimated</p>
           </section>

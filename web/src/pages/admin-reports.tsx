@@ -159,7 +159,7 @@ export function Rules() {
   const [savedAt, setSavedAt] = useState(0);
   const act = useAct(reload);
   useEffect(() => setSavedAt(0), [Object.keys(draft).length]);
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const row = (key: SettingKey) => data.rules.find((r) => r.key === key);
   const stored = (key: SettingKey) => { const r = row(key); return r ? (r.pendingValue ?? r.current) : SETTING_DEFAULTS[key]; };

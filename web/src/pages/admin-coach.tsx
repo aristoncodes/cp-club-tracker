@@ -62,7 +62,7 @@ export function Groups() {
   return (
     <>
       <PageHeader title="Groups" line="Who an assignment or contest is for. Year and ladder groups keep themselves up to date." />
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       {data && (
         <div className="flex flex-col items-start gap-5 lg:flex-row">
           <div className="w-full min-w-0 flex-1">

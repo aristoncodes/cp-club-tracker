@@ -160,7 +160,7 @@ function Settings({ data, onRebuild, busy }: { data: PlanData; onRebuild: (choic
 }
 
 export function LearnPlan() {
-  const { content, mine, error } = useLearn();
+  const { content, mine, error, reload } = useLearn();
   const plan = useLoad(() => api<PlanData>('/learn/plan'), []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -179,7 +179,7 @@ export function LearnPlan() {
       rebuild(null);
     }
   }, [plan.data]);
-  if (error || plan.error) return <ErrorText>{error || plan.error}</ErrorText>;
+  if (error || plan.error) return <ErrorText onRetry={() => { reload(); plan.reload(); }}>{error || plan.error}</ErrorText>;
   const data = plan.data;
   if (!content || !mine || !data) return null;
   const categories = new Map(content.categories.map((c) => [c.id, c.title]));

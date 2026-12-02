@@ -40,6 +40,7 @@ export function Contests() {
   const virtuals = useLoad(() => api<Virtual[]>('/virtuals'), []);
   const [before, setBefore] = useState<number | null>(null);
   const [older, setOlder] = useState<PastContest[]>([]);
+  const [tookError, setTookError] = useState('');
   const past = useLoad(() => api<PastContest[]>(`/contests/past${before ? `?before=${before}` : ''}`), [before]);
   const rows = before ? [...older, ...(past.data ?? [])] : (past.data ?? []);
 
@@ -49,7 +50,7 @@ export function Contests() {
   return (
     <div className="flex flex-col gap-5">
       <Tabs tabs={VIEWS} value={view} onChange={setView} />
-      {(upcoming.error || past.error || virtuals.error) && <ErrorText>{upcoming.error || past.error || virtuals.error}</ErrorText>}
+      {(upcoming.error || past.error || virtuals.error) && <ErrorText onRetry={() => { upcoming.reload(); past.reload(); virtuals.reload(); }}>{upcoming.error || past.error || virtuals.error}</ErrorText>}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           {view === 'upcoming' && (
@@ -76,11 +77,12 @@ export function Contests() {
                     </div>
                     {contest.claimedAt && !contest.status && <Pill tone="sun">Waiting for a coordinator</Pill>}
                     {contest.source === 'other' && !contest.claimedAt && contest.status !== 'present' && (
-                      <Button variant="secondary" onClick={() => api(`/contests/${contest.id}/took-part`, 'POST').then(past.reload).catch(() => undefined)}>I took part</Button>
+                      <Button variant="secondary" onClick={() => api(`/contests/${contest.id}/took-part`, 'POST').then(() => { setTookError(''); past.reload(); }).catch((e: Error) => setTookError(e.message))}>I took part</Button>
                     )}
                   </div>
                 ))}
               </div>
+              {tookError && <ErrorText>{tookError}</ErrorText>}
               {past.data?.length === PAGE_SIZE && (
                 <Button
                   variant="secondary"

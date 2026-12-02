@@ -167,7 +167,7 @@ function MemberDrawer({ member, onClose, onChange }: { member: Member; onClose: 
         </div>
         <button aria-label="Close details" onClick={onClose} className="flex size-10 cursor-pointer items-center justify-center text-xl">×</button>
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       {data && (
         <>
           <div className="grid grid-cols-2 gap-2">

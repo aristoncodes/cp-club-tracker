@@ -124,7 +124,7 @@ export function Duels() {
   return (
     <div className="flex flex-col gap-5">
       <h1 className="display text-[52px] leading-none tracking-[-0.035em]">Duels</h1>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       {data && (
         <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_380px]">
           <div className="flex min-w-0 flex-col gap-4">

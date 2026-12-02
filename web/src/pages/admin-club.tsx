@@ -51,7 +51,7 @@ export function Overview() {
   const act = useAct(reload);
   const [tab, setTab] = useState<'handles' | 'reasons' | 'flags' | 'deletions'>('handles');
   const now = Date.now() / 1000;
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const rate = pct(data.attendance.present, data.attendance.total);
   const inbox = data.inbox;
@@ -186,7 +186,7 @@ export function AtRisk() {
   const act = useAct(reload);
   const [nudging, setNudging] = useState<{ userId: number; name: string } | 'all' | null>(null);
   const now = Date.now() / 1000;
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const t = data.thresholds;
   const count = (test: (s: Signals) => boolean) => data.members.filter((m) => test(m.signals)).length;
@@ -367,7 +367,7 @@ export function Attendance() {
           </div>
         }
       />
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       {data?.examWeek && <p className="rounded-2xl bg-info-tint p-3 font-bold text-info">Exam week: {data.examWeek.name}, until {formatIST(data.examWeek.toAt).split(' · ')[0]}.</p>}
       {data && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -511,7 +511,7 @@ export function ExamWeeks() {
           </div>
         </Card>
         <div className="flex flex-col gap-3">
-          {error && <ErrorText>{error}</ErrorText>}
+          {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
           {data?.length === 0 && <Card><p className="text-muted">No exam weeks yet.</p></Card>}
           {data?.map((w) => {
             const state = now < w.fromAt ? 'Scheduled' : now > w.toAt ? 'Done' : 'Active';
@@ -686,7 +686,7 @@ export function Sessions() {
           </Card>
           <Card className="flex flex-col gap-2">
             <h2 className="display text-lg">Sessions</h2>
-            {error && <ErrorText>{error}</ErrorText>}
+            {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
             {data?.sessions.length === 0 && <p className="text-muted">None yet.</p>}
             {data?.sessions.map((s) => {
               const [weekday, day] = formatIST(s.startAt).split(' · ')[0].split(', ');

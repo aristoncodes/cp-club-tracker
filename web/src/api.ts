@@ -134,12 +134,16 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSession()}` },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-cache',
+  }).catch(() => {
+    throw new Error("Can't reach OOPS.Grind. Check your connection.");
   });
   if (method !== 'GET') {
     forgetMe();
     await forgetSaved();
   }
-  const json = await response.json();
+  const json = await response.json().catch(() => {
+    throw new Error('Something went wrong');
+  });
   if (response.status === 401 && getSession()) {
     signOut();
   }

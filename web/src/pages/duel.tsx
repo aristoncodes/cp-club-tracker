@@ -71,7 +71,7 @@ export function Duel() {
     };
   }, [open]);
 
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!duel) return null;
   const now = Math.floor(Date.now() / 1000);
   const challenger = duelName(duel.challengerUsername, duel.challengerName);

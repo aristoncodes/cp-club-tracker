@@ -44,7 +44,7 @@ function Shell() {
   };
 
   if (!getSession()) return <Navigate to="/login" replace />;
-  if (error) return <div className="p-6"><ErrorText>{error}</ErrorText></div>;
+  if (error) return <div className="p-6"><ErrorText onRetry={reload}>{error}</ErrorText></div>;
   if (!me) return null;
   if (me.user.onboardingStep !== 'done') return <Navigate to="/signup" replace />;
 
@@ -67,12 +67,12 @@ function Shell() {
 }
 
 function Announcements() {
-  const { data, error } = useLoad(async () => {
+  const { data, error, reload } = useLoad(async () => {
     const inbox = await api<{ items: Announcement[] }>('/announcements');
     await api('/announcements/seen', 'POST');
     return inbox.items;
   }, []);
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   return (
     <div className="flex max-w-[800px] flex-col gap-4">
       <h1 className="display text-[40px] leading-none tracking-[-0.035em] sm:text-[52px]">Announcements</h1>
@@ -93,7 +93,7 @@ function NotFound() {
 }
 
 const LEARN_TABS: SectionTab[] = [
-  { to: '/learn', label: 'Ladders', end: true },
+  { to: '/learn', label: 'Ladders', end: true, also: '/learn/ladder' },
   { to: '/learn/problems', label: 'Problems' },
   { to: '/learn/plan', label: 'My plan' },
 ];

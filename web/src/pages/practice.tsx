@@ -229,9 +229,9 @@ function AssignmentProblemRow({ problem, bonus }: { problem: AssignmentProblem; 
 }
 
 export function Assignments() {
-  const { data, error } = useLoad(() => api<MemberAssignments>('/practice/assignments'), []);
+  const { data, error, reload } = useLoad(() => api<MemberAssignments>('/practice/assignments'), []);
   const [picked, setPicked] = useState<number | null>(null);
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const now = Math.floor(Date.now() / 1000);
   const current = data.open.find((a) => a.id === picked) ?? data.open[0];
@@ -480,7 +480,7 @@ export function Upsolves() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted">Set your goal for each contest. Whatever you miss inside it waits here.</p>
-      {(goals.error || upsolves.error) && <ErrorText>{goals.error || upsolves.error}</ErrorText>}
+      {(goals.error || upsolves.error) && <ErrorText onRetry={() => { goals.reload(); upsolves.reload(); }}>{goals.error || upsolves.error}</ErrorText>}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           {goals.data?.next && (
@@ -508,10 +508,10 @@ export function Upsolves() {
 }
 
 export function Saved() {
-  const { data, error } = useLoad(() => api<TopicProblem[]>('/me/bookmarks'), []);
+  const { data, error, reload } = useLoad(() => api<TopicProblem[]>('/me/bookmarks'), []);
   const [hideSolved, setHideSolved] = useState(false);
   const saving = useSaving();
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const solved = data.filter((p) => p.solved).length;
   return (
@@ -519,7 +519,7 @@ export function Saved() {
       <p className="text-muted">Problems you bookmarked from Learn, to come back to.</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted"><span className="num text-text">{data.length}</span> saved · <span className="num text-text">{solved}</span> solved</p>
-        <Toggle on={hideSolved} label="Hide solved" onChange={setHideSolved} />
+        <div className="flex items-center gap-3"><span className="font-bold">Hide solved</span><Toggle on={hideSolved} label="Hide solved" onChange={setHideSolved} /></div>
       </div>
       <div className="overflow-hidden rounded-[20px] border border-line bg-card">
         {data.filter((p) => !hideSolved || !p.solved).map((p) => <ProblemRow key={`${p.platform}:${p.problemId}`} problem={saving.view(p)} onSave={() => saving.save(p)} />)}

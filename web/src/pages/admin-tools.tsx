@@ -118,7 +118,7 @@ function AnnouncementsSection() {
         </div>
         <Card className="flex flex-col gap-3">
           <h2 className="display text-lg">Sent</h2>
-          {error && <ErrorText>{error}</ErrorText>}
+          {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
           {data?.items.length === 0 && <p className="text-muted">Nothing sent yet.</p>}
           {data?.items.map((item) => (
             <div key={item.id} className="flex flex-col gap-1 border-t border-line pt-2 first-of-type:border-0 first-of-type:pt-0">
@@ -234,8 +234,8 @@ type Digest = {
 const percent = (part: { present: number; total: number }) => (part.total ? Math.round((part.present / part.total) * 100) : null);
 
 export function Digest() {
-  const { data, error } = useLoad(() => api<Digest>('/admin/digest'), []);
-  if (error) return <ErrorText>{error}</ErrorText>;
+  const { data, error, reload } = useLoad(() => api<Digest>('/admin/digest'), []);
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const attendance = percent(data.attendance);
   const last = percent(data.lastAttendance);

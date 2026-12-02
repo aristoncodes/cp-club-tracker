@@ -52,7 +52,7 @@ export function Feed() {
   const now = Date.now() / 1000;
   return (
     <div className="flex max-w-[800px] flex-col gap-4">
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={() => { setError(''); load(); }}>{error}</ErrorText>}
       {items?.length === 0 && <Card><p className="text-muted">No solves yet. Be the first on the board.</p></Card>}
       {!!items?.length && (
         <Card className="flex flex-col gap-4">

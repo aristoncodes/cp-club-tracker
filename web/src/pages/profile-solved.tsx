@@ -116,7 +116,7 @@ export function ProfileSolved({ id }: { id: string }) {
   const [failed, setFailed] = useState('');
   const [editing, setEditing] = useState<SolvedRow | 'new' | null>(null);
 
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const { counts, own } = data;
   const first = (data.page - 1) * data.pageSize + 1;

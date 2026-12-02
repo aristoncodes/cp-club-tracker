@@ -23,10 +23,10 @@ type EngagementData = {
 
 export function Engagement() {
   const [batch, setBatch] = useState(0);
-  const { data, error } = useLoad(() => api<EngagementData>(`/admin/engagement${batch ? `?batch=${batch}` : ''}`), [batch]);
+  const { data, error, reload } = useLoad(() => api<EngagementData>(`/admin/engagement${batch ? `?batch=${batch}` : ''}`), [batch]);
   const [cell, setCell] = useState<{ tag: string; batchYear: number; percent: number } | null>(null);
   const now = Date.now() / 1000;
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const peak = Math.max(1, ...data.weeks.map((w) => w.active));
   const members = Math.max(1, data.kpis.members);
@@ -189,7 +189,7 @@ export function Seasons() {
   const [name, setName] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const { live, month } = data;
   const progress = live ? ((data.now - live.startAt) / (live.endAt - live.startAt)) * 100 : 0;

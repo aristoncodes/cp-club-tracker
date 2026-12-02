@@ -1,8 +1,8 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import { studyYearLabel } from 'shared/batch';
 import { divisionLabel, PRACTICE_LABELS, type PracticeStatus } from 'shared/divisions';
-import { HANDLE_HELP } from 'shared/judges';
+import { HANDLE_HELP, JUDGES } from 'shared/judges';
 import type { Platform } from 'shared/types';
 import { ratingColor } from 'shared/rating-color';
 import { REASONS } from 'shared/reasons';
@@ -64,11 +64,12 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   );
 }
 
-export type SectionTab = { to: string; label: string; end?: boolean };
+export type SectionTab = { to: string; label: string; end?: boolean; also?: string };
 
 // A page header with the section's tabs as links; nested pages render below it.
 export function SectionLayout({ title, tabs }: { title: string; tabs: SectionTab[] }) {
   const context = useOutletContext<ShellContext>();
+  const { pathname } = useLocation();
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -79,7 +80,7 @@ export function SectionLayout({ title, tabs }: { title: string; tabs: SectionTab
               key={tab.to}
               to={tab.to}
               end={tab.end}
-              className={({ isActive }) => `flex min-h-11 shrink-0 items-center rounded-full px-4 font-bold sm:px-5 ${isActive ? 'bg-lime text-ink' : 'text-muted hover:text-text'}`}
+              className={({ isActive }) => `flex min-h-11 shrink-0 items-center rounded-full px-4 font-bold sm:px-5 ${isActive || (tab.also && pathname.startsWith(tab.also)) ? 'bg-lime text-ink' : 'text-muted hover:text-text'}`}
             >
               {tab.label}
             </NavLink>
@@ -170,8 +171,13 @@ export function Flame() {
   );
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
-  return <p className="text-pink">{children}</p>;
+export function ErrorText({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) {
+  return (
+    <p className="text-pink-text">
+      {children}
+      {onRetry && <button onClick={onRetry} className="ml-2 inline-flex min-h-11 cursor-pointer items-center font-bold underline">Try again</button>}
+    </p>
+  );
 }
 
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
@@ -191,11 +197,9 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   return { data, error, reload: () => setVersion((v) => v + 1) };
 }
 
-const CODE_COLORS: Record<string, string> = { cf: 'text-cf-blue', cc: 'text-orange', atcoder: 'text-text', leetcode: 'text-sun' };
-const CODES: Record<string, string> = { cf: 'CF', cc: 'CC', atcoder: 'AC', leetcode: 'LC' };
-
 export function PlatformCode({ platform }: { platform: string }) {
-  return <span className={`handle text-xs ${CODE_COLORS[platform] ?? 'text-text'}`}>{CODES[platform] ?? platform}</span>;
+  const judge = JUDGES[platform as keyof typeof JUDGES];
+  return <span className="handle text-xs" style={{ color: judge?.colour }}>{judge?.code ?? platform}</span>;
 }
 
 export function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {

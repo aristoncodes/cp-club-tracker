@@ -182,7 +182,9 @@ export function Home() {
   const waiting = me.handles.some((h) => !h.approved);
   const assignment = upNext(assignments.data);
   const showContest = !assignment && next && next.canRsvp !== 0 && !next.rsvp;
-  const loading = !contests.data || !potd.data || !upsolves.data;
+  const loads = [contests, potd, upsolves];
+  const loading = loads.some((load) => !load.data && !load.error);
+  const failed = loads.find((load) => load.error);
 
   return (
     <div className="flex flex-col gap-5">
@@ -205,7 +207,7 @@ export function Home() {
           {showContest && <NextContest contest={next} onChange={contests.reload} />}
           <Card className="flex flex-col gap-2">
             <h2 className="display mb-1 text-lg">Today</h2>
-            {loading && <div className="h-14 rounded-[14px] bg-card-2" />}
+            {failed ? <ErrorText onRetry={() => loads.forEach((load) => load.error && load.reload())}>{failed.error}</ErrorText> : loading && <div className="h-14 rounded-[14px] bg-card-2" />}
             {problem && (
               <Row mark={problem.solvedAt ? '✓' : 'P'} markClass={problem.solvedAt ? 'bg-lime text-ink' : 'bg-card-2 text-muted'} title={<span className={problem.solvedAt ? 'text-muted line-through' : ''}>{problem.problem.name}</span>} detail="Problem of the day">
                 <RatingChip value={problem.problem.rating} />
@@ -222,7 +224,7 @@ export function Home() {
                 <Link to="/compete" className={rowAction}>{next.rsvp === 'yes' ? 'Going' : next.rsvp === 'no' ? "Can't make it" : 'Open'}</Link>
               </Row>
             )}
-            {!loading && !problem && upsolvesLeft.length === 0 && !next && <p className="text-muted">Nothing due today.</p>}
+            {!loading && !failed && !problem && upsolvesLeft.length === 0 && (!next || showContest) && <p className="text-muted">Nothing due today.</p>}
           </Card>
           <Card className="flex flex-col gap-3">
             <h2 className="display text-lg">This week</h2>

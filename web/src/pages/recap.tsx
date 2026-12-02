@@ -38,9 +38,9 @@ function Highlight({ glyph, fill, label, value }: { glyph: string; fill: string;
 export function RecapPage() {
   const { me } = useMe();
   const navigate = useNavigate();
-  const { data, error } = useLoad(() => api<Recap>('/recap'), []);
+  const { data, error, reload } = useLoad(() => api<Recap>('/recap'), []);
   const [page, setPage] = useState(0);
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return null;
   const dates = `${formatIST(data.week).split(', ')[1].split(' · ')[0]} – ${formatIST(data.week + 6 * DAY).split(', ')[1].split(' · ')[0]}`;
   const headlines = [`Big week, ${me.user.name.split(' ')[0]}.`, 'Your highlights.', 'Around the club.'];

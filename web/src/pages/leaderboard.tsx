@@ -125,7 +125,7 @@ function Sidebar({ extras }: { extras: Extras | null }) {
   }));
   const leader = Math.max(1, ...totals.map((t) => t.points));
   return (
-    <aside className="flex flex-col gap-3">
+    <aside className="flex min-w-0 flex-col gap-3">
       <Card className="flex flex-col gap-3">
         <h2 className="display text-lg">Year vs year</h2>
         {totals.map((total, index) => (
@@ -170,7 +170,7 @@ export function Leaderboard() {
   const [batch, setBatch] = useState(0);
   const [platform, setPlatform] = useState('');
   const query = `period=${period}&platform=${platform}`;
-  const { data: rows, error } = useLoad(() => api<Row[]>(`/leaderboard?${query}&batch=${batch || ''}`), [query, batch]);
+  const { data: rows, error, reload } = useLoad(() => api<Row[]>(`/leaderboard?${query}&batch=${batch || ''}`), [query, batch]);
   const club = useLoad(() => api<Row[]>(`/leaderboard?period=${period}`), [period]);
   const extras = useLoad(() => api<Extras>(`/leaderboard/extras?${query}`), [query]);
   const tabs: typeof TABS = season.data ? [...TABS, { id: 'season', label: 'Season', title: season.data.name, empty: 'No solves this season yet. One problem gets you on the board.' }] : TABS;
@@ -204,7 +204,7 @@ export function Leaderboard() {
           {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       {list.length > 0 && <Podium rows={list} />}
       <div className="grid items-start gap-5 min-[900px]:grid-cols-[1fr_320px]">
         <section className="min-w-0 overflow-hidden rounded-[22px] border border-line bg-card">

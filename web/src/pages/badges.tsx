@@ -41,7 +41,7 @@ export function Celebration({ id, onDone }: { id: BadgeId; onDone: () => void })
 export function Badges() {
   const [params] = useSearchParams();
   const user = params.get('user');
-  const { data, error } = useLoad(() => api<BadgeRow[]>(`/badges${user ? `?user=${user}` : ''}`), [user]);
+  const { data, error, reload } = useLoad(() => api<BadgeRow[]>(`/badges${user ? `?user=${user}` : ''}`), [user]);
   const extra = useLoad(() => api<{ id: string; label: string; earnedAt: number }[]>(`/badges/extra${user ? `?user=${user}` : ''}`), [user]);
   const earned = data?.filter((row) => row.earnedAt).length ?? 0;
   const closest = data?.filter((row) => !row.earnedAt && row.value > 0).sort((a, b) => b.value / b.goal - a.value / a.goal)[0];
@@ -49,7 +49,7 @@ export function Badges() {
     <div className="flex flex-col gap-4">
       <Link to={user ? `/u/${user}` : '/profile'} className="font-bold text-lime hover:underline">← Back to profile</Link>
       <p className="text-muted"><span className="num text-text">{earned}</span> of <span className="num text-text">{BADGES.length}</span> earned{closest ? ` · closest next: ${BADGES.find((b) => b.id === closest.id)!.name}` : ''}</p>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
         {extra.data?.map((badge) => (
           <Card key={badge.id} className="flex flex-col items-start gap-2">
