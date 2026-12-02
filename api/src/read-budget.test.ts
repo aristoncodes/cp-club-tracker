@@ -26,7 +26,7 @@ const MEMBERS = Number(process.env.MEMBERS ?? 100);
 const DAY = 86400;
 const IST = 19800;
 // D1's limit is 5,000,000 a day and the aim is 1,000,000 (see ARCHITECTURE.md, D1 read budget). This is today's cost with evenly spaced visits, with a little room, so a regression fails.
-const LIMIT = 7_000_000;
+const LIMIT = 2_500_000;
 const SESSIONS_PER_MEMBER = Number(process.env.SESSIONS_PER_MEMBER ?? 2);
 const PROBLEMS = 6000;
 const SOLVES_PER_MEMBER = 150;
@@ -177,7 +177,7 @@ const statuses = new Map<string, number>();
 const total = (name: string) => [...(tallies.get(name)?.values() ?? [])].reduce((n, t) => n + t.rows, 0);
 
 describe('rows read', () => {
-  it('a simulated day for 100 members reads under 7,000,000 rows', async () => {
+  it('a simulated day for 100 members reads under 2,500,000 rows', async () => {
     // Members build their plan for the week, then use the site.
     phase = 'setup';
     for (let id = 1; id <= MEMBERS; id += 1) await call(id, '/learn/plan/build', 'POST', {});

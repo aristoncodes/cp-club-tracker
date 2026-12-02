@@ -861,14 +861,16 @@ Route groups: `api/src/coach.ts` (`/admin/coach/*`), `api/src/learn.ts` (`/learn
 
 The limit is 5M rows read a day; the aim is under 1M at 100 members. `api/src/read-budget.test.ts` runs a simulated day on a local D1 seeded with 100 members (15,000 solves, 6,000 problems with topics) and adds up `meta.rows_read` from every statement: all 1,440 cron minutes, the three 5-minute solve lanes with about 600 new solves, 200 member sessions (home screen for all, Learn for a third, feed and profile for a quarter) and 50 admin page loads. Run it with `pnpm --filter api exec vitest run src/read-budget.test.ts`; it prints the 25 biggest queries. Visits are evenly spaced, 4 minutes apart, by default, so nothing the isolate keeps (`memo.ts`) is reused across members: the pessimistic case. `ARRIVAL=bursts` puts them in four bursts of 50 sessions 12 seconds apart. `MEMBERS` and `SESSIONS_PER_MEMBER` change the size (defaults 100 and 2); even visits are then spaced so they fit in 15 hours. Add `--silent=false` to see the totals.
 
-| Reader | Rows/day before | After, even visits | After, bursts |
-|---|---|---|---|
-| Cron (rival check, Codeforces walk, problem of the day, nightly jobs) | 6,212,000 | 656,000 | 656,000 |
-| Ingest (lane lists, handle owner lookup, badges) | 713,000 | 484,000 | 484,000 |
-| Member and admin pages | 16,894,000 | 5,646,000 | 2,965,000 |
-| **Total** | **23,820,000** | **6,786,000** | **4,105,000** |
+| Reader | Before `read-budget-cache`, even | After, even | Before, bursts | After, bursts | Before, 200 × 5 | After, 200 × 5 |
+|---|---|---|---|---|---|---|
+| Cron (rival check, Codeforces walk, problem of the day, nightly jobs) | 654,000 | 583,000 | 654,000 | 583,000 | 1,040,000 | 961,000 |
+| Ingest (lane lists, handle owner lookup, badges) | 484,000 | 474,000 | 484,000 | 474,000 | 742,000 | 731,000 |
+| Member and admin pages | 5,134,000 | 1,143,000 | 2,660,000 | 978,000 | 21,790,000 | 4,072,000 |
+| **Total** | **6,272,000** | **2,200,000** | **3,798,000** | **2,034,000** | **23,572,000** | **5,764,000** |
 
-Not yet under 1M: the member and admin pages still read too much when many members visit (Problems 1.8M, leaderboard 2.0M and the admin pages 1.0M of the even-visit day). The test fails above 7M so it cannot get worse unnoticed.
+The first measurement of all (task 58 and before) was 23.8M at 100 members. "200 × 5" is `MEMBERS=200 SESSIONS_PER_MEMBER=5`, even visits: 1,000 sessions in 15 hours. The test calls the API directly, so the browser and app copies (`Cache-Control: private, max-age`) are not counted; they only cut repeat loads inside a minute.
+
+Not yet under 5M at 200 members × 5 sessions (5.76M). The test fails above 2.5M at its default size so it cannot get worse unnoticed. Biggest readers left at 200 × 5: the home screen's per-member reads (about 600 rows each for the rival card, the tag counts at about 900, the practice tag's today counts at about 740, the streak days at about 300), the ingest lanes' handle list (518k, about 600 rows a run), Learn's rating-ordered page (370k) and the admin students page (about 32,000 a load).
 
 What was costing rows, and the rule that follows:
 - **A row is read for every table row and index entry a statement visits, and for every row a window function, a materialized subquery or a GROUP BY sorter touches.** `ORDER BY` sorting alone is not counted. Look for `COUNT(*) OVER`, `ROW_NUMBER`, `WITH x AS (...)` read twice, and `GROUP BY` over a big window.
@@ -886,7 +888,7 @@ What was costing rows, and the rule that follows:
   - **Admin:** Reports for a range that ended before today are kept until 04:30; the overview is kept 15 minutes (adminWrite clears it); engagement reads `stats_daily`.
   - Not cached: attendance (each read is a member's own few rows or an admin page, not a measurable reader) and the digest, whose "last week" is a rolling `now − 7 days` window rather than whole days. The leaderboard's 60 s stays inside the "about 2 minutes" rule of PRD 11.2.
 - **My plan's benchmark** is saved once a day per target rating (`plan_benchmarks`).
-- **Still the biggest readers:** a Problems page whose order depends on the member's rating (one pass over every problem that has an estimate, about 9,000 rows for 6,000 problems), a leaderboard miss (one index entry per scored solve in the window, about 10,000 for a week of 100 members), the admin pages (about 20,000 a load). The next steps, each needing a design decision: a per-day totals table kept by triggers on `solves` (leaderboard, weekly challenge, rivals), a stored `essential` column on `problems`, and a 15-minute copy of the admin overview.
+- **Still the biggest readers:** see the paragraph under the table. Next candidates: keep the ingest lane's handle list until a handle changes (adminWrite and the handle routes), and serve the home screen's per-member counts from `daily_points` instead of `solves`.
 
 ### Implementation notes
 
