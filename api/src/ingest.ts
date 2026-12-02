@@ -92,6 +92,8 @@ ingestRoutes.post('/contests', async (c) => {
 
 ingestRoutes.post('/solves', async (c) => {
   const solvers = await insertSolves(c.env.DB, await c.req.json<IngestSolve[]>());
+  // A backfill can add scored solves to earlier days, which are otherwise kept as final until 04:30 IST (memo.ts).
+  if (c.req.query('backfill')) await forgetAll(c.env.DB);
   c.executionCtx.waitUntil(checkBadges(c.env, solvers).catch((err) => console.error('Badge check failed:', err)));
   return c.json({ ok: true });
 });

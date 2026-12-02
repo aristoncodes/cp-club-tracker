@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { SETTING_DEFAULTS, effectiveValue, type SettingKey, type SettingRow } from 'shared/settings';
-import { periodStart } from 'shared/time';
+import { pastFinalSince, periodStart } from 'shared/time';
 import { adminWrite } from './admin-write';
 import { seasonBoardQuery } from './admin-jobs';
 import type { AppEnv } from './auth';
+import { remember } from './memo';
 import { pushUsers } from './push';
 import { SETTING_ROWS } from './settings';
 import { adjustmentSum } from './records';
@@ -226,6 +227,13 @@ function reportQueries(db: D1Database, from: number, to: number) {
   ];
 }
 
+// A range that ended before today is final, so its report is kept until PAST_FINAL_MINUTE (memo.ts); the same for every admin.
+async function report(db: D1Database, from: number, to: number) {
+  const now = clock();
+  const read = async () => (await db.batch<Record<string, unknown>>(reportQueries(db, from, to))).map((result) => result.results);
+  return to <= periodStart('day', now) ? remember(db, `report:${from}:${to}`, pastFinalSince(now), now, read) : read();
+}
+
 const reportRange = (c: { req: { query: (key: string) => string | undefined } }) => {
   const now = clock();
   return { from: Number(c.req.query('from')) || periodStart('month', now), to: Number(c.req.query('to')) || now + DAY };
@@ -233,8 +241,8 @@ const reportRange = (c: { req: { query: (key: string) => string | undefined } })
 
 adminEngageRoutes.get('/reports', async (c) => {
   const { from, to } = reportRange(c);
-  const [members, sessions, contests] = await c.env.DB.batch<Record<string, unknown>>(reportQueries(c.env.DB, from, to));
-  const rows = members.results as ReportMember[];
+  const [members, sessions, contests] = await report(c.env.DB, from, to);
+  const rows = members as ReportMember[];
   const batches = [...new Set(rows.map((row) => row.batchYear))].map((batchYear) => {
     const mine = rows.filter((row) => row.batchYear === batchYear);
     return { batchYear, present: mine.reduce((sum, row) => sum + row.present, 0), total: mine.reduce((sum, row) => sum + row.total, 0), members: mine.length };
@@ -242,12 +250,12 @@ adminEngageRoutes.get('/reports', async (c) => {
   return c.json({
     from,
     to,
-    contests: (contests.results[0] as { n: number }).n,
+    contests: (contests[0] as { n: number }).n,
     members: rows,
     top: rows.slice(0, TOP_PERFORMERS),
     batches,
     growth: rows.filter((row) => row.ratingStart !== null && row.ratingEnd !== null).sort((a, b) => b.ratingEnd! - b.ratingStart! - (a.ratingEnd! - a.ratingStart!)).slice(0, TOP_PERFORMERS),
-    sessions: sessions.results,
+    sessions,
   });
 });
 
@@ -259,9 +267,9 @@ const csvField = (value: unknown) => {
 
 adminEngageRoutes.get('/reports.csv', async (c) => {
   const { from, to } = reportRange(c);
-  const [members] = await c.env.DB.batch<ReportMember>(reportQueries(c.env.DB, from, to));
+  const [members] = (await report(c.env.DB, from, to)) as ReportMember[][];
   const header = ['Name', 'Username', 'Joined', 'Attended (weighted)', 'Of (weighted)', 'Solves', 'Points', 'Rating start', 'Rating end'];
-  const lines = members.results.map((m) => [m.name, m.username, m.batchYear, m.present, m.total, m.solves, Math.round(m.points * 10) / 10, m.ratingStart, m.ratingEnd]);
+  const lines = members.map((m) => [m.name, m.username, m.batchYear, m.present, m.total, m.solves, Math.round(m.points * 10) / 10, m.ratingStart, m.ratingEnd]);
   return c.body([header, ...lines].map((row) => row.map(csvField).join(',')).join('\n'), 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="report.csv"' });
 });
 

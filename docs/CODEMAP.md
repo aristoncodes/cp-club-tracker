@@ -27,7 +27,7 @@ Current state and what's left: `PROGRESS.md`.
 | `scoring.ts` | `cfScaleRating` (other judges' user ratings on the CF scale, display only), `problemRp` (daily judges score only with an official rating or CP Ladder estimate), `solvePoints`, `bonusExtras` (the extra for each bonus, biggest only), challenge constants |
 | `judges.ts` | `JUDGES` (name, code, tile, colour, live or daily sync), `normaliseProblemLink`, `mapVjudge`, `HANDLE_ORDER`, `HANDLE_HELP` (how to find and verify each handle, admin check) and `profileUrl`, `LOGGED_JUDGES`, `howFound`, `foundText` |
 | `contests.ts` | `countsForAttendance`, `SPECIAL_CF_ROUNDS` |
-| `time.ts` | IST helpers: `periodStart`, `istDay`, `istDate`, `istDateStart`, `formatIST`, `solveStreak`, `weekStrip`, `heatmapWeeks` |
+| `time.ts` | IST helpers: `periodStart`, `istDay`, `istDate`, `istDateStart`, `formatIST`, `solveStreak`, `weekStrip`, `heatmapWeeks`, `pastFinalSince` (the last 04:30 IST: answers about earlier days made before it are stale) |
 | `groups.ts` | `groupMembers(group, users, now, picked)`: members of a rule or custom group, computed at read time |
 | `batch.ts` | Joining year ↔ year of study; Coach and Alumni (`MEMBER_CHOICES`, `isTracked`) |
 | `reasons.ts` | Absence reasons, `contestResult` |
@@ -54,7 +54,7 @@ Current state and what's left: `PROGRESS.md`.
 | `index.ts` | `/health`, `/app-version`, mounts everything | Exports `fetch` and `scheduled` |
 | `auth.ts` | | `requireUser`, `requireStaff` (coach pages and GET members/attendance for coaches, admin for the rest of `/admin/*`), `USER_COLUMNS`, `Bindings` |
 | `accounts.ts` | `/auth/*` | Username and onboarding rules |
-| `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText` |
+| `routes.ts` | `/me*`, `/contests/*`, `/leaderboard*`, `/challenge`, `/feed`, `/search`, `/users/:id` | `withRanks`, `biggestClimbers`, `duelFeedText`, `weekRanks` (recap); boards are past days plus today (`boardPart`, `periodParts`, `addUp`), `recentCounts` (the practice tag) |
 | `admin.ts` | `/admin/` badges, students (with division and practice tag), `PATCH students/:id/division`, `PATCH students/:id/member`, handles, users, admins, audit | |
 | `standing.ts` | | `recentSolves` (a member's solves in the window, counted only up to the Active threshold), `standing` (division and practice tag for a row; the tag needs `users.club_member`) |
 | `ingest.ts` | `/ingest/*` (secret) | Health report; `/handles` and `/synced` read and write `sync_state`; `/broken` marks a handle the site doesn't know |
@@ -105,7 +105,7 @@ Tests: pure logic sits next to each file as `*.test.ts`. `read-budget.test.ts` s
 | `sync-cpladder.ts` | The coach's public CP Ladder assignments (the list, then each one, via `parseAssignmentList` and `parseAssignment` in `adapters/cpladder.ts`) posted to `/ingest/assignments`; posts the error when it fails. The Worker dispatches it at 06:00 IST and retries hourly until 12:00 |
 | `adapters/cpladder.ts`, `sync-learn.ts` | CP Ladder content: problems.json plus topics, prerequisites and resources parsed from its page data (throws on a changed shape). Writes `web/public/learn/{topics,resources}.json`, posts problems to `/ingest/learn` (changed rows only). Weekly workflow opens a PR for changed JSON. `fixtures/cpladder-snapshot.json` is a full public export (2026-11-28) the parser tests check against |
 | `participation.ts` | Attendance and upsolve data after a contest |
-| `backfill.ts` | 6 months of solves on approval |
+| `backfill.ts` | 6 months of solves on approval; posts to `/ingest/solves?backfill=1`, which clears the shared cache |
 | `verify-handle.ts` | Reads a CodeChef handle's recent wrong answers for verification |
 | `health.ts` | Daily check; failure emails via GitHub; also reads yesterday's D1 rows written from the Cloudflare GraphQL API (`parseRowsWritten` in `lib.ts`) |
 

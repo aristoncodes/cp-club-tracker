@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT } from 'jose';
 import { getPlatformProxy } from 'wrangler';
+import { periodStart } from 'shared/time';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import worker from './index';
 import type { Bindings } from './auth';
@@ -225,4 +226,44 @@ describe('rows read', () => {
     console.log(lines.join('\n'));
     expect(day).toBeLessThan(LIMIT);
   }, 1_800_000);
+  // The boards add up days before today (kept) and today (live); the numbers must equal one query over the whole period, adjustments included.
+  it('the leaderboard and weekly challenge match one query over the whole period', async () => {
+    const at = START + DAY + 12 * 3600;
+    await rawDb.batch([
+      rawDb.prepare(`INSERT INTO point_adjustments (user_id, kind, points, reason, admin_id, at) VALUES (3, 'adjust', 4.5, 'x', ?1, ?2), (4, 'adjust', -2, 'x', ?1, ?3)`).bind(MEMBERS + 1, at - 3600, START + 3600),
+      rawDb.prepare(`INSERT INTO solves (user_id, platform, problem_id, solved_at, rp, points, found) VALUES (5, 'cf', 'today-1', ?1, 1600, 31.4, 'sync'), (6, 'atcoder', 'today-2', ?1, 1400, 12.2, 'sync')`).bind(at - 600),
+    ]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at * 1000);
+    for (const name of ['day', 'week', 'month'] as const) {
+      for (const filter of ['', '&batch=2023', '&platform=cf']) {
+        const response = await worker.fetch(new Request(`https://api.test/api/leaderboard?period=${name}${filter}`, { headers: { Authorization: `Bearer ${tokens.get(1)}` } }), env, ctx);
+        const board = (await response.json()) as { userId: number; points: number; solves: number; hardest: number; rank: number }[];
+        const start = periodStart(name, at);
+        const batch = filter.startsWith('&batch') ? 2023 : null;
+        const platform = filter.startsWith('&platform') ? 'cf' : null;
+        const { results: old } = await rawDb
+          .prepare(
+            `SELECT u.id AS userId, SUM(s.points) + COALESCE((SELECT SUM(adj.points) FROM point_adjustments adj WHERE adj.user_id = u.id AND adj.kind = 'adjust' AND adj.undone_at IS NULL AND adj.at >= ?1), 0) AS points,
+                    COUNT(*) AS solves, MAX(s.rp) AS hardest
+             FROM users u JOIN solves s ON s.user_id = u.id AND s.solved_at >= ?1 AND s.points > 0 AND (?3 IS NULL OR s.platform = ?3)
+             WHERE u.active = 1 AND (?2 IS NULL OR u.batch_year = ?2) GROUP BY u.id ORDER BY points DESC`,
+          )
+          .bind(start, batch, platform)
+          .all<{ userId: number; points: number; solves: number; hardest: number }>();
+        const rounded = old.map((row) => ({ ...row, points: Math.round(row.points * 10) / 10 }));
+        const expected = rounded.map((row) => ({ ...row, rank: rounded.findIndex((r) => r.points === row.points) + 1 }));
+        const byUser = (rows: { userId: number }[]) => [...rows].sort((a, b) => a.userId - b.userId);
+        expect(byUser(board.map(({ userId, points, solves, hardest, rank }) => ({ userId, points, solves, hardest, rank }))), `${name}${filter}`).toEqual(byUser(expected));
+      }
+    }
+    const week = periodStart('week', at);
+    const challenge = await (await worker.fetch(new Request('https://api.test/api/challenge', { headers: { Authorization: `Bearer ${tokens.get(5)}` } }), env, ctx)).json();
+    const row = await rawDb
+      .prepare(`SELECT COUNT(*) AS solved, COUNT(CASE WHEN s.user_id = 5 THEN 1 END) AS mine FROM solves s JOIN users u ON u.id = s.user_id WHERE s.solved_at >= ? AND s.rp >= 1400 AND s.points > 0 AND u.active = 1`)
+      .bind(week)
+      .first<{ solved: number; mine: number }>();
+    expect(challenge).toMatchObject(row!);
+    vi.useRealTimers();
+  }, 300_000);
 });

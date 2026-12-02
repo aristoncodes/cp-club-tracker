@@ -24,5 +24,5 @@ async function fetchHistory(handle: string): Promise<IngestSolve[]> {
 }
 
 const solves = await fetchHistory(handle);
-for (let i = 0; i < solves.length; i += CHUNK) await postIngest('/solves', solves.slice(i, i + CHUNK));
+for (let i = 0; i < solves.length; i += CHUNK) await postIngest('/solves?backfill=1', solves.slice(i, i + CHUNK));
 console.log(`${platform} ${handle}: ${solves.length} accepted submissions sent`);
