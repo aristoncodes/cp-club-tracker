@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { formatIST } from 'shared/time';
 import { contestResult } from 'shared/reasons';
 import { api, type Contest, type PastContest } from '../api';
-import { Button, Card, CellMark, ContestRow, ErrorText, Pill, PlatformCode, Tabs, useLoad, VirtualTag } from '../ui';
+import { Button, Card, CellMark, ContestRow, ErrorText, Pill, PlatformCode, Skeleton, Tabs, useLoad, VirtualTag } from '../ui';
 
 type Virtual = Contest & { counts: number; startedCount: number };
 type View = 'upcoming' | 'past';
@@ -56,6 +56,7 @@ export function Contests() {
           {view === 'upcoming' && (
             <Card>
               <h2 className="display mb-2 text-lg">Coming up</h2>
+              {!upcoming.data && !upcoming.error && <Skeleton />}
               {upcoming.data?.length === 0 && <p className="text-muted">No contests coming up yet. Check back soon.</p>}
               <div className="flex flex-col divide-y divide-line">
                 {upcoming.data?.map((contest) => <ContestRow key={contest.id} contest={contest} />)}
@@ -65,6 +66,7 @@ export function Contests() {
           {view === 'past' && (
             <Card>
               <h2 className="display mb-2 text-lg">Past contests</h2>
+              {!past.data && !past.error && <Skeleton />}
               {rows.length === 0 && past.data && <p className="text-muted">Your results show up here after your first contest.</p>}
               <div className="flex flex-col divide-y divide-line">
                 {rows.map((contest) => (

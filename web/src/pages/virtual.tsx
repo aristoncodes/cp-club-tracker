@@ -4,7 +4,7 @@ import { formatClock } from 'shared/duel';
 import { formatIST } from 'shared/time';
 import type { VirtualCell } from 'shared/virtual';
 import { api, type Contest } from '../api';
-import { Avatar, Card, ErrorText, ProgressBar, useLoad, useMe } from '../ui';
+import { Avatar, Card, ErrorText, ProgressBar, Skeleton, useLoad, useMe } from '../ui';
 
 type Standings = {
   id: number;
@@ -39,6 +39,7 @@ export function Virtuals() {
     <Card>
       <h2 className="display mb-2 text-lg">Club virtuals</h2>
       {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton rows={2} />}
       {data?.length === 0 && <p className="text-muted">No club virtuals yet. Coordinators schedule them here.</p>}
       <div className="flex flex-col gap-1">
         {data?.map((item) => (
@@ -63,7 +64,7 @@ export function VirtualStandings() {
   }, []);
 
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton />;
   const live = data.now >= data.startAt && data.now < data.endAt;
   const started = data.now >= data.startAt;
   return (

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { foundText, JUDGES, judgeName, LOGGED_JUDGES, normaliseProblemLink, type Found } from 'shared/judges';
 import { istDate } from 'shared/time';
 import { api, download } from '../api';
-import { Button, ErrorText, inputClass, RatingChip, useLoad } from '../ui';
+import { Button, ErrorText, inputClass, RatingChip, Skeleton, useLoad } from '../ui';
 
 export type SolvedRow = {
   judge: string;
@@ -117,7 +117,7 @@ export function ProfileSolved({ id }: { id: string }) {
   const [editing, setEditing] = useState<SolvedRow | 'new' | null>(null);
 
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton rows={5} />;
   const { counts, own } = data;
   const first = (data.page - 1) * data.pageSize + 1;
   const empty = data.counts.all === 0;

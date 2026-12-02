@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
-import { Avatar, ErrorText, useLoad, useMe } from '../ui';
+import { Avatar, ErrorText, Skeleton, useLoad, useMe } from '../ui';
 
 export type Recap = {
   week: number;
@@ -41,7 +41,7 @@ export function RecapPage() {
   const { data, error, reload } = useLoad(() => api<Recap>('/recap'), []);
   const [page, setPage] = useState(0);
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton />;
   const dates = `${formatIST(data.week).split(', ')[1].split(' · ')[0]} – ${formatIST(data.week + 6 * DAY).split(', ')[1].split(' · ')[0]}`;
   const headlines = [`Big week, ${me.user.name.split(' ')[0]}.`, 'Your highlights.', 'Around the club.'];
   const roundButton = 'lift flex size-12 cursor-pointer items-center justify-center rounded-full border border-line bg-card font-bold disabled:opacity-30 max-sm:hidden';

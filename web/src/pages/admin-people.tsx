@@ -6,7 +6,7 @@ import { HANDLE_HELP, profileUrl } from 'shared/judges';
 import { formatIST, timeAgo } from 'shared/time';
 import type { Platform } from 'shared/types';
 import { api } from '../api';
-import { Avatar, CellMark, ErrorText, Rating, useLoad, useMe } from '../ui';
+import { Avatar, CellMark, ErrorText, Rating, Skeleton, useLoad, useMe } from '../ui';
 import { AButton, ATable, Chip, fieldClass, Modal, PageHeader, PlatformChip, Segmented, useAct } from './admin-ui';
 
 type AdminUser = { id: number; email: string; name: string; username: string | null; batchYear: number | null; kind: MemberKind; role: string; active: number; cfRating: number | null; division: number; divisionOverride: number | null; practice: PracticeStatus; clubMember: number };
@@ -66,6 +66,7 @@ export function Students() {
         </label>
       </div>
       {(error || act.error) && <ErrorText>{error || act.error}</ErrorText>}
+      {!data && !error && <Skeleton />}
       {data && users.length === 0 && <p className="text-muted">{onlyWaiting ? 'Nothing waiting. Every handle is reviewed ✓' : 'Nobody matches that search.'}</p>}
       {users.map((user) => (
         <section key={user.id} className={`flex flex-col gap-2 rounded-[20px] border border-line bg-card p-5 ${user.active ? '' : 'opacity-55'}`}>
@@ -168,6 +169,7 @@ function MemberDrawer({ member, onClose, onChange }: { member: Member; onClose: 
         <button aria-label="Close details" onClick={onClose} className="flex size-10 cursor-pointer items-center justify-center text-xl">×</button>
       </div>
       {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton rows={4} />}
       {data && (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -253,6 +255,7 @@ export function Members() {
       {(error || act.error) && <ErrorText>{error || act.error}</ErrorText>}
       <div className="flex flex-col items-start gap-4 xl:flex-row">
         <div className="w-full min-w-0 flex-1">
+          {!data && !error && <Skeleton />}
           <ATable>
             <table className="w-full text-left">
               <thead>
@@ -340,6 +343,7 @@ export function AdminsAudit() {
         </section>
         <section className="flex flex-col gap-2 rounded-[20px] border border-line bg-card p-5">
           <h2 className="display text-lg">Admins</h2>
+          {!admins.data && !admins.error && <Skeleton rows={2} />}
           {admins.data?.map((admin) => (
             <div key={admin.id} className="flex flex-wrap items-center gap-2 border-t border-line pt-2 first-of-type:border-0 first-of-type:pt-0">
               <Avatar userId={admin.id} name={admin.name || admin.email} size={30} />

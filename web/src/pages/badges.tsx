@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BADGES, type BadgeId } from 'shared/badges';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
-import { Card, ErrorText, ProgressBar, useLoad } from '../ui';
+import { Card, ErrorText, ProgressBar, Skeleton, useLoad } from '../ui';
 
 const ACCENTS: Record<string, string> = { lime: 'bg-lime', pink: 'bg-pink', sun: 'bg-sun', sky: 'bg-sky' };
 type BadgeRow = { id: BadgeId; goal: number; value: number; earnedAt: number | null };
@@ -50,6 +50,7 @@ export function Badges() {
       <Link to={user ? `/u/${user}` : '/profile'} className="font-bold text-lime hover:underline">← Back to profile</Link>
       <p className="text-muted"><span className="num text-text">{earned}</span> of <span className="num text-text">{BADGES.length}</span> earned{closest ? ` · closest next: ${BADGES.find((b) => b.id === closest.id)!.name}` : ''}</p>
       {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton rows={4} />}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
         {extra.data?.map((badge) => (
           <Card key={badge.id} className="flex flex-col items-start gap-2">

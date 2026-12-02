@@ -180,6 +180,14 @@ export function ErrorText({ children, onRetry }: { children: ReactNode; onRetry?
   );
 }
 
+export function Skeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div role="status" aria-label="Loading" className="flex flex-col gap-2">
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="h-14 rounded-[14px] bg-card-2" />)}
+    </div>
+  );
+}
+
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');

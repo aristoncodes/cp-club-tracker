@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { studyYearLabel } from 'shared/batch';
 import { formatIST, IST_OFFSET } from 'shared/time';
 import { api } from '../api';
-import { Avatar, ErrorText, useLoad } from '../ui';
+import { Avatar, ErrorText, Skeleton, useLoad } from '../ui';
 import { AButton, Chip, fieldClass, istInputToUnix, Modal, PageHeader, Segmented, useAct } from './admin-ui';
 
 const Card = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => <section className={`rounded-[20px] border border-line bg-card p-5 ${className}`}>{children}</section>;
@@ -27,7 +27,7 @@ export function Engagement() {
   const [cell, setCell] = useState<{ tag: string; batchYear: number; percent: number } | null>(null);
   const now = Date.now() / 1000;
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton />;
   const peak = Math.max(1, ...data.weeks.map((w) => w.active));
   const members = Math.max(1, data.kpis.members);
   const rows = batch ? [batch] : data.batches;
@@ -118,6 +118,7 @@ export function Fairness() {
       <PageHeader title="Fairness" line="Nightly checks only flag. Nothing changes until you decide." />
       <div className="flex flex-wrap gap-1.5">{Object.values(RULES).map((rule) => <Chip key={rule}>{rule}</Chip>)}</div>
       {(error || act.error) && <ErrorText>{error || act.error}</ErrorText>}
+      {!data && !error && <Skeleton />}
       {data?.open.length === 0 && <Card><p className="text-muted">No open flags.</p></Card>}
       {data?.open.map((flag) => (
         <section key={flag.id} className={`flex flex-col gap-3 rounded-[20px] border bg-card p-5 ${flag.severity === 'high' ? 'border-pink' : 'border-sun'}`}>
@@ -190,7 +191,7 @@ export function Seasons() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton />;
   const { live, month } = data;
   const progress = live ? ((data.now - live.startAt) / (live.endAt - live.startAt)) * 100 : 0;
 

@@ -3,7 +3,7 @@ import { studyYearLabel } from 'shared/batch';
 import { SETTING_DEFAULTS, type SettingKey } from 'shared/settings';
 import { formatIST, periodStart } from 'shared/time';
 import { api, getSession } from '../api';
-import { ErrorText, useLoad } from '../ui';
+import { ErrorText, Skeleton, useLoad } from '../ui';
 import { AButton, Chip, fieldClass, istInputToUnix, PageHeader, Segmented, Stepper, useAct } from './admin-ui';
 
 const DAY = 86400;
@@ -90,6 +90,7 @@ export function Reports() {
           {(error || csvError) && <ErrorText>{error || csvError}</ErrorText>}
         </section>
       </div>
+      {!data && !error && <Skeleton />}
       {data && (
         <div className="overflow-x-auto">
           <article className="print-sheet mx-auto w-[210mm] min-h-[297mm] bg-white p-[14mm] text-[12px] text-[#16161E]">
@@ -160,7 +161,7 @@ export function Rules() {
   const act = useAct(reload);
   useEffect(() => setSavedAt(0), [Object.keys(draft).length]);
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton />;
   const row = (key: SettingKey) => data.rules.find((r) => r.key === key);
   const stored = (key: SettingKey) => { const r = row(key); return r ? (r.pendingValue ?? r.current) : SETTING_DEFAULTS[key]; };
   const changes = Object.entries(draft).filter(([key, value]) => value !== stored(key as SettingKey));

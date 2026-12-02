@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api, getSession, type Me } from '../api';
-import { Avatar, ErrorText, Logo, useLoad, type ShellContext } from '../ui';
+import { Avatar, ErrorText, Logo, Skeleton, useLoad, type ShellContext } from '../ui';
 
 type Counts = { inbox: number; handles: number; atRisk: number; fairness: number; assignments: number };
 
@@ -121,7 +121,7 @@ export function AdminLayout() {
 
   if (!getSession()) return <Navigate to="/login" replace />;
   if (me.error) return <div className="p-6"><ErrorText onRetry={me.reload}>{me.error}</ErrorText></div>;
-  if (!me.data) return null;
+  if (!me.data) return <div className="p-6"><Skeleton /></div>;
   if (me.data.user.role === 'student') return <Navigate to="/" replace />;
   if (!isAdmin && !COACH_GROUPS.some((group) => group.items.some((item) => pathname === `/admin/${item.to}`))) return <Navigate to={`/admin/${COACH_HOME}`} replace />;
 

@@ -8,7 +8,7 @@ import type { DuelHub } from 'shared/duel';
 import { InviteCard } from './duels';
 import { LadderCard } from './learn';
 import { GoalRing, UpNextCard, upNext, type Goal, type MemberAssignments, type Potd, type Upsolve } from './practice';
-import { Avatar, Banner, Button, Card, ErrorText, inputClass, PinnedAnnouncement, platformLabel, ProgressBar, RatingChip, useLoad, useMe } from '../ui';
+import { Avatar, Banner, Button, Card, ErrorText, inputClass, PinnedAnnouncement, platformLabel, ProgressBar, RatingChip, Skeleton, useLoad, useMe } from '../ui';
 
 type Standing = { userId: number; name: string; username: string | null; rank: number; points: number; solves: number; cfRating: number | null };
 type Profile = { heatmap: { day: number; count: number }[]; today: number };
@@ -207,7 +207,7 @@ export function Home() {
           {showContest && <NextContest contest={next} onChange={contests.reload} />}
           <Card className="flex flex-col gap-2">
             <h2 className="display mb-1 text-lg">Today</h2>
-            {failed ? <ErrorText onRetry={() => loads.forEach((load) => load.error && load.reload())}>{failed.error}</ErrorText> : loading && <div className="h-14 rounded-[14px] bg-card-2" />}
+            {failed ? <ErrorText onRetry={() => loads.forEach((load) => load.error && load.reload())}>{failed.error}</ErrorText> : loading && <Skeleton rows={1} />}
             {problem && (
               <Row mark={problem.solvedAt ? '✓' : 'P'} markClass={problem.solvedAt ? 'bg-lime text-ink' : 'bg-card-2 text-muted'} title={<span className={problem.solvedAt ? 'text-muted line-through' : ''}>{problem.problem.name}</span>} detail="Problem of the day">
                 <RatingChip value={problem.problem.rating} />

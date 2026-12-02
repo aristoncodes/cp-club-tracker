@@ -9,7 +9,7 @@ import { formatIST, heatLevel, istDay, solvesText, timeAgo } from 'shared/time';
 import { contestResult } from 'shared/reasons';
 import { api, type PastContest } from '../api';
 import { ProfileSolved } from './profile-solved';
-import { Avatar, Card, CellMark, ErrorText, platformLabel, PlatformCode, Rating, RatingChip, StandingTags, useLoad, useMe } from '../ui';
+import { Avatar, Card, CellMark, ErrorText, platformLabel, PlatformCode, Rating, RatingChip, Skeleton, StandingTags, useLoad, useMe } from '../ui';
 
 type RatingPoint = { at: number; rating: number; contestId: number; delta: number };
 type UserProfile = {
@@ -247,7 +247,7 @@ export function Profile({ tab = 'overview' }: { tab?: 'overview' | 'solved' }) {
   }, [routeId, profile?.username, tab]);
 
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!profile) return null;
+  if (!profile) return <Skeleton rows={4} />;
   const { stats, attendance, contests } = profile;
   const own = me.user.id === profile.id;
   const base = own ? '/profile' : `/u/${profile.username ?? profile.id}`;

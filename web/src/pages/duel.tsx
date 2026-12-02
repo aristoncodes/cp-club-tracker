@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { duelFinished, duelHeadline, duelLive, duelName, duelOutcome, formatClock, playerStatusText, type DuelDetail, type PlayerStatus } from 'shared/duel';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
-import { Avatar, Button, ErrorText, RatingChip, useLoad, useMe } from '../ui';
+import { Avatar, Button, ErrorText, RatingChip, Skeleton, useLoad, useMe } from '../ui';
 import { InviteCard } from './duels';
 
 const POLL_MS = 5000;
@@ -72,7 +72,7 @@ export function Duel() {
   }, [open]);
 
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!duel) return null;
+  if (!duel) return <Skeleton rows={4} />;
   const now = Math.floor(Date.now() / 1000);
   const challenger = duelName(duel.challengerUsername, duel.challengerName);
   const opponent = duelName(duel.opponentUsername, duel.opponentName);

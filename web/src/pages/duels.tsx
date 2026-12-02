@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { DUEL_CHOICES, DUEL_MINUTES, duelName, duelOutcome, duelRange, formatClock, type Difficulty, type DuelHub, type DuelView } from 'shared/duel';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, Rating, useLoad, useMe } from '../ui';
+import { Avatar, Button, Card, ErrorText, Rating, Skeleton, useLoad, useMe } from '../ui';
 
 type Opponent = { id: number; name: string; username: string | null; cfRating: number | null; duelRating: number };
 
@@ -125,6 +125,7 @@ export function Duels() {
     <div className="flex flex-col gap-5">
       <h1 className="display text-[52px] leading-none tracking-[-0.035em]">Duels</h1>
       {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton rows={4} />}
       {data && (
         <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_380px]">
           <div className="flex min-w-0 flex-col gap-4">

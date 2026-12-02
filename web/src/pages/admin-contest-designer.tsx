@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { PRESETS, SOLVED_BY } from 'shared/designer';
 import type { LearnTopics } from 'shared/learn';
 import { api } from '../api';
-import { ErrorText, useLoad } from '../ui';
+import { ErrorText, Skeleton, useLoad } from '../ui';
 import { AButton, AToggle, ATable, fieldClass, istInputToUnix, PageHeader, Segmented, useAct } from './admin-ui';
 import { staticJson } from './learn';
 
@@ -66,6 +66,7 @@ export function ContestDesigner() {
         <AButton variant="secondary" disabled={act.busy} onClick={() => pick({})}>Shuffle unlocked</AButton>
       </div>
       {act.error && <ErrorText>{act.error}</ErrorText>}
+      {!design && !act.error && !groups.error && <Skeleton rows={4} />}
       {design && (
         <ATable>
           <table className="w-full text-left">

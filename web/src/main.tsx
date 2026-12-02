@@ -33,7 +33,7 @@ import { RecapPage } from './pages/recap';
 import { Settings } from './pages/settings';
 import { Signup } from './pages/signup';
 import { VirtualStandings, Virtuals } from './pages/virtual';
-import { Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type SectionTab, type ShellContext } from './ui';
+import { Button, ErrorText, InboxList, Logo, SectionLayout, Skeleton, useLoad, type SectionTab, type ShellContext } from './ui';
 
 function Shell() {
   const { pathname } = useLocation();
@@ -45,7 +45,7 @@ function Shell() {
 
   if (!getSession()) return <Navigate to="/login" replace />;
   if (error) return <div className="p-6"><ErrorText onRetry={reload}>{error}</ErrorText></div>;
-  if (!me) return null;
+  if (!me) return <div className="mx-auto max-w-[1200px] p-6"><Skeleton /></div>;
   if (me.user.onboardingStep !== 'done') return <Navigate to="/signup" replace />;
 
   return (
@@ -76,7 +76,7 @@ function Announcements() {
   return (
     <div className="flex max-w-[800px] flex-col gap-4">
       <h1 className="display text-[40px] leading-none tracking-[-0.035em] sm:text-[52px]">Announcements</h1>
-      <div className="overflow-hidden rounded-[20px] border border-line bg-card">{data && <InboxList items={data} />}</div>
+      <div className="overflow-hidden rounded-[20px] border border-line bg-card">{data ? <InboxList items={data} /> : <div className="p-3"><Skeleton /></div>}</div>
     </div>
   );
 }

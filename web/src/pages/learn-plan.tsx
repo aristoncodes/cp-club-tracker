@@ -4,7 +4,7 @@ import { ratingLabel, type Confidence } from 'shared/learn';
 import { DAY_NAMES, PER_DAY, previousRank, rankName, RANKS, readyTopics, type GapRow, type PlanKind } from 'shared/plan';
 import { ratingColor } from 'shared/rating-color';
 import { api } from '../api';
-import { Button, Card, ErrorText, useLoad } from '../ui';
+import { Button, Card, ErrorText, Skeleton, useLoad } from '../ui';
 import { useLearn } from './learn';
 
 type Item = { day: number; platform: string; problemId: string; name: string | null; url: string | null; estRating: number | null; confidence: Confidence | null; topicId: string | null; kind: PlanKind; carried: number; done: number };
@@ -181,7 +181,7 @@ export function LearnPlan() {
   }, [plan.data]);
   if (error || plan.error) return <ErrorText onRetry={() => { reload(); plan.reload(); }}>{error || plan.error}</ErrorText>;
   const data = plan.data;
-  if (!content || !mine || !data) return null;
+  if (!content || !mine || !data) return <Skeleton />;
   const categories = new Map(content.categories.map((c) => [c.id, c.title]));
   const topicById = new Map(content.topics.map((t) => [t.id, t]));
   const topicTitle = (id: string) => {

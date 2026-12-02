@@ -8,7 +8,7 @@ import { ratingColor } from 'shared/rating-color';
 import { formatIST } from 'shared/time';
 import { problemLetter } from 'shared/upsolve';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, ProgressBar, RatingChip, Toggle, useLoad, useMe } from '../ui';
+import { Avatar, Button, Card, ErrorText, ProgressBar, RatingChip, Skeleton, Toggle, useLoad, useMe } from '../ui';
 import { ProblemRow, useSaving, type TopicProblem } from './learn';
 
 export type Potd =
@@ -232,7 +232,7 @@ export function Assignments() {
   const { data, error, reload } = useLoad(() => api<MemberAssignments>('/practice/assignments'), []);
   const [picked, setPicked] = useState<number | null>(null);
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton />;
   const now = Math.floor(Date.now() / 1000);
   const current = data.open.find((a) => a.id === picked) ?? data.open[0];
   const others = data.open.filter((a) => a !== current);
@@ -299,7 +299,7 @@ export function Daily() {
     <div className="flex flex-col gap-4">
       {error && <ErrorText>{error}</ErrorText>}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
-        {potd.data && <PotdCard data={potd.data} onChange={potd.reload} large />}
+        {potd.data ? <PotdCard data={potd.data} onChange={potd.reload} large /> : !error && <Skeleton />}
         <aside className="flex flex-col gap-3">
           {potd.data?.problem && (
             <Card className="flex flex-col gap-3">
@@ -492,6 +492,7 @@ export function Upsolves() {
             </Card>
           )}
           {sections.map((id) => <ContestSection key={id} contest={known.find((c) => c.contestId === id)} items={rows.filter((r) => r.contestId === id)} onChange={reload} />)}
+          {!goals.data && !upsolves.data && !goals.error && !upsolves.error && <Skeleton />}
           {goals.data && upsolves.data && sections.length === 0 && <p className="text-muted">No upsolves. Set a goal for the next contest above.</p>}
         </div>
         <aside className="flex flex-col gap-3">
@@ -512,7 +513,7 @@ export function Saved() {
   const [hideSolved, setHideSolved] = useState(false);
   const saving = useSaving();
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!data) return null;
+  if (!data) return <Skeleton />;
   const solved = data.filter((p) => p.solved).length;
   return (
     <div className="flex flex-col gap-4">

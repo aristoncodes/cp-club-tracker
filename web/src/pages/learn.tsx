@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { JUDGES } from 'shared/judges';
 import { LADDERS, ladderSummary, ratingLabel, topicState, type Confidence, type LearnTopic, type LearnTopics, type Resource, type TopicProgress, type TopicState } from 'shared/learn';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, Eyebrow, ProgressBar, Toggle, useLoad } from '../ui';
+import { Avatar, Button, Card, ErrorText, Eyebrow, ProgressBar, Skeleton, Toggle, useLoad } from '../ui';
 
 export type LaddersData = { rating: number | null; ladder: number; progress: TopicProgress };
 export type TopicProblem = { platform: string; problemId: string; name: string; url: string; estRating: number | null; confidence: Confidence | null; stars: number; solved: number; saved: number };
@@ -91,7 +91,7 @@ export function Ladders() {
   const [mustOnly, setMustOnly] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!content || !mine) return null;
+  if (!content || !mine) return <Skeleton />;
   const ladder = n === undefined ? mine.ladder : Math.min(6, Math.max(0, Number(n) || 0));
   const info = LADDERS[ladder];
   const summary = ladderSummary(content.topics, mine.progress, ladder);
@@ -199,7 +199,7 @@ export function Topic() {
   const [planError, setPlanError] = useState('');
   const addToPlan = () => api('/learn/plan/topic', 'POST', { topicId: slug }).then(() => navigate('/learn/plan')).catch((e: Error) => setPlanError(e.message));
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
-  if (!content || !mine) return null;
+  if (!content || !mine) return <Skeleton />;
   const topic = content.topics.find((t) => t.id === slug);
   if (!topic) return <ErrorText>That topic does not exist.</ErrorText>;
   const byId = new Map(content.topics.map((t) => [t.id, t]));
@@ -235,6 +235,7 @@ export function Topic() {
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-bold">2 · Practise</h2>
             {data.error && <ErrorText onRetry={data.reload}>{data.error}</ErrorText>}
+            {!data.data && !data.error && <Skeleton />}
             {data.data && (data.data.problems.length ? <TopicProblems problems={data.data.problems} /> : <Card><p className="text-muted">No problems for this topic yet.</p></Card>)}
             <p className="text-xs text-muted">1900 = official · ~1700 = estimated</p>
           </section>
@@ -252,6 +253,7 @@ export function Topic() {
           </Card>
           <Card>
             <p className="label">In the club</p>
+            {!data.data && !data.error && <Skeleton rows={1} />}
             {data.data && (data.data.finishers.count ? (
               <>
                 <div className="flex -space-x-2">{data.data.finishers.people.map((p) => <Link key={p.id} to={`/u/${p.username ?? p.id}`}><Avatar userId={p.id} name={p.name} size={32} /></Link>)}</div>
