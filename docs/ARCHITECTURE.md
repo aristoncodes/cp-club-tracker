@@ -231,7 +231,7 @@ Saved copies (`KEPT_PAGES` in `api/src/index.ts`): a successful GET of a per-mem
 |---|---|---|---|
 | POST | /auth/google | none | `{ idToken }`. Verified with `jose` against Google's keys (audience = web + Android client ids). Creates the user on first sign-in; role `admin` if the email is in `ADMIN_EMAILS`. Returns `{ token, user }` |
 | GET | /auth/username-available?u= | none | `{ available, error? }`: rules, reserved list and uniqueness |
-| GET | /me | student | User (including `username`, `usernameChangesLeft`, `onboardingStep`, notification preferences), handles with approval state, contests with pending reasons, solve streak |
+| GET | /me | student | User (including `username`, `usernameChangesLeft`, `onboardingStep`, notification preferences), handles with approval state, contests with pending reasons, solve streak. The website reuses the answer across page changes for 60 s and fetches it again after any write |
 | PUT | /me | student | `{ name, batchYear, kind?, username? }`. `kind` is `student` (needs `batchYear`), `coach` or `alumni` (no year). `username` only during onboarding, and it doesn't use up the one change |
 | POST | /me/onboarding | student | Marks onboarding done. Needs a username, a year and Codeforces and CodeChef handles (admins may skip handles) |
 | PATCH | /me/username | student | `{ username }`. 409 if taken, 403 if the one change is used |
