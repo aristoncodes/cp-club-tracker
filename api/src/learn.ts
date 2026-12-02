@@ -68,6 +68,7 @@ learnRoutes.get('/learn/topic/:id', async (c) => {
 });
 
 const PAGE = 30;
+const ANCHOR_STEP = 100;
 const MAX_PAGE = 1000;
 const solvedBy = 'EXISTS (SELECT 1 FROM solves s WHERE s.user_id = ?1 AND s.platform = p.platform AND s.problem_id = p.problem_id)';
 const essential = 'EXISTS (SELECT 1 FROM problem_topics t WHERE t.essential = 1 AND t.platform = p.platform AND t.problem_id = p.problem_id)';
@@ -103,17 +104,19 @@ function problemFilter(q: Record<string, string>, userId: number, assignmentIds:
   if (q.topic) add('EXISTS (SELECT 1 FROM problem_topics t WHERE t.topic_id = # AND t.platform = p.platform AND t.problem_id = p.problem_id)', q.topic);
   if (q.essential) where.push(essential);
   if (q.nobody) where.push('NOT EXISTS (SELECT 1 FROM solves s JOIN users u ON u.id = s.user_id AND u.active = 1 WHERE s.platform = p.platform AND s.problem_id = p.problem_id)');
-  return { where: where.join(' AND '), binds, number, status: q.status, assignment: !!q.assignment };
+  return { where: where.join(' AND '), binds, number, status: q.status, assignment: !!q.assignment, bySolves: !!q.nobody };
 }
 
 type Filter = ReturnType<typeof problemFilter>;
 
-// Which problems match, and in what order, depends on the filters and the sort but not on who asks, so it is kept for a few minutes (see memo.ts)
-// instead of rescanning every problem on every request. A change to the problems clears it.
-const LIST_SECONDS = 300;
+// Which problems match, and in what order, depends on the filters and the sort but not on who asks, so it is kept for a day (see memo.ts)
+// instead of rescanning every problem on every request. A change to `problems` or `problem_topics` clears it. The club sort and the nobody-solved filter
+// depend on solves, so those lists keep only a few minutes.
+const LIST_SECONDS = 86400;
+const SOLVES_LIST_SECONDS = 300;
 
 const problemList = (db: D1Database, filter: Filter, order: string, now: number): Promise<number[]> =>
-  remember(db, `problems:${JSON.stringify([filter.where, filter.binds.slice(2), order])}`, now - LIST_SECONDS, now, async () => {
+  remember(db, `problems:${JSON.stringify([filter.where, filter.binds.slice(2), order])}`, now - (filter.bySolves || order === SORTS.club ? SOLVES_LIST_SECONDS : LIST_SECONDS), now, async () => {
     const { results } = await db.prepare(`SELECT p.rowid AS id FROM problems p WHERE ${filter.where} ORDER BY ${order}`).bind(...filter.binds).all<{ id: number }>();
     return results.map((r) => r.id);
   });
@@ -138,11 +141,14 @@ learnRoutes.get('/learn/problems', async (c) => {
   const db = c.env.DB;
   const now = Math.floor(Date.now() / 1000);
   const assignmentIds = await openAssignmentIds(db, user.id, now);
-  const filter = problemFilter(q, user.id, assignmentIds, forYou(user.cfRating).anchor);
+  const sort = q.sort === 'shuffle' || SORTS[q.sort ?? ''] ? q.sort! : 'foryou';
+  // Only For you and Most important sit closest to the member's rating; rounded to the nearest 100, members near each other share one kept list.
+  const anchor = sort === 'foryou' || sort === 'importance' ? Math.round(forYou(user.cfRating).anchor / ANCHOR_STEP) * ANCHOR_STEP : 0;
+  const filter = problemFilter(q, user.id, assignmentIds, anchor);
   // The seed keeps a shuffle stable from page to page.
   // Both come from the URL as text, so they are clamped to whole numbers SQL can take.
   const seed = Math.abs(Math.floor(filter.number('seed') ?? 1)) % 1_000_000;
-  const order = q.sort === 'shuffle' ? `((p.rowid + ${seed}) * 2654435761) % 4294967296` : (SORTS[q.sort ?? ''] ?? SORTS.foryou);
+  const order = sort === 'shuffle' ? `((p.rowid + ${seed}) * 2654435761) % 4294967296` : SORTS[sort];
   const page = Math.min(MAX_PAGE, Math.max(0, Math.floor(filter.number('page') ?? 0)));
   const matching = await myProblems(db, filter, user.id, assignmentIds, await problemList(db, filter, order, now));
   const shown = matching.slice(page * PAGE, (page + 1) * PAGE);
@@ -177,7 +183,7 @@ learnRoutes.get('/learn/problems', async (c) => {
   });
 });
 
-const TOTALS_SECONDS = 900;
+const TOTALS_SECONDS = 86400;
 
 // The quick picks on Problems: the member's range and the counts behind two of them. The web sets the matching filters itself.
 learnRoutes.get('/learn/picks', async (c) => {

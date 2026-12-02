@@ -156,6 +156,8 @@ ingestRoutes.post('/problemset', async (c) => {
       )
       .bind(body),
   ]);
+  // Problems lists and totals are kept until the problems change (memo.ts).
+  await forgetAll(db);
   return c.json({ ok: true });
 });
 
