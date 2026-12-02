@@ -21,12 +21,12 @@ vi.mock('./cf', () => ({
 
 // Runs on a real local D1 and adds up `meta.rows_read` (what D1 bills) from every statement the code runs, for one simulated day at 100 members:
 // all 1,440 cron minutes, the three 5-minute solve lanes, and each member opening the site a few times.
-const MEMBERS = 100;
+const MEMBERS = Number(process.env.MEMBERS ?? 100);
 const DAY = 86400;
 const IST = 19800;
 // D1's limit is 5,000,000 a day and the aim is 1,000,000 (see ARCHITECTURE.md, D1 read budget). This is today's cost with evenly spaced visits, with a little room, so a regression fails.
 const LIMIT = 7_000_000;
-const SESSIONS_PER_MEMBER = 2;
+const SESSIONS_PER_MEMBER = Number(process.env.SESSIONS_PER_MEMBER ?? 2);
 const PROBLEMS = 6000;
 const SOLVES_PER_MEMBER = 150;
 const LANES = ['cc', 'atcoder', 'leetcode'];
@@ -194,9 +194,9 @@ describe('rows read', () => {
     }
 
     phase = 'views';
-    // Default: members arrive evenly through the day, one session every 4 minutes, so nothing kept for a minute or so is reused. ARRIVAL=bursts: four evening-style bursts of 50 sessions, 12 seconds apart.
+    // Default: members arrive evenly through the day, one session every 4 minutes (closer together when MEMBERS × SESSIONS_PER_MEMBER would not fit in 15 hours), so nothing kept for a minute or so is reused. ARRIVAL=bursts: four evening-style bursts of 50 sessions, 12 seconds apart.
     let arrived = 0;
-    const gap = () => (process.env.ARRIVAL === 'bursts' ? (arrived++ % 50 === 0 ? 3 * 3600_000 : 12_000) : 240_000);
+    const gap = () => (process.env.ARRIVAL === 'bursts' ? (arrived++ % 50 === 0 ? 3 * 3600_000 : 12_000) : Math.min(240_000, (15 * 3600_000) / (MEMBERS * SESSIONS_PER_MEMBER)));
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime((START + 8 * 3600) * 1000);
     // Every session opens the home screen; a third of them go on to Learn, a quarter open the feed or a profile.
