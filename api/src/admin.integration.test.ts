@@ -40,10 +40,13 @@ function wrangler(args: string[]): void {
   execFileSync('pnpm', ['exec', 'wrangler', ...args, '--persist-to', dir], { cwd: process.cwd(), stdio: 'ignore', env: { ...process.env, CI: '1' } });
 }
 
-// A direct write skips the clears the API's own writes make (memo.ts), so the next request first clears the cache through the problemset ingest, which empties all of it.
+// A direct write skips what the API's own writes do: daily_points is emptied before it (so members can be deleted) and rebuilt from solves after, and the next request first clears the cache
+// (memo.ts) through the problemset ingest, which empties all of it.
+const REBUILD_DAILY_POINTS = `INSERT INTO daily_points (user_id, day, platform, points, solves, hardest, challenge)
+  SELECT user_id, (solved_at + 19800) / 86400, platform, SUM(points), COUNT(*), MAX(rp), COUNT(CASE WHEN rp >= 1400 THEN 1 END) FROM solves WHERE points > 0 GROUP BY 1, 2, 3`;
 let stale = false;
 const sql = (command: string) => {
-  wrangler(['d1', 'execute', 'cp-tracker', '--local', '--command', command]);
+  wrangler(['d1', 'execute', 'cp-tracker', '--local', '--command', `DELETE FROM daily_points; ${command.trim().replace(/;$/, '')}; ${REBUILD_DAILY_POINTS}`]);
   stale = true;
 };
 async function fresh(): Promise<void> {
@@ -272,7 +275,7 @@ describe('admin', { timeout: 120_000 }, () => {
       ['PATCH', `/admin/users/${BEN}`, { username: 'benny' }],
       ['PATCH', '/admin/contests/4', { mandatory: true, counts: true }],
       ['POST', '/admin/sessions', { title: 'Graphs', startAt: NOW + DAY, batches: [BATCH] }],
-      ['POST', '/admin/seasons', { name: 'Audit season', startAt: NOW - DAY, endAt: NOW + 30 * DAY }],
+      ['POST', '/admin/seasons', { name: 'Audit season', startAt: TODAY_START - DAY, endAt: NOW + 30 * DAY }],
       ['POST', '/admin/announcements', { title: 'Hi', body: 'There', audience: 'all' }],
     ];
     for (const [method, path, body] of writes) {

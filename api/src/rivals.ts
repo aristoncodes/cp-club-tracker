@@ -6,16 +6,17 @@ import { adjustmentSum } from './records';
 
 export const shouldPushPassed = (wasAhead: boolean, isAhead: boolean, lastPushDay: number | null, today: number) => !wasAhead && isAhead && lastPushDay !== today;
 
+// Points and solves come from daily_points (the week starts at an IST midnight, ?3 is its day).
 function weekStats(db: D1Database, userId: number, week: number): D1PreparedStatement {
   return db
     .prepare(
       `SELECT
-         (SELECT COALESCE(SUM(points), 0) FROM solves WHERE user_id = ?1 AND solved_at >= ?2) + ${adjustmentSum('?1', '?2')} AS points,
-         (SELECT COUNT(*) FROM solves WHERE user_id = ?1 AND solved_at >= ?2 AND points > 0) AS solves,
+         (SELECT COALESCE(SUM(points), 0) FROM daily_points WHERE user_id = ?1 AND day >= ?3) + ${adjustmentSum('?1', '?2')} AS points,
+         (SELECT COALESCE(SUM(solves), 0) FROM daily_points WHERE user_id = ?1 AND day >= ?3) AS solves,
          (SELECT COUNT(*) FROM attendance a JOIN contests c ON c.id = a.contest_id WHERE a.user_id = ?1 AND a.status = 'present' AND c.start_at >= ?2) AS contests,
          (SELECT COUNT(*) FROM duels WHERE winner_id = ?1 AND finished_at >= ?2) AS duels`,
     )
-    .bind(userId, week);
+    .bind(userId, week, istDay(week));
 }
 
 export const rivalRoutes = new Hono<AppEnv>();
@@ -78,12 +79,12 @@ export async function checkRivals(env: Bindings, now: number): Promise<void> {
   const { results } = await db
     .prepare(
       `SELECT u.id, u.rival_ahead AS wasAhead, u.rival_pushed_day AS pushedDay, r.username, r.name,
-         (SELECT COALESCE(SUM(points), 0) FROM solves WHERE user_id = u.id AND solved_at >= ?1) + ${adjustmentSum('u.id', '?1')} AS mine,
-         (SELECT COALESCE(SUM(points), 0) FROM solves WHERE user_id = r.id AND solved_at >= ?1) + ${adjustmentSum('r.id', '?1')} AS theirs
+         ROUND((SELECT COALESCE(SUM(points), 0) FROM daily_points WHERE user_id = u.id AND day >= ?4) + ${adjustmentSum('u.id', '?1')}, 1) AS mine,
+         ROUND((SELECT COALESCE(SUM(points), 0) FROM daily_points WHERE user_id = r.id AND day >= ?4) + ${adjustmentSum('r.id', '?1')}, 1) AS theirs
        FROM users u JOIN users r ON r.id = u.rival_id
        WHERE u.active = 1 AND r.active = 1 AND (?2 = 1 OR u.id IN (SELECT value FROM json_each(?3)) OR u.rival_id IN (SELECT value FROM json_each(?3)))`,
     )
-    .bind(week, everyone ? 1 : 0, who)
+    .bind(week, everyone ? 1 : 0, who, istDay(week))
     .all<{ id: number; wasAhead: number; pushedDay: number | null; username: string | null; name: string; mine: number; theirs: number }>();
   const changed = results.filter((row) => !!row.wasAhead !== row.theirs > row.mine);
   const save = db.prepare('UPDATE users SET rival_ahead = ?, rival_pushed_day = ? WHERE id = ?');

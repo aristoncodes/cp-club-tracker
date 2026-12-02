@@ -39,6 +39,10 @@ const TOPICS = {
   topics: Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, title: `Topic ${i}`, category: `c${i % 8}`, ladder: 1 + (i % 4), seq: i, stars: 3, tag: '', minRating: 0, needs: [] })),
 };
 
+// Seeded solves skip insertSolves, so daily_points is built from them the way migration 0035 does.
+const REBUILD_DAILY_POINTS = `DELETE FROM daily_points; INSERT INTO daily_points (user_id, day, platform, points, solves, hardest, challenge)
+  SELECT user_id, (solved_at + 19800) / 86400, platform, SUM(points), COUNT(*), MAX(rp), COUNT(CASE WHEN rp >= 1400 THEN 1 END) FROM solves WHERE points > 0 GROUP BY 1, 2, 3`;
+
 type Tally = { runs: number; rows: number };
 let phase = 'setup';
 const tallies = new Map<string, Map<string, Tally>>();
@@ -144,6 +148,7 @@ beforeAll(async () => {
          SELECT u.id, 'cf', p.problem_id, ${START} - CAST(CASE WHEN (u.id * 31 + s.n * 17) % 4 = 0 THEN (s.n * 977) % ${7 * DAY} ELSE (s.n * 9973 + u.id * 131) % ${180 * DAY} END AS INTEGER), p.rating, 10 + (p.rating - 800) / 100, 'sync'
          FROM users u JOIN ${seq} s ON s.n < ${SOLVES_PER_MEMBER} JOIN problems p ON p.platform = 'cf' AND p.rowid = 1 + ((u.id * 7919 + s.n * 104729) % 5000) WHERE u.id <= ${MEMBERS}`,
       `INSERT OR IGNORE INTO cf_history (user_id, problem_id) SELECT user_id, problem_id FROM solves`,
+      REBUILD_DAILY_POINTS,
     ]
       .map(one)
       .join('\n'),
@@ -229,10 +234,12 @@ describe('rows read', () => {
   // The boards add up days before today (kept) and today (live); the numbers must equal one query over the whole period, adjustments included.
   it('the leaderboard and weekly challenge match one query over the whole period', async () => {
     const at = START + DAY + 12 * 3600;
-    await rawDb.batch([
-      rawDb.prepare(`INSERT INTO point_adjustments (user_id, kind, points, reason, admin_id, at) VALUES (3, 'adjust', 4.5, 'x', ?1, ?2), (4, 'adjust', -2, 'x', ?1, ?3)`).bind(MEMBERS + 1, at - 3600, START + 3600),
-      rawDb.prepare(`INSERT INTO solves (user_id, platform, problem_id, solved_at, rp, points, found) VALUES (5, 'cf', 'today-1', ?1, 1600, 31.4, 'sync'), (6, 'atcoder', 'today-2', ?1, 1400, 12.2, 'sync')`).bind(at - 600),
-    ]);
+    await rawDb.prepare(`INSERT INTO point_adjustments (user_id, kind, points, reason, admin_id, at) VALUES (3, 'adjust', 4.5, 'x', ?1, ?2), (4, 'adjust', -2, 'x', ?1, ?3)`).bind(MEMBERS + 1, at - 3600, START + 3600).run();
+    // Today's solves go in the way the sync posts them, so insertSolves keeps daily_points (so did the ingest phase's).
+    await ingestRoutes.request('/solves', { method: 'POST', headers: { 'X-Ingest-Secret': 's', 'Content-Type': 'application/json' }, body: JSON.stringify([
+      { platform: 'cf', handle: 'cf5', problemId: '1A', name: 'p', rating: 1600, solvedAt: at - 600, live: false },
+      { platform: 'atcoder', handle: 'atcoder6', problemId: 'abc1A', name: 'p', rating: 1400, solvedAt: at - 600, live: false },
+    ]) }, env, ctx);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(at * 1000);
     for (const name of ['day', 'week', 'month'] as const) {
@@ -257,13 +264,28 @@ describe('rows read', () => {
         expect(byUser(board.map(({ userId, points, solves, hardest, rank }) => ({ userId, points, solves, hardest, rank }))), `${name}${filter}`).toEqual(byUser(expected));
       }
     }
-    const week = periodStart('week', at);
+    const weekStart = periodStart('week', at);
     const challenge = await (await worker.fetch(new Request('https://api.test/api/challenge', { headers: { Authorization: `Bearer ${tokens.get(5)}` } }), env, ctx)).json();
     const row = await rawDb
       .prepare(`SELECT COUNT(*) AS solved, COUNT(CASE WHEN s.user_id = 5 THEN 1 END) AS mine FROM solves s JOIN users u ON u.id = s.user_id WHERE s.solved_at >= ? AND s.rp >= 1400 AND s.points > 0 AND u.active = 1`)
-      .bind(week)
+      .bind(weekStart)
       .first<{ solved: number; mine: number }>();
     expect(challenge).toMatchObject(row!);
+    // Rivals: user 5's rival is user 6 (seeded rival_id = id % MEMBERS + 1).
+    const rival = (await (await worker.fetch(new Request('https://api.test/api/me/rival', { headers: { Authorization: `Bearer ${tokens.get(5)}` } }), env, ctx)).json()) as { me: { points: number; solves: number }; them: { points: number; solves: number } };
+    const week = (user: number) =>
+      rawDb
+        .prepare(
+          `SELECT (SELECT COALESCE(SUM(points), 0) FROM solves WHERE user_id = ?1 AND solved_at >= ?2) + COALESCE((SELECT SUM(points) FROM point_adjustments WHERE user_id = ?1 AND kind = 'adjust' AND undone_at IS NULL AND at >= ?2), 0) AS points,
+                  (SELECT COUNT(*) FROM solves WHERE user_id = ?1 AND solved_at >= ?2 AND points > 0) AS solves`,
+        )
+        .bind(user, periodStart('week', at))
+        .first<{ points: number; solves: number }>();
+    for (const [side, user] of [['me', 5], ['them', 6]] as const) {
+      const old = (await week(user))!;
+      expect(rival[side].points).toBeCloseTo(old.points, 6);
+      expect(rival[side].solves).toBe(old.solves);
+    }
     vi.useRealTimers();
   }, 300_000);
 });

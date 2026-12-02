@@ -406,27 +406,28 @@ type Tough = { userId: number; name: string; username: string | null; platform: 
 // One stretch of a board: each member's scored solves, the adjustments made in it (kept apart, since they count for anyone who solved anywhere in the period), points per year of study and the toughest solves.
 type Part = { sums: Sum[]; adjustments: [number, number][]; years: [number, number][]; toughest: Tough[] };
 
-// Walks the members and adds up their scored solves in [from, to) from the covering index, one read a solve (a GROUP BY over the whole window would also sort it).
-// The years and toughest lists are only for the sidebar (`extras`).
+// Walks the members and adds up their rows of daily_points for the days in [from, to), one read a member-day (a GROUP BY over the whole window would also sort it).
+// `from` and `to` are IST midnights: periods, seasons (they start at midnight) and today. The years and toughest lists are only for the sidebar (`extras`).
 async function boardPart(db: D1Database, from: number, to: number, batch: number | null, platform: string | null, extras: boolean): Promise<Part> {
   if (from >= to) return { sums: [], adjustments: [], years: [], toughest: [] };
+  const [fromDay, toDay] = [istDay(from), istDay(to)];
   const [sums, adjustments, years = { results: [] }, toughest = { results: [] }] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
-        `SELECT u.id AS userId, SUM(s.points) AS points, COUNT(*) AS solves, MAX(s.rp) AS hardest
-         FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND (?4 IS NULL OR s.platform = ?4)
+        `SELECT u.id AS userId, SUM(d.points) AS points, SUM(d.solves) AS solves, MAX(d.hardest) AS hardest
+         FROM users u CROSS JOIN daily_points d ON d.user_id = u.id AND d.day >= ?1 AND d.day < ?2 AND (?4 IS NULL OR d.platform = ?4)
          WHERE u.active = 1 AND (?3 IS NULL OR u.batch_year = ?3) GROUP BY u.id`,
       )
-      .bind(from, to, batch, platform),
+      .bind(fromDay, toDay, batch, platform),
     db.prepare(`SELECT user_id AS userId, SUM(points) AS points FROM point_adjustments WHERE kind = 'adjust' AND undone_at IS NULL AND at >= ? AND at < ? GROUP BY user_id`).bind(from, to),
     ...(extras
       ? [
           db
             .prepare(
-              `SELECT u.batch_year AS batchYear, SUM(s.points) AS points FROM solves s JOIN users u ON u.id = s.user_id
-               WHERE s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND u.active = 1 AND u.batch_year IS NOT NULL AND (?3 IS NULL OR s.platform = ?3) GROUP BY u.batch_year`,
+              `SELECT u.batch_year AS batchYear, SUM(d.points) AS points FROM users u CROSS JOIN daily_points d ON d.user_id = u.id AND d.day >= ?1 AND d.day < ?2 AND (?3 IS NULL OR d.platform = ?3)
+               WHERE u.active = 1 AND u.batch_year IS NOT NULL GROUP BY u.batch_year`,
             )
-            .bind(from, to, platform),
+            .bind(fromDay, toDay, platform),
           db
             .prepare(
               `SELECT s.user_id AS userId, u.name, u.username, s.platform, s.problem_id AS problemId, p.name AS problemName, s.rp, s.solved_at AS solvedAt
@@ -620,15 +621,12 @@ studentRoutes.get('/me/point-notices', async (c) => {
   return c.json(results);
 });
 
-// Qualifying solves per member in [from, to), from the covering index.
+// Qualifying solves (rated CHALLENGE_MIN_RATING or more, counted in daily_points) per member for the days in [from, to); both are IST midnights.
 const challengeCounts = async (db: D1Database, from: number, to: number) =>
   (
     await db
-      .prepare(
-        `SELECT u.id AS userId, COUNT(*) AS n FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND s.rp >= ?3
-         WHERE u.active = 1 GROUP BY u.id`,
-      )
-      .bind(from, to, CHALLENGE_MIN_RATING)
+      .prepare(`SELECT u.id AS userId, SUM(d.challenge) AS n FROM users u CROSS JOIN daily_points d ON d.user_id = u.id AND d.day >= ?1 AND d.day < ?2 WHERE u.active = 1 GROUP BY u.id`)
+      .bind(istDay(from), istDay(to))
       .all<{ userId: number; n: number }>()
   ).results.map((row): [number, number] => [row.userId, row.n]);
 

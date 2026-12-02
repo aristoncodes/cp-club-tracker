@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { SETTING_DEFAULTS, effectiveValue, type SettingKey, type SettingRow } from 'shared/settings';
-import { pastFinalSince, periodStart } from 'shared/time';
+import { istDay, pastFinalSince, periodStart } from 'shared/time';
 import { adminWrite } from './admin-write';
 import { seasonBoardQuery } from './admin-jobs';
 import type { AppEnv } from './auth';
 import { remember } from './memo';
 import { pushUsers } from './push';
 import { SETTING_ROWS } from './settings';
-import { adjustmentSum } from './records';
+import { adjustmentSum, rebuildDailyPoints } from './records';
 
 const DAY = 86400;
 const REASON_MAX = 280;
@@ -104,13 +104,14 @@ adminEngageRoutes.post('/fairness/:id/void', async (c) => {
   const db = c.env.DB;
   const flag = await loadFlag(db, Number(c.req.param('id')));
   if (!flag) return c.json({ error: 'Flag not found' }, 404);
-  const solves = JSON.parse(flag.evidence) as { platform: string; problemId: string; points: number }[];
+  const solves = JSON.parse(flag.evidence) as { at: number; platform: string; problemId: string; points: number }[];
   const total = solves.reduce((sum, solve) => sum + solve.points, 0);
   const voidSolve = db.prepare('UPDATE solves SET voided_points = points, points = 0 WHERE user_id = ? AND platform = ? AND problem_id = ? AND voided_points IS NULL');
   await adminWrite(c, { area: 'fairness', action: 'voided solves', target: String(flag.userId), after: { solves: solves.length, points: total, reason } }, [
     ...solves.map((solve) => voidSolve.bind(flag.userId, solve.platform, solve.problemId)),
     db.prepare(`INSERT INTO point_adjustments (user_id, flag_id, kind, points, solves, reason, admin_id, at) VALUES (?, ?, 'void', ?, ?, ?, ?, unixepoch())`).bind(flag.userId, flag.id, -total, flag.evidence, reason!.trim(), c.get('user').id),
     db.prepare(`UPDATE fairness_flags SET status = 'voided', decided_by = ?, decided_at = unixepoch(), reason = ? WHERE id = ?`).bind(c.get('user').id, reason!.trim(), flag.id),
+    ...[...new Set(solves.map((solve) => istDay(solve.at)))].flatMap((day) => rebuildDailyPoints(db, flag.userId, day)),
   ]);
   notice(c, flag.userId, `${solves.length} solves were removed from the leaderboards. ${reason!.trim()}`);
   return c.json({ ok: true });
@@ -124,12 +125,13 @@ adminEngageRoutes.post('/fairness/adjustments/:id/undo', async (c) => {
     .first<{ id: number; userId: number; flagId: number | null; kind: string; points: number; solves: string | null; undoneAt: number | null }>();
   if (!row) return c.json({ error: 'Not found' }, 404);
   if (row.undoneAt) return c.json({ error: 'Already undone' }, 409);
-  const solves = row.solves ? (JSON.parse(row.solves) as { platform: string; problemId: string }[]) : [];
+  const solves = row.solves ? (JSON.parse(row.solves) as { at: number; platform: string; problemId: string }[]) : [];
   const restore = db.prepare('UPDATE solves SET points = voided_points, voided_points = NULL WHERE user_id = ? AND platform = ? AND problem_id = ? AND voided_points IS NOT NULL');
   await adminWrite(c, { area: 'fairness', action: `undid ${row.kind}`, target: String(row.userId), after: { points: row.points } }, [
     ...solves.map((solve) => restore.bind(row.userId, solve.platform, solve.problemId)),
     db.prepare('UPDATE point_adjustments SET undone_at = unixepoch() WHERE id = ?').bind(row.id),
     db.prepare(`UPDATE fairness_flags SET status = 'open', decided_by = NULL, decided_at = NULL, reason = NULL WHERE id = ?`).bind(row.flagId),
+    ...[...new Set(solves.map((solve) => istDay(solve.at)))].flatMap((day) => rebuildDailyPoints(db, row.userId, day)),
   ]);
   notice(c, row.userId, 'A change to your points was undone.');
   return c.json({ ok: true });
@@ -161,6 +163,8 @@ adminEngageRoutes.post('/seasons', async (c) => {
   const { name, startAt, endAt } = await c.req.json<{ name?: string; startAt?: number; endAt?: number }>();
   if (!name?.trim() || name.length > 80) return c.json({ error: 'A name is required' }, 400);
   if (!Number.isInteger(startAt) || !Number.isInteger(endAt) || endAt! <= startAt!) return c.json({ error: 'Choose valid dates' }, 400);
+  // The season board adds up whole days (daily_points), so a season starts at midnight IST.
+  if (startAt !== periodStart('day', startAt!)) return c.json({ error: 'A season starts at midnight IST' }, 400);
   const db = c.env.DB;
   const clash = await db.prepare('SELECT name FROM seasons WHERE frozen_at IS NULL AND start_at < ? AND end_at > ?').bind(endAt, startAt).first<{ name: string }>();
   if (clash) return c.json({ error: `That overlaps ${clash.name}` }, 409);

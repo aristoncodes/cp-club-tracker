@@ -119,7 +119,7 @@ adminRoutes.delete('/users/:id', async (c) => {
   const target = await db.prepare('SELECT email, name, role FROM users WHERE id = ?').bind(id).first<{ email: string; name: string; role: string }>();
   if (!target) return c.json({ error: 'User not found' }, 404);
   if (target.role === 'admin') return c.json({ error: 'Remove their admin role first' }, 400);
-  const own = ['attendance', 'handles', 'push_tokens', 'solves', 'push_log', 'upsolves', 'cf_history', 'potd_reveals', 'goals', 'badges', 'virtual_results', 'admin_notes', 'at_risk', 'fairness_flags', 'nudges', 'point_adjustments', 'session_checkins', 'deletion_requests', 'group_members', 'announcements'];
+  const own = ['attendance', 'handles', 'push_tokens', 'solves', 'push_log', 'upsolves', 'cf_history', 'potd_reveals', 'goals', 'badges', 'virtual_results', 'admin_notes', 'at_risk', 'fairness_flags', 'nudges', 'point_adjustments', 'session_checkins', 'deletion_requests', 'group_members', 'announcements', 'daily_points'];
   try {
     await adminWrite(c, { area: 'members', action: 'delete account', target: target.email, before: target.name }, [
       ...own.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)),

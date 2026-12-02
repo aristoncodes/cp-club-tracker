@@ -1,5 +1,6 @@
 import { judgeName } from 'shared/judges';
-import { bonusExtras, problemRp, solvePoints } from 'shared/scoring';
+import { bonusExtras, CHALLENGE_MIN_RATING, problemRp, solvePoints } from 'shared/scoring';
+import { IST_OFFSET, istDay } from 'shared/time';
 import type { IngestSolve } from 'shared/types';
 import type { Bindings } from './auth';
 import { assignmentBonuses } from './assignments';
@@ -10,6 +11,38 @@ import { pushUsers, type UserPush } from './push';
 
 const LAST_STUDY_YEAR = 4;
 import { getSettings } from './settings';
+
+const DAY = 86400;
+
+// `daily_points` (migration 0035) holds each member's scored points, solves, hardest rating and challenge solves per IST day and platform. A member's day is rebuilt
+// from `solves` whenever its solves change (insertSolves, a void and its undo), and the 01:02 IST stats job rebuilds yesterday for everyone, so drift can't last.
+export function rebuildDailyPoints(db: D1Database, userId: number, day: number): D1PreparedStatement[] {
+  return [
+    db.prepare('DELETE FROM daily_points WHERE user_id = ? AND day = ?').bind(userId, day),
+    db
+      .prepare(
+        `INSERT INTO daily_points (user_id, day, platform, points, solves, hardest, challenge)
+         SELECT user_id, ?2, platform, SUM(points), COUNT(*), MAX(rp), COUNT(CASE WHEN rp >= ${CHALLENGE_MIN_RATING} THEN 1 END)
+         FROM solves INDEXED BY solves_scored_by_user WHERE user_id = ?1 AND solved_at >= ?3 AND solved_at < ?3 + ${DAY} AND points > 0 GROUP BY platform`,
+      )
+      .bind(userId, day, day * DAY - IST_OFFSET),
+  ];
+}
+
+// Every member's rows for one day, rebuilt in two statements (the nightly job runs it for yesterday).
+export function rebuildDailyPointsDay(db: D1Database, day: number): D1PreparedStatement[] {
+  return [
+    db.prepare('DELETE FROM daily_points WHERE (user_id, day) IN (SELECT id, ?1 FROM users)').bind(day),
+    db
+      .prepare(
+        `INSERT INTO daily_points (user_id, day, platform, points, solves, hardest, challenge)
+         SELECT s.user_id, ?1, s.platform, SUM(s.points), COUNT(*), MAX(s.rp), COUNT(CASE WHEN s.rp >= ${CHALLENGE_MIN_RATING} THEN 1 END)
+         FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?2 AND s.solved_at < ?2 + ${DAY} AND s.points > 0
+         GROUP BY s.user_id, s.platform`,
+      )
+      .bind(day, day * DAY - IST_OFFSET),
+  ];
+}
 
 // Returns who got a new solve, so the caller can check their badges.
 export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promise<number[]> {
@@ -67,6 +100,7 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
   const potd = await potdSolves(db, owned.filter((solve) => !solve.via));
   const assignment = await assignmentBonuses(db, owned, Math.floor(Date.now() / 1000));
   const solvers: (number | null)[] = [];
+  const days: (number | null)[] = [];
   const statements = oldestFirst.flatMap((s) => {
     const owner = byHandle.get(`${s.via ?? s.platform}:${s.handle.toLowerCase()}`);
     if (!owner) return [];
@@ -76,6 +110,7 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
     const first = s.found === 'daily' && owner.historyImportedAt === null;
     if (first) firstSyncs.set(`${owner.userId}:${owner.platform}`, [owner.userId, owner.platform]);
     const scores = s.solvedAt >= owner.approvedAt && !first;
+    days.push(null, scores ? istDay(s.solvedAt) : null, ...(s.platform === 'cf' ? [null] : []), null);
     const chain = scores ? potd.get(`${owner.userId}:${s.platform}:${s.problemId}`) : undefined;
     const base = solvePoints(rp, owner.cfRating, s.live, settings.live_multiplier);
     const extras = bonusExtras(base, {
@@ -94,6 +129,9 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
     statements.push(db.prepare('UPDATE handles SET history_imported_at = unixepoch() WHERE user_id = ? AND platform = ?').bind(userId, platform));
   }
   const results = await db.batch(statements);
+  // Only the days a new scored solve fell on are rebuilt: syncs send solves already stored again, and those change nothing.
+  const changed = new Set(results.flatMap((result, index) => (days[index] !== null && result.meta.changes > 0 ? [`${solvers[index]}:${days[index]}`] : [])));
+  if (changed.size) await db.batch([...changed].flatMap((key) => rebuildDailyPoints(db, ...(key.split(':').map(Number) as [number, number]))));
   return [...new Set(solvers.filter((userId, index): userId is number => userId !== null && results[index].meta.changes > 0))];
 }
 

@@ -655,7 +655,7 @@ Count badges: Overview (open inbox items), Students & handles (handles waiting),
 - Everything is reversible from History.
 
 ### 14.11 Seasons [live]
-- **Season leaderboard:** each season is a separate leaderboard for a date range; all-time points never reset.
+- **Season leaderboard:** each season is a separate leaderboard for a date range; all-time points never reset. A season starts at midnight IST (decided 2026-12-03).
 - **Member of the month:** picked automatically on the 1st (biggest % gain, minimum 10 solves). An admin can override, and announcing it gives a badge.
 - **Season end:** the board freezes, the top 3 get a season badge, and everyone gets a recap.
 
