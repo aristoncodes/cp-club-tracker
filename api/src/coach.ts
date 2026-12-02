@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { GROUP_UPDATES, groupMembers, type GroupKind } from 'shared/groups';
 import { adminWrite } from './admin-write';
 import type { AppEnv } from './auth';
+import { remember } from './memo';
 
 const NAME_MAX = 60;
 const CF_HANDLE = /^[A-Za-z0-9_.-]{3,24}$/;
@@ -9,22 +10,30 @@ const clock = () => Math.floor(Date.now() / 1000);
 
 export type GroupRow = { id: number; name: string; kind: GroupKind; rule: string | null; memberIds: number[]; handles: string[] };
 
+// The rows behind the groups are the same for everyone and read on every Problems and Practice visit, so they are kept (memo.ts). Coach and admin edits and the
+// rating jobs clear them; a member's own profile change (year, kind) shows within GROUP_ROWS_SECONDS.
+const GROUP_ROWS_SECONDS = 600;
+
 // Every group with its members worked out now: rule groups from today's year and rating, custom groups from their picks.
 export async function loadGroups(db: D1Database, now: number): Promise<GroupRow[]> {
-  const [groups, users, picked, handles] = await db.batch<Record<string, any>>([
-    db.prepare('SELECT id, name, kind, rule FROM groups ORDER BY id'),
-    db.prepare(`SELECT id, batch_year AS batchYear, kind, cf_rating AS cfRating FROM users WHERE active = 1 AND name != ''`),
-    db.prepare('SELECT group_id AS groupId, user_id AS userId FROM group_members'),
-    db.prepare('SELECT group_id AS groupId, cf_handle AS handle FROM group_handles ORDER BY cf_handle'),
-  ]);
-  const active = new Set<number>(users.results.map((u) => u.id));
-  return groups.results.map((g) => ({
+  const [groups, users, picked, handles] = await remember(db, 'groups', now - GROUP_ROWS_SECONDS, now, async () =>
+    (
+      await db.batch<Record<string, any>>([
+        db.prepare('SELECT id, name, kind, rule FROM groups ORDER BY id'),
+        db.prepare(`SELECT id, batch_year AS batchYear, kind, cf_rating AS cfRating FROM users WHERE active = 1 AND name != ''`),
+        db.prepare('SELECT group_id AS groupId, user_id AS userId FROM group_members'),
+        db.prepare('SELECT group_id AS groupId, cf_handle AS handle FROM group_handles ORDER BY cf_handle'),
+      ])
+    ).map((result) => result.results),
+  );
+  const active = new Set<number>(users.map((u) => u.id));
+  return groups.map((g) => ({
     id: g.id,
     name: g.name,
     kind: g.kind,
     rule: g.rule,
-    memberIds: groupMembers(g as GroupRow, users.results as any, now, picked.results.filter((p) => p.groupId === g.id && active.has(p.userId)).map((p) => p.userId)),
-    handles: handles.results.filter((h) => h.groupId === g.id).map((h) => h.handle),
+    memberIds: groupMembers(g as GroupRow, users as any, now, picked.filter((p) => p.groupId === g.id && active.has(p.userId)).map((p) => p.userId)),
+    handles: handles.filter((h) => h.groupId === g.id).map((h) => h.handle),
   }));
 }
 

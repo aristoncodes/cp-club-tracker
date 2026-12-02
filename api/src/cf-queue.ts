@@ -3,6 +3,7 @@ import type { Bindings } from './auth';
 import { checkBadges } from './badges';
 import { CfError, fetchContestStatus, fetchRatingHistory, fetchUserInfo, fetchUserStatus } from './cf';
 import { checkNextDuel } from './duels';
+import { forgetAll } from './memo';
 import { insertSolves, reportBrokenHandle } from './records';
 import { nextVirtualRead, recordVirtual } from './virtuals';
 
@@ -33,6 +34,7 @@ async function syncCfHandle(env: Bindings, row: CfHandleRow, now: number): Promi
     if (first) {
       const [info] = await fetchUserInfo([row.handle]);
       await db.prepare('UPDATE users SET cf_rating = ?1 WHERE id = ?2 AND cf_rating IS NOT ?1').bind(info?.rating ?? null, row.userId).run();
+      await forgetAll(db);
     }
     const submissions = await fetchUserStatus(row.handle, first ? FIRST_SYNC_SUBMISSIONS : RECENT_SUBMISSIONS);
     const since = (row.lastSeen ?? 0) - JUDGING_MARGIN;
@@ -133,4 +135,6 @@ export async function refreshRatings(env: Bindings): Promise<void> {
   const update = db.prepare('UPDATE users SET cf_rating = ?1 WHERE id = ?2 AND cf_rating IS NOT ?1');
   const known = results.filter((r) => ratings.has(r.handle.toLowerCase()));
   if (known.length) await db.batch(known.map((r) => update.bind(ratings.get(r.handle.toLowerCase()) ?? null, r.userId)));
+  // Groups and divisions follow the ratings.
+  await forgetAll(db);
 }

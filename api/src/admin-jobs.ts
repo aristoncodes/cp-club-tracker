@@ -1,6 +1,7 @@
 import type { Settings } from 'shared/settings';
 import { IST_OFFSET, istDay, periodStart } from 'shared/time';
 import type { Bindings } from './auth';
+import { forgetAll } from './memo';
 import { carryOver } from './plan';
 import { pushUsers } from './push';
 import { trackedMember } from './records';
@@ -213,6 +214,7 @@ export async function freezeSeasons(env: Bindings, now: number): Promise<void> {
       })),
     );
   }
+  if (results.length) await forgetAll(db);
 }
 
 export async function sendSessionReminders(env: Bindings, now: number): Promise<void> {

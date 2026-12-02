@@ -22,18 +22,19 @@ learnRoutes.get('/learn/content/:file', async (c) => {
 
 // Progress is computed from solves every time, never stored: per topic, essential problems solved and in total.
 export async function topicProgress(db: D1Database, userId: number): Promise<TopicProgress> {
-  // The totals read the essential problems' index alone, and the solved counts start from the member's own solves.
-  const [totals, solved] = await db.batch<{ id: string; n: number }>([
-    db.prepare('SELECT topic_id AS id, COUNT(*) AS n FROM problem_topics WHERE essential = 1 GROUP BY topic_id'),
+  // The totals are the same for everyone and change only with the Learn import, which clears them (memo.ts); the solved counts start from the member's own solves.
+  const [totals, solved] = await Promise.all([
+    remember(db, 'problem-topic-totals', 0, Math.floor(Date.now() / 1000), async () => (await db.prepare('SELECT topic_id AS id, COUNT(*) AS n FROM problem_topics WHERE essential = 1 GROUP BY topic_id').all<{ id: string; n: number }>()).results),
     db
       .prepare(
         `SELECT pt.topic_id AS id, COUNT(*) AS n FROM solves s JOIN problem_topics pt ON pt.platform = s.platform AND pt.problem_id = s.problem_id AND pt.essential = 1
          WHERE s.user_id = ? GROUP BY pt.topic_id`,
       )
-      .bind(userId),
+      .bind(userId)
+      .all<{ id: string; n: number }>(),
   ]);
   const done = new Map(solved.results.map((r) => [r.id, r.n]));
-  return Object.fromEntries(totals.results.map((r) => [r.id, [done.get(r.id) ?? 0, r.n]]));
+  return Object.fromEntries(totals.map((r) => [r.id, [done.get(r.id) ?? 0, r.n]]));
 }
 
 learnRoutes.get('/learn/ladders', async (c) => {

@@ -6,6 +6,7 @@ import { IST_OFFSET, istDay, periodStart, solveStreak, weekStrip } from 'shared/
 import { contestType, defaultKey, goalFor, goalHit, goalLabels, problemLetter, sortByIndex, suggestRaise, TRACKED_TYPES, upsolveItems, upsolveReminderDue, type ContestType } from 'shared/upsolve';
 import { inExamWeek } from './admin-jobs';
 import { requireUser, type AppEnv, type Bindings } from './auth';
+import { forgetAll, remember } from './memo';
 import { pushUsers } from './push';
 import { getSettings } from './settings';
 
@@ -122,6 +123,7 @@ export async function pickPotd(db: D1Database, day: number): Promise<void> {
       return pick.bind(day, division, JSON.stringify(POTD_PLATFORMS), POTD_RANGES[division].min, POTD_RANGES[division].max, JSON.stringify(inDivision), POTD_REPEAT_DAYS);
     }),
   );
+  await forgetAll(db);
 }
 
 export async function pickMissingPotd(db: D1Database, now: number): Promise<void> {
@@ -368,13 +370,19 @@ practiceRoutes.get('/potd', async (c) => {
   if (!handle) return c.json({ problem: null, reason: 'needsHandle' });
   const division = divisionFor(user.cfRating, user.divisionOverride);
   const dayStart = day * DAY - IST_OFFSET;
-  const [picks, solved, reveals, bonusDays] = await db.batch([
-    db
-      .prepare(
-        `SELECT d.division, p.platform, p.problem_id AS problemId, p.name, p.est_rating AS rating, p.url, p.tags FROM potd d
-         JOIN problems p ON p.platform = d.platform AND p.problem_id = d.problem_id WHERE d.day = ?`,
-      )
-      .bind(day),
+  // The day's picks are the same for everyone and change only when pickPotd runs, which clears them (memo.ts).
+  const picks = await remember(db, `potd:${day}`, 0, now, async () =>
+    (
+      await db
+        .prepare(
+          `SELECT d.division, p.platform, p.problem_id AS problemId, p.name, p.est_rating AS rating, p.url, p.tags FROM potd d
+           JOIN problems p ON p.platform = d.platform AND p.problem_id = d.problem_id WHERE d.day = ?`,
+        )
+        .bind(day)
+        .all()
+    ).results,
+  );
+  const [solved, reveals, bonusDays] = await db.batch([
     db
       .prepare(
         `SELECT s.platform, s.problem_id AS problemId, s.solved_at AS solvedAt FROM solves s
@@ -387,7 +395,7 @@ practiceRoutes.get('/potd', async (c) => {
       .bind(user.id, now - POTD_STREAK_DAYS * DAY),
   ]);
   type Pick = { division: Division; platform: string; problemId: string; name: string; rating: number; url: string; tags: string | null };
-  const byDivision = new Map((picks.results as Pick[]).map((pick) => [pick.division, pick]));
+  const byDivision = new Map((picks as Pick[]).map((pick) => [pick.division, pick]));
   const solvedAt = (pick: Pick) => (solved.results as { platform: string; problemId: string; solvedAt: number }[]).find((s) => s.platform === pick.platform && s.problemId === pick.problemId)?.solvedAt ?? null;
   const steps: (Pick & { solvedAt: number | null })[] = [];
   for (const step of potdChain(division)) {

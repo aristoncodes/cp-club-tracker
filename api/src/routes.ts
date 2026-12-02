@@ -273,19 +273,38 @@ studentRoutes.post('/me/push-token', async (c) => {
   return c.json({ ok: true });
 });
 
+const UPCOMING = 10;
+const UPCOMING_KEPT = 20;
+const UPCOMING_SECONDS = 3600;
+
+// The contests and how many members can take part are the same for everyone: kept an hour (contest ingest and admin writes clear them), with spares so contests that
+// start meanwhile just drop off. The member's RSVP and the going count are read live.
 studentRoutes.get('/contests/upcoming', async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT c.id, c.platform, c.name, c.url, c.start_at AS startAt, c.end_at AS endAt, c.kind, c.mandatory, c.source, a.rsvp, a.claimed_at AS claimedAt,
-            (SELECT COUNT(*) FROM attendance x WHERE x.contest_id = c.id AND x.rsvp = 'yes') AS goingCount,
-            (SELECT COUNT(*) FROM users u WHERE u.active = 1 AND ${trackedMember('u')} AND (c.platform = 'other' OR EXISTS (SELECT 1 FROM handles h WHERE h.user_id = u.id AND h.platform = c.platform AND h.approved_at IS NOT NULL))) AS participantCount,
-            (SELECT ${trackedMember('m')} FROM users m WHERE m.id = ?1) AS canRsvp
-     FROM contests c LEFT JOIN attendance a ON a.contest_id = c.id AND a.user_id = ?1
-     WHERE (c.counts = 1 OR c.kind = 'virtual') AND c.start_at > unixepoch()
-     ORDER BY c.start_at LIMIT 10`,
-  )
-    .bind(c.get('user').id)
-    .all();
-  return c.json(results);
+  const db = c.env.DB;
+  const userId = c.get('user').id;
+  const now = Math.floor(Date.now() / 1000);
+  const kept = await remember(db, 'upcoming', now - UPCOMING_SECONDS, now, async () => {
+    const { results } = await db
+      .prepare(
+        `SELECT c.id, c.platform, c.name, c.url, c.start_at AS startAt, c.end_at AS endAt, c.kind, c.mandatory, c.source,
+                (SELECT COUNT(*) FROM users u WHERE u.active = 1 AND ${trackedMember('u')} AND (c.platform = 'other' OR EXISTS (SELECT 1 FROM handles h WHERE h.user_id = u.id AND h.platform = c.platform AND h.approved_at IS NOT NULL))) AS participantCount
+         FROM contests c WHERE (c.counts = 1 OR c.kind = 'virtual') AND c.start_at > ? ORDER BY c.start_at LIMIT ${UPCOMING_KEPT}`,
+      )
+      .bind(now)
+      .all<{ id: number; startAt: number }>();
+    return results;
+  });
+  const contests = kept.filter((contest) => contest.startAt > now).slice(0, UPCOMING);
+  const { results: mine } = await db
+    .prepare(
+      `SELECT j.value AS id, a.rsvp, a.claimed_at AS claimedAt, (SELECT COUNT(*) FROM attendance x WHERE x.contest_id = j.value AND x.rsvp = 'yes') AS goingCount,
+              (SELECT ${trackedMember('m')} FROM users m WHERE m.id = ?1) AS canRsvp
+       FROM json_each(?2) j LEFT JOIN attendance a ON a.contest_id = j.value AND a.user_id = ?1`,
+    )
+    .bind(userId, JSON.stringify(contests.map((contest) => contest.id)))
+    .all<{ id: number; rsvp: string | null; claimedAt: number | null; goingCount: number; canRsvp: number }>();
+  const byId = new Map(mine.map(({ id, ...row }) => [id, row]));
+  return c.json(contests.map((contest) => ({ ...contest, ...byId.get(contest.id) })));
 });
 
 studentRoutes.get('/contests/past', async (c) => {
@@ -373,8 +392,13 @@ async function boardWindow(db: D1Database, period: Period | 'season', now: numbe
   return season ? { start: season.startAt, previousStart: season.startAt } : null;
 }
 
-const currentSeason = (db: D1Database, now: number) =>
-  db.prepare('SELECT id, name, start_at AS startAt, end_at AS endAt FROM seasons WHERE frozen_at IS NULL AND start_at <= ?1 AND end_at > ?1 LIMIT 1').bind(now).first<{ id: number; name: string; startAt: number; endAt: number }>();
+type Season = { id: number; name: string; startAt: number; endAt: number };
+
+// Seasons change only when an admin starts one or the midnight job freezes one, and both clear the kept list.
+const currentSeason = async (db: D1Database, now: number): Promise<Season | null> =>
+  (await remember(db, 'seasons', 0, now, async () => (await db.prepare('SELECT id, name, start_at AS startAt, end_at AS endAt FROM seasons WHERE frozen_at IS NULL ORDER BY start_at').all<Season>()).results)).find(
+    (season) => season.startAt <= now && season.endAt > now,
+  ) ?? null;
 
 // Each query walks the members and adds up their scored solves in the window from the covering index, one read a solve (a GROUP BY over the whole window would also sort it, and count every row twice).
 function leaderboardQueries(db: D1Database, { start, previousStart }: PeriodWindow, batch: number | null, platform: string | null, now: number, activeCap: number) {
