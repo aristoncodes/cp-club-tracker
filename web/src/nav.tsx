@@ -78,6 +78,7 @@ function Search() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState(NOTHING);
+  const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -103,13 +104,14 @@ function Search() {
     const text = query.trim();
     if (!text) {
       setFound(NOTHING);
+      setFailed(false);
       return;
     }
     let current = true;
     const timer = setTimeout(() => {
       Promise.all([api<Found>(`/search?q=${encodeURIComponent(text)}`), staticJson<LearnTopics>('topics').catch(() => null)])
         .then(([found, learn]) => current && setFound({ ...found, topics: (learn?.topics ?? []).filter((t) => t.title.toLowerCase().includes(text.toLowerCase())).slice(0, SEARCH_TOPICS) }))
-        .catch(() => current && setFound(NOTHING));
+        .catch(() => current && (setFailed(true), setFound(NOTHING)));
     }, SEARCH_DELAY_MS);
     return () => {
       current = false;
@@ -154,7 +156,7 @@ function Search() {
         </label>
         {open && query.trim() && (
           <ul className="absolute inset-x-3 z-30 mt-2 overflow-hidden rounded-[20px] border border-line bg-card sm:inset-x-auto sm:right-0 sm:w-72">
-            {!found.people.length && !found.problems.length && !found.topics.length && <li className="p-3 text-muted">Nothing found.</li>}
+            {!found.people.length && !found.problems.length && !found.topics.length && <li className="p-3 text-muted">{failed ? 'Search failed. Try again.' : 'Nothing found.'}</li>}
             {found.topics.map((topic) => (
               <li key={topic.id}>
                 <Link to={`/learn/topic/${topic.id}`} onClick={() => { setQuery(''); close(); }} className="flex min-h-11 items-center gap-2 px-3 hover:bg-card-2">

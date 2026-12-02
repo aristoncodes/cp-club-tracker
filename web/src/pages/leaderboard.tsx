@@ -6,7 +6,7 @@ import { solvePoints } from 'shared/scoring';
 import { formatIST, IST_OFFSET, periodStart, solvesText } from 'shared/time';
 import type { Period } from 'shared/types';
 import { api } from '../api';
-import { Avatar, Card, ErrorText, Eyebrow, initials, Pill, platformLabel, PLATFORMS, ProgressBar, Rating, RatingChip, StandingTags, Tabs, useLoad, useMe } from '../ui';
+import { Avatar, Card, ErrorText, Eyebrow, initials, Pill, platformLabel, PLATFORMS, ProgressBar, Rating, RatingChip, Skeleton, StandingTags, Tabs, useLoad, useMe } from '../ui';
 
 type Season = { name: string; startAt: number; endAt: number };
 type Row = {
@@ -125,7 +125,7 @@ function Sidebar({ extras }: { extras: Extras | null }) {
   }));
   const leader = Math.max(1, ...totals.map((t) => t.points));
   return (
-    <aside className="flex flex-col gap-3">
+    <aside className="flex min-w-0 flex-col gap-3">
       <Card className="flex flex-col gap-3">
         <h2 className="display text-lg">Year vs year</h2>
         {totals.map((total, index) => (
@@ -170,7 +170,7 @@ export function Leaderboard() {
   const [batch, setBatch] = useState(0);
   const [platform, setPlatform] = useState('');
   const query = `period=${period}&platform=${platform}`;
-  const { data: rows, error } = useLoad(() => api<Row[]>(`/leaderboard?${query}&batch=${batch || ''}`), [query, batch]);
+  const { data: rows, error, reload } = useLoad(() => api<Row[]>(`/leaderboard?${query}&batch=${batch || ''}`), [query, batch]);
   const club = useLoad(() => api<Row[]>(`/leaderboard?period=${period}`), [period]);
   const extras = useLoad(() => api<Extras>(`/leaderboard/extras?${query}`), [query]);
   const tabs: typeof TABS = season.data ? [...TABS, { id: 'season', label: 'Season', title: season.data.name, empty: 'No solves this season yet. One problem gets you on the board.' }] : TABS;
@@ -187,7 +187,7 @@ export function Leaderboard() {
           <h2 className="display text-[32px] leading-none tracking-[-0.03em] sm:text-[40px]">{tab.title}</h2>
           <Link to="/leaderboard/feed" className="font-bold text-lime hover:underline sm:hidden">See the feed →</Link>
           <p className="text-muted">
-            {periodLine(period, season.data)} · <span className="num">{list.length}</span> on the board · <span className="num">{totalSolves}</span> {totalSolves === 1 ? 'solve' : 'solves'}
+            {periodLine(period, season.data)}{rows && <> · <span className="num">{list.length}</span> on the board · <span className="num">{totalSolves}</span> {totalSolves === 1 ? 'solve' : 'solves'}</>}
           </p>
         </div>
         <Tabs tabs={tabs} value={period} onChange={setPeriod} />
@@ -204,11 +204,12 @@ export function Leaderboard() {
           {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       {list.length > 0 && <Podium rows={list} />}
       <div className="grid items-start gap-5 min-[900px]:grid-cols-[1fr_320px]">
         <section className="min-w-0 overflow-hidden rounded-[22px] border border-line bg-card">
-          <ChaseBar rows={club.data ?? []} myId={me.user.id} />
+          {club.data && <ChaseBar rows={club.data} myId={me.user.id} />}
+          {!rows && !error && <div className="p-3"><Skeleton rows={5} /></div>}
           {rows?.length === 0 && <p className="px-4 pb-6 text-muted">{tab.empty}</p>}
           {list.length > 3 && (
             <div className="flex flex-col gap-1 px-2 pb-2">

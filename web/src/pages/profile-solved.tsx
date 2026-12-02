@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { foundText, JUDGES, judgeName, LOGGED_JUDGES, normaliseProblemLink, type Found } from 'shared/judges';
 import { istDate } from 'shared/time';
 import { api, download } from '../api';
-import { Button, ErrorText, inputClass, RatingChip, useLoad } from '../ui';
+import { Button, ErrorText, inputClass, RatingChip, Skeleton, useDialog, useLoad } from '../ui';
 
 export type SolvedRow = {
   judge: string;
@@ -57,9 +57,10 @@ function LogProblem({ row, onClose, onSaved }: { row: SolvedRow | null; onClose:
     (row?.loggedId ? api(`/me/logged/${row.loggedId}`, 'PATCH', body) : api('/me/logged', 'POST', body)).then(onSaved).catch((err: Error) => setError(err.message));
   };
   const label = 'flex flex-col gap-1 text-xs font-bold text-muted';
+  const box = useDialog(onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div role="dialog" aria-label="Log a problem" onClick={(e) => e.stopPropagation()} className="flex max-h-full w-[520px] max-w-full flex-col gap-4 overflow-y-auto rounded-[22px] border border-line bg-card p-6">
+      <div ref={box} role="dialog" aria-modal="true" aria-label="Log a problem" onClick={(e) => e.stopPropagation()} className="flex max-h-full w-[520px] max-w-full flex-col gap-4 overflow-y-auto rounded-[22px] border border-line bg-card p-6">
         <div>
           <h2 className="display text-[22px]">{row ? 'Edit problem' : 'Log a problem'}</h2>
           <p className="text-sm text-muted">For problems on sites we don't sync. They stay in your record and don't give points.</p>
@@ -116,8 +117,8 @@ export function ProfileSolved({ id }: { id: string }) {
   const [failed, setFailed] = useState('');
   const [editing, setEditing] = useState<SolvedRow | 'new' | null>(null);
 
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return null;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!data) return <Skeleton rows={5} />;
   const { counts, own } = data;
   const first = (data.page - 1) * data.pageSize + 1;
   const empty = data.counts.all === 0;

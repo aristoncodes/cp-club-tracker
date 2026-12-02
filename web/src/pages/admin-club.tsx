@@ -4,7 +4,7 @@ import { STUDY_YEARS, batchForStudyYear, studyYearLabel } from 'shared/batch';
 import { REASONS } from 'shared/reasons';
 import { formatIST, IST_OFFSET, timeAgo } from 'shared/time';
 import { api } from '../api';
-import { Avatar, CellMark, ErrorText, ProgressBar, useLoad, useMe } from '../ui';
+import { Avatar, CellMark, ErrorText, ProgressBar, Skeleton, useLoad, useMe } from '../ui';
 import { AButton, AToggle, ATable, Chip, fieldClass, istInputToUnix, Modal, PageHeader, PlatformChip, Segmented, unixToIstDate, useAct } from './admin-ui';
 
 const DAY = 86400;
@@ -51,8 +51,8 @@ export function Overview() {
   const act = useAct(reload);
   const [tab, setTab] = useState<'handles' | 'reasons' | 'flags' | 'deletions'>('handles');
   const now = Date.now() / 1000;
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return null;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!data) return <Skeleton />;
   const rate = pct(data.attendance.present, data.attendance.total);
   const inbox = data.inbox;
   return (
@@ -186,8 +186,8 @@ export function AtRisk() {
   const act = useAct(reload);
   const [nudging, setNudging] = useState<{ userId: number; name: string } | 'all' | null>(null);
   const now = Date.now() / 1000;
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return null;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!data) return <Skeleton />;
   const t = data.thresholds;
   const count = (test: (s: Signals) => boolean) => data.members.filter((m) => test(m.signals)).length;
   return (
@@ -367,8 +367,9 @@ export function Attendance() {
           </div>
         }
       />
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
       {data?.examWeek && <p className="rounded-2xl bg-info-tint p-3 font-bold text-info">Exam week: {data.examWeek.name}, until {formatIST(data.examWeek.toAt).split(' · ')[0]}.</p>}
+      {!data && !error && <Skeleton />}
       {data && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <div className="rounded-[20px] bg-lime p-5 text-ink">
@@ -511,7 +512,8 @@ export function ExamWeeks() {
           </div>
         </Card>
         <div className="flex flex-col gap-3">
-          {error && <ErrorText>{error}</ErrorText>}
+          {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+          {!data && !error && <Skeleton rows={2} />}
           {data?.length === 0 && <Card><p className="text-muted">No exam weeks yet.</p></Card>}
           {data?.map((w) => {
             const state = now < w.fromAt ? 'Scheduled' : now > w.toAt ? 'Done' : 'Active';
@@ -561,6 +563,7 @@ export function Contests() {
     <>
       <PageHeader title="Contests" line="Choose what counts for attendance, and what's a must-attend." action={<Segmented label="When" value={tab} onChange={setTab} tabs={[{ id: 'upcoming', label: 'Upcoming' }, { id: 'past', label: 'Past' }]} />} />
       {(error || act.error) && <ErrorText>{error || act.error}</ErrorText>}
+      {!data && !error && <Skeleton />}
       <ATable>
         <table className="w-full text-left">
           <thead><tr className="label border-b border-line"><th className="p-3">Contest</th><th className="p-3">When</th><th className="p-3">{tab === 'upcoming' ? 'RSVP' : 'Attended'}</th><th className="p-3">Counts</th><th className="p-3">★ Mandatory</th></tr></thead>
@@ -574,7 +577,7 @@ export function Contests() {
                 <td className="p-2"><AToggle label={`Mandatory: ${c.name}`} on={!!c.mandatory} onChange={(on) => set(c, { mandatory: on })} /></td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={5} className="p-4 text-muted">Nothing here.</td></tr>}
+            {data && rows.length === 0 && <tr><td colSpan={5} className="p-4 text-muted">Nothing here.</td></tr>}
           </tbody>
         </table>
       </ATable>
@@ -626,6 +629,7 @@ function CheckIn({ session, onClose, onChange }: { session: SessionRow; onClose:
       <input className={fieldClass} placeholder="Search names" aria-label="Search names" value={query} onChange={(e) => setQuery(e.target.value)} />
       {(error || act.error) && <ErrorText>{error || act.error}</ErrorText>}
       <div className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto">
+        {!data && !error && <Skeleton />}
         {rows.map((m) => (
           <button key={m.id} aria-pressed={!!m.checkedInAt} onClick={() => act.run(() => api(`/admin/sessions/${session.id}/checkins/${m.id}`, 'PUT', { here: !m.checkedInAt }))} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-1 text-left hover:bg-card-2">
             <span className={`flex size-[26px] shrink-0 items-center justify-center rounded-[8px] font-bold ${m.checkedInAt ? 'bg-lime text-ink' : 'border-2 border-line'}`}>{m.checkedInAt ? '✓' : ''}</span>
@@ -686,7 +690,8 @@ export function Sessions() {
           </Card>
           <Card className="flex flex-col gap-2">
             <h2 className="display text-lg">Sessions</h2>
-            {error && <ErrorText>{error}</ErrorText>}
+            {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+            {!data && !error && <Skeleton rows={2} />}
             {data?.sessions.length === 0 && <p className="text-muted">None yet.</p>}
             {data?.sessions.map((s) => {
               const [weekday, day] = formatIST(s.startAt).split(' · ')[0].split(', ');

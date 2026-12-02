@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { GroupKind } from 'shared/groups';
 import { api } from '../api';
-import { ErrorText, useLoad } from '../ui';
+import { ErrorText, Skeleton, useLoad } from '../ui';
 import { AButton, ATable, Chip, fieldClass, PageHeader, useAct } from './admin-ui';
 
 type Group = { id: number; name: string; kind: GroupKind; updates: string; members: number; handles: string[]; memberIds?: number[] };
@@ -62,7 +62,8 @@ export function Groups() {
   return (
     <>
       <PageHeader title="Groups" line="Who an assignment or contest is for. Year and ladder groups keep themselves up to date." />
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton />}
       {data && (
         <div className="flex flex-col items-start gap-5 lg:flex-row">
           <div className="w-full min-w-0 flex-1">

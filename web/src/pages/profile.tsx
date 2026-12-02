@@ -9,7 +9,7 @@ import { formatIST, heatLevel, istDay, solvesText, timeAgo } from 'shared/time';
 import { contestResult } from 'shared/reasons';
 import { api, type PastContest } from '../api';
 import { ProfileSolved } from './profile-solved';
-import { Avatar, Card, CellMark, ErrorText, platformLabel, PlatformCode, Rating, RatingChip, StandingTags, useLoad, useMe } from '../ui';
+import { Avatar, Card, CellMark, ErrorText, platformLabel, PlatformCode, Rating, RatingChip, Skeleton, StandingTags, useLoad, useMe } from '../ui';
 
 type RatingPoint = { at: number; rating: number; contestId: number; delta: number };
 type UserProfile = {
@@ -240,14 +240,14 @@ export function Profile({ tab = 'overview' }: { tab?: 'overview' | 'solved' }) {
   const { id: routeId } = useParams();
   const { me, reload: reloadMe } = useMe();
   const id = routeId ?? String(me.user.id);
-  const { data: profile, error } = useLoad(() => api<UserProfile>(`/users/${id}`), [id]);
+  const { data: profile, error, reload } = useLoad(() => api<UserProfile>(`/users/${id}`), [id]);
   // Links pass the id; the address bar and shared links show the username instead.
   useEffect(() => {
     if (routeId && profile?.username && routeId !== profile.username) window.history.replaceState(window.history.state, '', `/u/${profile.username}${tab === 'solved' ? '/solved' : ''}`);
   }, [routeId, profile?.username, tab]);
 
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!profile) return null;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!profile) return <Skeleton rows={4} />;
   const { stats, attendance, contests } = profile;
   const own = me.user.id === profile.id;
   const base = own ? '/profile' : `/u/${profile.username ?? profile.id}`;

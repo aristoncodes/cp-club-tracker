@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BADGES, type BadgeId } from 'shared/badges';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
-import { Card, ErrorText, ProgressBar, useLoad } from '../ui';
+import { Card, ErrorText, ProgressBar, Skeleton, useDialog, useLoad } from '../ui';
 
 const ACCENTS: Record<string, string> = { lime: 'bg-lime', pink: 'bg-pink', sun: 'bg-sun', sky: 'bg-sky' };
 type BadgeRow = { id: BadgeId; goal: number; value: number; earnedAt: number | null };
@@ -24,8 +24,9 @@ const CONFETTI = [
 export function Celebration({ id, onDone }: { id: BadgeId; onDone: () => void }) {
   const badge = BADGES.find((b) => b.id === id)!;
   const next = BADGES.find((b) => b.stat === badge.stat && b.goal > badge.goal);
+  const box = useDialog(onDone);
   return (
-    <div role="dialog" aria-label={`New badge: ${badge.name}`} className="fixed inset-0 z-40 flex items-center justify-center bg-ink/80 p-4">
+    <div ref={box} role="dialog" aria-modal="true" aria-label={`New badge: ${badge.name}`} className="fixed inset-0 z-40 flex items-center justify-center bg-ink/80 p-4">
       <div className="relative flex w-full max-w-[420px] flex-col items-center gap-3 overflow-hidden rounded-[22px] border border-line bg-card p-8 text-center">
         {CONFETTI.map(([place, color], index) => <i key={index} aria-hidden className={`absolute h-3 w-2 ${place} ${color}`} />)}
         <p className="label">New badge</p>
@@ -41,7 +42,7 @@ export function Celebration({ id, onDone }: { id: BadgeId; onDone: () => void })
 export function Badges() {
   const [params] = useSearchParams();
   const user = params.get('user');
-  const { data, error } = useLoad(() => api<BadgeRow[]>(`/badges${user ? `?user=${user}` : ''}`), [user]);
+  const { data, error, reload } = useLoad(() => api<BadgeRow[]>(`/badges${user ? `?user=${user}` : ''}`), [user]);
   const extra = useLoad(() => api<{ id: string; label: string; earnedAt: number }[]>(`/badges/extra${user ? `?user=${user}` : ''}`), [user]);
   const earned = data?.filter((row) => row.earnedAt).length ?? 0;
   const closest = data?.filter((row) => !row.earnedAt && row.value > 0).sort((a, b) => b.value / b.goal - a.value / a.goal)[0];
@@ -49,7 +50,8 @@ export function Badges() {
     <div className="flex flex-col gap-4">
       <Link to={user ? `/u/${user}` : '/profile'} className="font-bold text-lime hover:underline">← Back to profile</Link>
       <p className="text-muted"><span className="num text-text">{earned}</span> of <span className="num text-text">{BADGES.length}</span> earned{closest ? ` · closest next: ${BADGES.find((b) => b.id === closest.id)!.name}` : ''}</p>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton rows={4} />}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
         {extra.data?.map((badge) => (
           <Card key={badge.id} className="flex flex-col items-start gap-2">

@@ -5,7 +5,7 @@ import { LADDERS, type LearnTopics } from 'shared/learn';
 import { theme } from '../theme';
 import { api } from './api';
 import { Stars, type TopicProblem } from './learn-cards';
-import { Pill, RatingChip, SelectPill, Toggle, common } from './ui';
+import { Pill, RatingChip, SelectPill, Skeleton, Toggle, common } from './ui';
 
 type Item = TopicProblem & { topics: string[]; essential: number; assignment: number; club: number };
 type Page = { total: number; pageSize: number; items: Item[] };
@@ -127,7 +127,7 @@ export function Problems({ content, header, initial }: { content: LearnTopics | 
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.page}
       ListHeaderComponent={top}
-      ListEmptyComponent={filters && !error && !loading.current ? <Text style={common.muted}>No problems match these filters.</Text> : undefined}
+      ListEmptyComponent={error ? undefined : !filters || loading.current ? <Skeleton rows={5} /> : <Text style={common.muted}>No problems match these filters.</Text>}
       onEndReached={() => filters && !loading.current && items.length < total && load(Math.floor(items.length / 30), f)}
       onEndReachedThreshold={0.5}
       renderItem={({ item }) => {

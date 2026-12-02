@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatIST } from 'shared/time';
 import { api, type Me } from '../lib/api';
-import { Avatar, common } from '../lib/ui';
+import { Avatar, common, ErrorLine, Skeleton } from '../lib/ui';
 import { theme } from '../theme';
 
 type Recap = {
@@ -54,8 +54,8 @@ export default function RecapScreen() {
     }, []),
   );
 
-  if (error) return <View style={styles.page}><Text style={common.error}>{error}</Text></View>;
-  if (!data) return <View style={styles.page} />;
+  if (error) return <View style={styles.page}><ErrorLine message={error} /></View>;
+  if (!data) return <View style={[styles.page, styles.content]}><Skeleton rows={4} /></View>;
   const headlines = [`Big week, ${name}.`, 'Your highlights.', 'Around the club.'];
   const date = (ts: number) => formatIST(ts).split(', ')[1].split(' · ')[0];
   return (

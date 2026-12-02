@@ -4,7 +4,7 @@ import { formatClock } from 'shared/duel';
 import { formatIST } from 'shared/time';
 import type { VirtualCell } from 'shared/virtual';
 import { api, type Contest } from '../api';
-import { Avatar, Card, ErrorText, ProgressBar, useLoad, useMe } from '../ui';
+import { Avatar, Card, ErrorText, ProgressBar, Skeleton, useLoad, useMe } from '../ui';
 
 type Standings = {
   id: number;
@@ -34,11 +34,12 @@ function Cell({ cell }: { cell?: VirtualCell }) {
 }
 
 export function Virtuals() {
-  const { data, error } = useLoad(() => api<(Contest & { startedCount: number })[]>('/virtuals'), []);
+  const { data, error, reload } = useLoad(() => api<(Contest & { startedCount: number })[]>('/virtuals'), []);
   return (
     <Card>
       <h2 className="display mb-2 text-lg">Club virtuals</h2>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton rows={2} />}
       {data?.length === 0 && <p className="text-muted">No club virtuals yet. Coordinators schedule them here.</p>}
       <div className="flex flex-col gap-1">
         {data?.map((item) => (
@@ -62,8 +63,8 @@ export function VirtualStandings() {
     return () => clearInterval(timer);
   }, []);
 
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return null;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!data) return <Skeleton />;
   const live = data.now >= data.startAt && data.now < data.endAt;
   const started = data.now >= data.startAt;
   return (

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { PRESETS, SOLVED_BY } from 'shared/designer';
 import type { LearnTopics } from 'shared/learn';
 import { api } from '../api';
-import { ErrorText, useLoad } from '../ui';
+import { ErrorText, Skeleton, useLoad } from '../ui';
 import { AButton, AToggle, ATable, fieldClass, istInputToUnix, PageHeader, Segmented, useAct } from './admin-ui';
 import { staticJson } from './learn';
 
@@ -50,7 +50,7 @@ export function ContestDesigner() {
   return (
     <>
       <PageHeader title="Contest designer" line="A fair contest for a group in under a minute. Lock what you like, shuffle the rest." />
-      {(groups.error || topics.error) && <ErrorText>{groups.error || topics.error}</ErrorText>}
+      {(groups.error || topics.error) && <ErrorText onRetry={() => { groups.reload(); topics.reload(); }}>{groups.error || topics.error}</ErrorText>}
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="Preset" value={preset} onChange={(id) => restart({ preset: id })} tabs={Object.keys(PRESETS).map((id) => ({ id, label: id }))} />
         <label className="flex items-center gap-2">
@@ -66,6 +66,7 @@ export function ContestDesigner() {
         <AButton variant="secondary" disabled={act.busy} onClick={() => pick({})}>Shuffle unlocked</AButton>
       </div>
       {act.error && <ErrorText>{act.error}</ErrorText>}
+      {!design && !act.error && !groups.error && <Skeleton rows={4} />}
       {design && (
         <ATable>
           <table className="w-full text-left">

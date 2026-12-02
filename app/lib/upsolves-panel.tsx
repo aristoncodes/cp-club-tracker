@@ -5,7 +5,7 @@ import { problemLetter } from 'shared/upsolve';
 import { formatIST } from 'shared/time';
 import { theme } from '../theme';
 import { api, type Upsolve, type UpsolveContest, type UpsolveGoals } from './api';
-import { Button, common, RatingChip } from './ui';
+import { Button, common, ErrorLine, RatingChip, Skeleton } from './ui';
 
 const STATUS = {
   hit: { text: () => 'Goal hit', background: theme.limeTint, color: theme.lime },
@@ -56,7 +56,7 @@ export function UpsolvesPanel() {
     }
   }
 
-  if (!goals) return error ? <Text style={common.error}>{error}</Text> : null;
+  if (!goals) return error ? <ErrorLine message={error} onRetry={load} /> : <Skeleton rows={3} />;
   const { next, contests, record, defaults } = goals;
   const ids = [...new Set([...contests.map((c) => c.contestId), ...rows.map((r) => r.contestId)])];
   const sections = ids.filter((id) => rows.some((r) => r.contestId === id) || contests.find((c) => c.contestId === id)?.past.length);

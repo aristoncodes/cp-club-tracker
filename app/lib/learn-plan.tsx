@@ -5,11 +5,12 @@ import Svg, { Circle } from 'react-native-svg';
 import { ratingLabel, type Confidence, type LearnTopics } from 'shared/learn';
 import { DAY_NAMES, PER_DAY, previousRank, rankName, RANKS, readyTopics, type GapRow, type PlanKind } from 'shared/plan';
 import { ratingColor } from 'shared/rating-color';
+import { formatIST } from 'shared/time';
 import { theme } from '../theme';
 import { api } from './api';
 import type { LaddersData } from './learn-cards';
 import type { Filters } from './learn-problems';
-import { Button, Pill, ProgressBar, SelectPill, common } from './ui';
+import { Button, common, ErrorLine, Pill, ProgressBar, SelectPill, Skeleton } from './ui';
 
 type Item = { day: number; platform: string; problemId: string; name: string | null; url: string | null; estRating: number | null; confidence: Confidence | null; topicId: string | null; kind: PlanKind; carried: number; done: number };
 type Day = {
@@ -35,7 +36,6 @@ type PlanData = {
 type Choice = { perDay: number; restDay: number; target: number };
 
 const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const IST = 19800;
 const GAP_COLOUR = { pink: theme.pink, sun: theme.sun, lime: theme.lime };
 const TAGS = {
   gap: { label: 'GAP', tone: 'pink' },
@@ -44,8 +44,8 @@ const TAGS = {
   rest: { label: 'CATCH-UP', tone: 'muted' },
 } as const;
 
-const shortDate = (ts: number) => new Date((ts + IST) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const clock = (ts: number) => new Date((ts + IST) * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+const shortDate = (ts: number) => formatIST(ts).split(', ')[1].split(' · ')[0];
+const clock = (ts: number) => formatIST(ts).split(' · ')[1];
 
 function Ring({ done, planned }: { done: number; planned: number }) {
   const radius = 32;
@@ -117,7 +117,7 @@ function DayCard({ day, data, topicTitle }: { day: Day; data: PlanData; topicTit
     <View style={[styles.day, today && styles.today, past && styles.past]}>
       <View style={[styles.tile, today && { backgroundColor: theme.violet }]}>
         <Text style={[styles.tileDay, today && { color: theme.white }]}>{DAY_NAMES[day.day].toUpperCase()}</Text>
-        <Text style={[styles.tileDate, today && { color: theme.white }]}>{new Date((day.startAt + IST) * 1000).getUTCDate()}</Text>
+        <Text style={[styles.tileDate, today && { color: theme.white }]}>{shortDate(day.startAt).split(' ')[0]}</Text>
       </View>
       <View style={styles.grow}>
         <View style={common.between}>
@@ -183,7 +183,7 @@ export function MyPlan({ content, mine, onPractise }: { content: LearnTopics | n
       })
       .catch((e: Error) => setProblem(e.message));
   }, []));
-  if (!data || !content || !mine) return problem ? <Text style={common.error}>{problem}</Text> : null;
+  if (!data || !content || !mine) return problem ? <ErrorLine message={problem} /> : <Skeleton rows={4} />;
   const categories = new Map(content.categories.map((c) => [c.id, c.title]));
   const topicById = new Map(content.topics.map((t) => [t.id, t]));
   const topicTitle = (id: string) => {

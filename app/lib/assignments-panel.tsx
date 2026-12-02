@@ -5,7 +5,7 @@ import { dueLine, nextProblem, syncedLine } from 'shared/assignments';
 import { JUDGES, judgeName } from 'shared/judges';
 import { theme } from '../theme';
 import { api } from './api';
-import { common, openLink, ProgressBar, RatingChip } from './ui';
+import { common, ErrorLine, openLink, ProgressBar, RatingChip, Skeleton } from './ui';
 
 export type AssignmentProblem = { platform: string; problemId: string; name: string; url: string | null; rating: number | string | null; manual: boolean; done: boolean; bonusEarned: number };
 export type MemberAssignment = { id: number; title: string; group: string; dueAt: number | null; bonus: number; done: number; total: number; finished: number; members: number; problems: AssignmentProblem[] };
@@ -63,8 +63,8 @@ export function AssignmentsPanel() {
       api<MemberAssignments>('/practice/assignments').then(setData).catch((err: Error) => setError(err.message));
     }, []),
   );
-  if (error) return <Text style={common.error}>{error}</Text>;
-  if (!data) return null;
+  if (error) return <ErrorLine message={error} />;
+  if (!data) return <Skeleton rows={3} />;
   const now = Math.floor(Date.now() / 1000);
   const current = data.open.find((a) => a.id === picked) ?? data.open[0];
   const others = data.open.filter((a) => a !== current);

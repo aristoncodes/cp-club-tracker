@@ -4,7 +4,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fro
 import { isTracked, MEMBER_CHOICES, memberChoice, memberFromChoice } from 'shared/batch';
 import { HANDLE_HELP, HANDLE_ORDER, JUDGES } from 'shared/judges';
 import { api, clearSession, type Me } from '../lib/api';
-import { Button, common, HandleHelp, Pill, platformColor, PLATFORM_NAMES, ScreenHeader, Toggle } from '../lib/ui';
+import { Button, common, ErrorLine, HandleHelp, Pill, platformColor, PLATFORM_NAMES, ScreenHeader, Skeleton, Toggle } from '../lib/ui';
 import { theme } from '../theme';
 
 const PLATFORMS = HANDLE_ORDER.map((id) => ({ id, required: id === 'cf' || id === 'cc', code: JUDGES[id].tile, coordinator: Boolean(HANDLE_HELP[id].adminCheck) }));
@@ -240,7 +240,7 @@ export default function Settings() {
     }, [load]),
   );
 
-  if (!me) return error ? <Text style={[common.error, styles.page]}>{error}</Text> : null;
+  if (!me) return <View style={styles.page}><ScreenHeader title="Settings" />{error ? <ErrorLine message={error} /> : <Skeleton rows={4} />}</View>;
 
   async function run(work: () => Promise<void>) {
     setError('');

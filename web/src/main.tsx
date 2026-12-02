@@ -33,7 +33,7 @@ import { RecapPage } from './pages/recap';
 import { Settings } from './pages/settings';
 import { Signup } from './pages/signup';
 import { VirtualStandings, Virtuals } from './pages/virtual';
-import { Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type SectionTab, type ShellContext } from './ui';
+import { Button, ErrorText, InboxList, Logo, SectionLayout, Skeleton, useLoad, type SectionTab, type ShellContext } from './ui';
 
 function Shell() {
   const { pathname } = useLocation();
@@ -44,8 +44,8 @@ function Shell() {
   };
 
   if (!getSession()) return <Navigate to="/login" replace />;
-  if (error) return <div className="p-6"><ErrorText>{error}</ErrorText></div>;
-  if (!me) return null;
+  if (error) return <div className="p-6"><ErrorText onRetry={reload}>{error}</ErrorText></div>;
+  if (!me) return <div className="mx-auto max-w-[1200px] p-6"><Skeleton /></div>;
   if (me.user.onboardingStep !== 'done') return <Navigate to="/signup" replace />;
 
   return (
@@ -67,16 +67,16 @@ function Shell() {
 }
 
 function Announcements() {
-  const { data, error } = useLoad(async () => {
+  const { data, error, reload } = useLoad(async () => {
     const inbox = await api<{ items: Announcement[] }>('/announcements');
     await api('/announcements/seen', 'POST');
     return inbox.items;
   }, []);
-  if (error) return <ErrorText>{error}</ErrorText>;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   return (
     <div className="flex max-w-[800px] flex-col gap-4">
       <h1 className="display text-[40px] leading-none tracking-[-0.035em] sm:text-[52px]">Announcements</h1>
-      <div className="overflow-hidden rounded-[20px] border border-line bg-card">{data && <InboxList items={data} />}</div>
+      <div className="overflow-hidden rounded-[20px] border border-line bg-card">{data ? <InboxList items={data} /> : <div className="p-3"><Skeleton /></div>}</div>
     </div>
   );
 }
@@ -93,7 +93,7 @@ function NotFound() {
 }
 
 const LEARN_TABS: SectionTab[] = [
-  { to: '/learn', label: 'Ladders', end: true },
+  { to: '/learn', label: 'Ladders', end: true, also: '/learn/ladder' },
   { to: '/learn/problems', label: 'Problems' },
   { to: '/learn/plan', label: 'My plan' },
 ];

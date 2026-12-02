@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
-import { Card, ErrorText, useLoad } from '../ui';
+import { Card, ErrorText, Skeleton, useLoad } from '../ui';
 import { AButton, AToggle, ATable, fieldClass, Modal, PageHeader, unixToIstDate, useAct } from './admin-ui';
 
 const CPLADDER = 'https://cpladder.vercel.app/assignments';
@@ -148,7 +148,8 @@ export function CoachAssignments() {
   return (
     <>
       <PageHeader title="Assignments" line="Your coach sets them on CP Ladder. OOPS.Grind copies them here every morning and handles the reminders." action={link} />
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+      {!data && !error && <Skeleton />}
       {data && (
         <div className="flex flex-col gap-4">
           <SyncStrip data={{ ...data.sync, now: data.now }} onSynced={reload} />
@@ -217,8 +218,8 @@ function NudgeButton({ id, nudge, onDone }: { id: number; nudge: Progress['nudge
 export function CoachProgress() {
   const { id } = useParams();
   const { data, error, reload } = useLoad(() => api<Progress>(`/admin/coach/assignments/${id}`), [id]);
-  if (error) return <><Link to="/admin/coach/assignments" className="font-bold text-lime hover:underline">← Assignments</Link><ErrorText>{error}</ErrorText></>;
-  if (!data) return null;
+  if (error) return <><Link to="/admin/coach/assignments" className="font-bold text-lime hover:underline">← Assignments</Link><ErrorText onRetry={reload}>{error}</ErrorText></>;
+  if (!data) return <Skeleton />;
   const synced = data.syncedAt ? `, synced ${formatIST(data.syncedAt).split(' · ')[1]}` : '';
   return (
     <>

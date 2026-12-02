@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api, getSession, type Me } from '../api';
-import { Avatar, ErrorText, Logo, useLoad, type ShellContext } from '../ui';
+import { Avatar, ErrorText, Logo, Skeleton, useLoad, type ShellContext } from '../ui';
 
 type Counts = { inbox: number; handles: number; atRisk: number; fairness: number; assignments: number };
 
@@ -106,7 +106,7 @@ export function AdminLayout() {
   const me = useLoad(() => api<Me>('/me'), []);
   const isAdmin = me.data?.user.role === 'admin';
   const counts = useLoad(async () => {
-    if (!me.data) return null;
+    if (!me.data || me.data.user.role === 'student') return null;
     const [badges, assignments] = await Promise.all([isAdmin ? api<Omit<Counts, 'assignments'>>('/admin/badges') : null, api<{ assignments: number }>('/admin/coach/assignments/count')]);
     return { inbox: 0, handles: 0, atRisk: 0, fairness: 0, ...badges, ...assignments };
   }, [pathname, me.data?.user.role]);
@@ -120,8 +120,8 @@ export function AdminLayout() {
   }, [open]);
 
   if (!getSession()) return <Navigate to="/login" replace />;
-  if (me.error) return <div className="p-6"><ErrorText>{me.error}</ErrorText></div>;
-  if (!me.data) return null;
+  if (me.error) return <div className="p-6"><ErrorText onRetry={me.reload}>{me.error}</ErrorText></div>;
+  if (!me.data) return <div className="p-6"><Skeleton /></div>;
   if (me.data.user.role === 'student') return <Navigate to="/" replace />;
   if (!isAdmin && !COACH_GROUPS.some((group) => group.items.some((item) => pathname === `/admin/${item.to}`))) return <Navigate to={`/admin/${COACH_HOME}`} replace />;
 

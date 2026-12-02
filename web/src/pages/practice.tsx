@@ -8,7 +8,7 @@ import { ratingColor } from 'shared/rating-color';
 import { formatIST } from 'shared/time';
 import { problemLetter } from 'shared/upsolve';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, ProgressBar, RatingChip, Toggle, useLoad, useMe } from '../ui';
+import { Avatar, Button, Card, ErrorText, ProgressBar, RatingChip, Skeleton, Toggle, useDialog, useLoad, useMe } from '../ui';
 import { ProblemRow, useSaving, type TopicProblem } from './learn';
 
 export type Potd =
@@ -55,6 +55,20 @@ function timeLeft(until: number): string {
   return `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m`;
 }
 
+function RevealConfirm({ multiplier, error, onKeep, onReveal }: { multiplier: number; error: string; onKeep: () => void; onReveal: () => void }) {
+  const box = useDialog(onKeep);
+  return (
+    <div ref={box} role="dialog" aria-modal="true" aria-label="Reveal tags" className="flex flex-col gap-2 rounded-2xl bg-ink p-4 text-text">
+      <p className="font-bold">Reveal tags? You'll get normal points instead of {multiplier}×.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={onKeep}>Keep hidden</Button>
+        <Button variant="secondary" onClick={onReveal}>Reveal</Button>
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
+  );
+}
+
 export function PotdCard({ data, onChange, large }: { data: Potd; onChange: () => void; large?: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
@@ -97,14 +111,7 @@ export function PotdCard({ data, onChange, large }: { data: Potd; onChange: () =
       ) : !confirming ? (
         <button onClick={() => setConfirming(true)} className="min-h-11 cursor-pointer self-start rounded-full border-2 border-dashed border-ink px-4 text-xs font-bold">Reveal tags · {data.multiplier}× → {data.multiplierRevealed}×</button>
       ) : (
-        <div role="dialog" aria-label="Reveal tags" className="flex flex-col gap-2 rounded-2xl bg-ink p-4 text-text">
-          <p className="font-bold">Reveal tags? You'll get normal points instead of {data.multiplier}×.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setConfirming(false)}>Keep hidden</Button>
-            <Button variant="secondary" onClick={reveal}>Reveal</Button>
-          </div>
-          {error && <ErrorText>{error}</ErrorText>}
-        </div>
+        <RevealConfirm multiplier={data.multiplier} error={error} onKeep={() => setConfirming(false)} onReveal={reveal} />
       )}
       <div className="flex flex-wrap items-center gap-3">
         <a href={problem.url} target="_blank" rel="noreferrer" className="lift inline-flex h-11 items-center rounded-full bg-ink px-5 font-extrabold text-lime">{large ? `Open on ${judgeName(problem.platform)}` : 'Solve it'}</a>
@@ -229,10 +236,10 @@ function AssignmentProblemRow({ problem, bonus }: { problem: AssignmentProblem; 
 }
 
 export function Assignments() {
-  const { data, error } = useLoad(() => api<MemberAssignments>('/practice/assignments'), []);
+  const { data, error, reload } = useLoad(() => api<MemberAssignments>('/practice/assignments'), []);
   const [picked, setPicked] = useState<number | null>(null);
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return null;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!data) return <Skeleton />;
   const now = Math.floor(Date.now() / 1000);
   const current = data.open.find((a) => a.id === picked) ?? data.open[0];
   const others = data.open.filter((a) => a !== current);
@@ -299,7 +306,7 @@ export function Daily() {
     <div className="flex flex-col gap-4">
       {error && <ErrorText>{error}</ErrorText>}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
-        {potd.data && <PotdCard data={potd.data} onChange={potd.reload} large />}
+        {potd.data ? <PotdCard data={potd.data} onChange={potd.reload} large /> : !error && <Skeleton />}
         <aside className="flex flex-col gap-3">
           {potd.data?.problem && (
             <Card className="flex flex-col gap-3">
@@ -480,7 +487,7 @@ export function Upsolves() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted">Set your goal for each contest. Whatever you miss inside it waits here.</p>
-      {(goals.error || upsolves.error) && <ErrorText>{goals.error || upsolves.error}</ErrorText>}
+      {(goals.error || upsolves.error) && <ErrorText onRetry={() => { goals.reload(); upsolves.reload(); }}>{goals.error || upsolves.error}</ErrorText>}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           {goals.data?.next && (
@@ -492,6 +499,7 @@ export function Upsolves() {
             </Card>
           )}
           {sections.map((id) => <ContestSection key={id} contest={known.find((c) => c.contestId === id)} items={rows.filter((r) => r.contestId === id)} onChange={reload} />)}
+          {!goals.data && !upsolves.data && !goals.error && !upsolves.error && <Skeleton />}
           {goals.data && upsolves.data && sections.length === 0 && <p className="text-muted">No upsolves. Set a goal for the next contest above.</p>}
         </div>
         <aside className="flex flex-col gap-3">
@@ -508,18 +516,18 @@ export function Upsolves() {
 }
 
 export function Saved() {
-  const { data, error } = useLoad(() => api<TopicProblem[]>('/me/bookmarks'), []);
+  const { data, error, reload } = useLoad(() => api<TopicProblem[]>('/me/bookmarks'), []);
   const [hideSolved, setHideSolved] = useState(false);
   const saving = useSaving();
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return null;
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!data) return <Skeleton />;
   const solved = data.filter((p) => p.solved).length;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted">Problems you bookmarked from Learn, to come back to.</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted"><span className="num text-text">{data.length}</span> saved · <span className="num text-text">{solved}</span> solved</p>
-        <Toggle on={hideSolved} label="Hide solved" onChange={setHideSolved} />
+        <div className="flex items-center gap-3"><span className="font-bold">Hide solved</span><Toggle on={hideSolved} label="Hide solved" onChange={setHideSolved} /></div>
       </div>
       <div className="overflow-hidden rounded-[20px] border border-line bg-card">
         {data.filter((p) => !hideSolved || !p.solved).map((p) => <ProblemRow key={`${p.platform}:${p.problemId}`} problem={saving.view(p)} onSave={() => saving.save(p)} />)}

@@ -11,7 +11,7 @@ import { Celebration } from '../../lib/badge-tile';
 import { GoalRing } from '../../lib/practice-cards';
 import { LadderCard } from '../../lib/learn-cards';
 import { registerPushToken } from '../../lib/push';
-import { AvatarButton, BellButton, Button, common, openLink, RatingChip, StreakPill } from '../../lib/ui';
+import { AvatarButton, BellButton, Button, common, ErrorLine, openLink, RatingChip, Skeleton, StreakPill } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Contest = { id: number; platform: string; name: string; kind?: string; canRsvp?: number; startAt: number; rsvp: string | null; goingCount: number; participantCount: number };
@@ -204,13 +204,12 @@ export default function Home() {
   if (error) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.error}>{error}</Text>
-        <Button title="Try again" variant="secondary" onPress={load} />
+        <ErrorLine message={error} onRetry={load} />
       </View>
     );
   }
 
-  if (!me) return null;
+  if (!me) return <View style={styles.page}><Skeleton rows={5} /></View>;
 
   const myIndex = weekRows.findIndex((row) => row.userId === me.user.id);
   const mine = weekRows[myIndex];
@@ -343,7 +342,6 @@ const styles = StyleSheet.create({
   flexOne: { flex: 1 },
   greeting: { color: theme.text, fontFamily: theme.font.display, fontSize: 28, letterSpacing: -0.8 },
   muted: { color: theme.muted, fontFamily: theme.font.regular, fontSize: 13 },
-  error: { color: theme.pink, fontFamily: theme.font.regular, fontSize: 14 },
   rivalLead: { fontFamily: theme.font.bold, fontSize: 12 },
   rivalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rivalValue: { width: 72, textAlign: 'center', fontFamily: theme.font.monoHeavy, fontSize: 15 },

@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { duelName, duelOutcome, formatClock, type DuelHub } from 'shared/duel';
 import { api, refresh, type Me } from './api';
 import { InviteCard } from './duel-cards';
-import { Button, common } from './ui';
+import { Button, common, ErrorLine, Skeleton } from './ui';
 import { theme } from '../theme';
 
 const OUTCOME_FILL = { W: theme.lime, L: theme.pink, D: theme.card2 };
@@ -38,7 +38,7 @@ export function DuelsPanel() {
   const openDuel = (id: number) => router.push({ pathname: '/duel/[id]', params: { id: String(id) } });
   return (
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}>
-      {error ? <Text style={common.error}>{error}</Text> : null}
+      {error ? <ErrorLine message={error} onRetry={() => refresh(load)} /> : null}
       {hub && me ? (
         <>
           <View style={styles.hero}>
@@ -106,7 +106,7 @@ export function DuelsPanel() {
             ))}
           </View>
         </>
-      ) : null}
+      ) : error ? null : <Skeleton rows={4} />}
     </ScrollView>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { timeAgo } from 'shared/time';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, platformLabel, RatingChip } from '../ui';
+import { Avatar, Button, Card, ErrorText, platformLabel, RatingChip, Skeleton } from '../ui';
 
 type FeedItem = {
   kind: 'solve' | 'duel' | 'assignment';
@@ -52,7 +52,8 @@ export function Feed() {
   const now = Date.now() / 1000;
   return (
     <div className="flex max-w-[800px] flex-col gap-4">
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText onRetry={() => { setError(''); load(); }}>{error}</ErrorText>}
+      {!items && !error && <Skeleton rows={5} />}
       {items?.length === 0 && <Card><p className="text-muted">No solves yet. Be the first on the board.</p></Card>}
       {!!items?.length && (
         <Card className="flex flex-col gap-4">

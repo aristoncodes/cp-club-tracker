@@ -4,7 +4,7 @@ import { batchForStudyYear, STUDY_YEARS } from 'shared/batch';
 import { formatIST, IST_OFFSET } from 'shared/time';
 import { api, type Announcement, type Contest } from '../api';
 import { Segmented } from './admin-ui';
-import { audienceLabel, Button, Card, ErrorText, inputClass, ProgressBar, Toggle, useLoad } from '../ui';
+import { audienceLabel, Button, Card, ErrorText, inputClass, ProgressBar, Skeleton, Toggle, useLoad } from '../ui';
 
 const TITLE_MAX = 80;
 const BODY_MAX = 280;
@@ -118,7 +118,8 @@ function AnnouncementsSection() {
         </div>
         <Card className="flex flex-col gap-3">
           <h2 className="display text-lg">Sent</h2>
-          {error && <ErrorText>{error}</ErrorText>}
+          {error && <ErrorText onRetry={reload}>{error}</ErrorText>}
+          {!data && !error && <Skeleton />}
           {data?.items.length === 0 && <p className="text-muted">Nothing sent yet.</p>}
           {data?.items.map((item) => (
             <div key={item.id} className="flex flex-col gap-1 border-t border-line pt-2 first-of-type:border-0 first-of-type:pt-0">
@@ -206,6 +207,7 @@ function VirtualsSection() {
       </Card>
       <Card className="flex flex-col gap-2">
         <h2 className="display text-lg">Scheduled</h2>
+        {!list.data && !list.error && <Skeleton rows={2} />}
         {list.data?.length === 0 && <p className="text-muted">None yet.</p>}
         {list.data?.map((item) => (
           <Link key={item.id} to={`/virtual/${item.id}`} className="border-t border-line pt-2 first-of-type:border-0 first-of-type:pt-0 hover:underline">
@@ -234,9 +236,9 @@ type Digest = {
 const percent = (part: { present: number; total: number }) => (part.total ? Math.round((part.present / part.total) * 100) : null);
 
 export function Digest() {
-  const { data, error } = useLoad(() => api<Digest>('/admin/digest'), []);
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return null;
+  const { data, error, reload } = useLoad(() => api<Digest>('/admin/digest'), []);
+  if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
+  if (!data) return <Skeleton />;
   const attendance = percent(data.attendance);
   const last = percent(data.lastAttendance);
   return (

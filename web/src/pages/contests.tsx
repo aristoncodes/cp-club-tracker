@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { formatIST } from 'shared/time';
 import { contestResult } from 'shared/reasons';
 import { api, type Contest, type PastContest } from '../api';
-import { Button, Card, CellMark, ContestRow, ErrorText, Pill, PlatformCode, Tabs, useLoad, VirtualTag } from '../ui';
+import { Button, Card, CellMark, ContestRow, ErrorText, Pill, PlatformCode, Skeleton, Tabs, useLoad, VirtualTag } from '../ui';
 
 type Virtual = Contest & { counts: number; startedCount: number };
 type View = 'upcoming' | 'past';
@@ -40,6 +40,7 @@ export function Contests() {
   const virtuals = useLoad(() => api<Virtual[]>('/virtuals'), []);
   const [before, setBefore] = useState<number | null>(null);
   const [older, setOlder] = useState<PastContest[]>([]);
+  const [tookError, setTookError] = useState('');
   const past = useLoad(() => api<PastContest[]>(`/contests/past${before ? `?before=${before}` : ''}`), [before]);
   const rows = before ? [...older, ...(past.data ?? [])] : (past.data ?? []);
 
@@ -49,12 +50,13 @@ export function Contests() {
   return (
     <div className="flex flex-col gap-5">
       <Tabs tabs={VIEWS} value={view} onChange={setView} />
-      {(upcoming.error || past.error || virtuals.error) && <ErrorText>{upcoming.error || past.error || virtuals.error}</ErrorText>}
+      {(upcoming.error || past.error || virtuals.error) && <ErrorText onRetry={() => { upcoming.reload(); past.reload(); virtuals.reload(); }}>{upcoming.error || past.error || virtuals.error}</ErrorText>}
       <div className="grid items-start gap-4 min-[900px]:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           {view === 'upcoming' && (
             <Card>
               <h2 className="display mb-2 text-lg">Coming up</h2>
+              {!upcoming.data && !upcoming.error && <Skeleton />}
               {upcoming.data?.length === 0 && <p className="text-muted">No contests coming up yet. Check back soon.</p>}
               <div className="flex flex-col divide-y divide-line">
                 {upcoming.data?.map((contest) => <ContestRow key={contest.id} contest={contest} />)}
@@ -64,6 +66,7 @@ export function Contests() {
           {view === 'past' && (
             <Card>
               <h2 className="display mb-2 text-lg">Past contests</h2>
+              {!past.data && !past.error && <Skeleton />}
               {rows.length === 0 && past.data && <p className="text-muted">Your results show up here after your first contest.</p>}
               <div className="flex flex-col divide-y divide-line">
                 {rows.map((contest) => (
@@ -76,11 +79,12 @@ export function Contests() {
                     </div>
                     {contest.claimedAt && !contest.status && <Pill tone="sun">Waiting for a coordinator</Pill>}
                     {contest.source === 'other' && !contest.claimedAt && contest.status !== 'present' && (
-                      <Button variant="secondary" onClick={() => api(`/contests/${contest.id}/took-part`, 'POST').then(past.reload).catch(() => undefined)}>I took part</Button>
+                      <Button variant="secondary" onClick={() => api(`/contests/${contest.id}/took-part`, 'POST').then(() => { setTookError(''); past.reload(); }).catch((e: Error) => setTookError(e.message))}>I took part</Button>
                     )}
                   </div>
                 ))}
               </div>
+              {tookError && <ErrorText>{tookError}</ErrorText>}
               {past.data?.length === PAGE_SIZE && (
                 <Button
                   variant="secondary"

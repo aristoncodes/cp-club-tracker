@@ -5,7 +5,7 @@ import { contestResult, type ContestOutcome } from 'shared/reasons';
 import { formatIST } from 'shared/time';
 import { api, refresh, type Contest } from '../../lib/api';
 import { DuelsPanel } from '../../lib/duels-panel';
-import { CellMark, common, ContestRow, SectionTabs } from '../../lib/ui';
+import { CellMark, common, ErrorLine, ContestRow, SectionTabs, Skeleton } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type PastContest = ContestOutcome & { id: number; name: string; url: string; startAt: number; note: string | null; source: string; claimedAt: number | null };
@@ -57,17 +57,19 @@ export default function Compete() {
       <SectionTabs tabs={SECTIONS} value={section} onChange={setSection} />
       {section === 'duels' ? <DuelsPanel /> : (
         <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}>
-          {error ? <Text style={common.error}>{error}</Text> : null}
+          {error ? <ErrorLine message={error} onRetry={() => refresh(load)} /> : null}
           {section === 'contests' ? (
             <>
               <View style={common.card}>
                 <Text style={common.heading}>Coming up</Text>
                 {upcoming.length === 0 && !refreshing ? <Text style={common.muted}>No contests coming up yet. Check back soon.</Text> : null}
+                {upcoming.length === 0 && refreshing ? <Skeleton rows={2} /> : null}
                 {upcoming.map((contest) => <ContestRow key={contest.id} contest={contest} />)}
               </View>
               <View style={common.card}>
                 <Text style={common.heading}>Past contests</Text>
                 {past.length === 0 && !refreshing ? <Text style={common.muted}>Your results show up here after your first contest.</Text> : null}
+                {past.length === 0 && refreshing ? <Skeleton rows={2} /> : null}
                 {past.map((contest) => (
                   <Pressable key={contest.id} style={styles.row} onPress={() => Linking.openURL(contest.url)}>
                     <CellMark status={contest.status} reasonType={contest.reasonType} />
@@ -90,6 +92,7 @@ export default function Compete() {
             <View style={common.card}>
               <Text style={common.heading}>Club virtuals</Text>
               {virtuals.length === 0 && !refreshing ? <Text style={common.muted}>No club virtuals yet. Coordinators schedule them here.</Text> : null}
+              {virtuals.length === 0 && refreshing ? <Skeleton rows={2} /> : null}
               {virtuals.map((item) => (
                 <Pressable key={item.id} accessibilityRole="button" style={styles.row} onPress={() => router.push({ pathname: '/virtual/[id]', params: { id: String(item.id) } })}>
                   <View style={styles.main}>
