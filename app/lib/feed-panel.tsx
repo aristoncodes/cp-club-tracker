@@ -4,7 +4,7 @@ import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } 
 import { timeAgo } from 'shared/time';
 import { theme } from '../theme';
 import { api, refresh } from './api';
-import { Avatar, ErrorLine, Rating } from './ui';
+import { Avatar, ErrorLine, Rating, Skeleton } from './ui';
 
 type FeedItem = {
   kind: 'solve' | 'duel' | 'assignment';
@@ -82,7 +82,7 @@ export function FeedPanel() {
         keyExtractor={(item) => (item.kind === 'duel' ? `duel-${item.id}` : `${item.userId}-${item.platform}-${item.problemId}`)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}
         onEndReached={loadMore}
-        ListEmptyComponent={refreshing || error ? undefined : <Text style={styles.muted}>No solves yet. Be the first on the board.</Text>}
+        ListEmptyComponent={error ? undefined : refreshing ? <Skeleton rows={5} /> : <Text style={styles.muted}>No solves yet. Be the first on the board.</Text>}
         renderItem={({ item }) => item.kind === 'assignment' ? (
           <Pressable style={styles.row} onPress={() => router.push({ pathname: '/user/[id]', params: { id: String(item.userId) } })}>
             <Avatar userId={item.userId} name={item.name} />

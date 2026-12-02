@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { duelName, duelOutcome, formatClock, type DuelHub } from 'shared/duel';
 import { api, refresh, type Me } from './api';
 import { InviteCard } from './duel-cards';
-import { Button, common, ErrorLine } from './ui';
+import { Button, common, ErrorLine, Skeleton } from './ui';
 import { theme } from '../theme';
 
 const OUTCOME_FILL = { W: theme.lime, L: theme.pink, D: theme.card2 };
@@ -106,7 +106,7 @@ export function DuelsPanel() {
             ))}
           </View>
         </>
-      ) : null}
+      ) : error ? null : <Skeleton rows={4} />}
     </ScrollView>
   );
 }

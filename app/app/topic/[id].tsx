@@ -5,7 +5,7 @@ import { LADDERS, topicState, type Resource } from 'shared/learn';
 import { DAY_NAMES } from 'shared/plan';
 import { api } from '../../lib/api';
 import { Mark, openTopic, ProblemRow, Stars, useLearn, type TopicProblem } from '../../lib/learn-cards';
-import { Avatar, common, ErrorLine, ScreenHeader } from '../../lib/ui';
+import { Avatar, common, ErrorLine, ScreenHeader, Skeleton } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type TopicData = { assignment: { id: number; title: string } | null; problems: TopicProblem[]; finishers: { count: number; people: { id: number; name: string; username: string | null }[] } };
@@ -90,6 +90,7 @@ export default function Topic() {
           ) : null}
         </>
       ) : null}
+      {!content && !error && !failed ? <Skeleton rows={4} /> : null}
     </ScrollView>
   );
 }

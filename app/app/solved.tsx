@@ -7,7 +7,7 @@ import { formatIST, istDate } from 'shared/time';
 import { theme } from '../theme';
 import { api, type Me } from '../lib/api';
 import { LogSheet, type LoggedRow } from '../lib/log-sheet';
-import { common, ErrorLine, openLink, RatingChip, ScreenHeader } from '../lib/ui';
+import { common, ErrorLine, openLink, RatingChip, ScreenHeader, Skeleton } from '../lib/ui';
 
 type Row = LoggedRow & { code: string | null; points: number; found: Found };
 type Solved = { own: boolean; counts: Record<string, number>; total: number; page: number; pageSize: number; rows: Row[] };
@@ -74,6 +74,7 @@ export default function SolvedScreen() {
         ))}
       </ScrollView>
       <TextInput style={common.input} value={filter.q} onChangeText={(q) => setFilter({ ...filter, q })} placeholder="Search by name or code" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} />
+      {!first && !error ? <Skeleton rows={5} /> : null}
       {first && rows.length === 0 ? <Text style={common.muted}>{first.counts.all ? 'No problems match.' : first.own ? 'Nothing here yet. Link a handle in Settings, or log a problem.' : 'Nothing here yet.'}</Text> : null}
       {rows.map((row, index) => (
         <View key={`${row.judge}-${row.code}-${row.loggedId ?? ''}-${row.name}`}>

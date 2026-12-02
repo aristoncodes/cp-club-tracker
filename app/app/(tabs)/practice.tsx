@@ -7,7 +7,7 @@ import { AssignmentsPanel } from '../../lib/assignments-panel';
 import { SavedPanel } from '../../lib/learn-cards';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
 import { UpsolvesPanel } from '../../lib/upsolves-panel';
-import { Button, common, ErrorLine, SectionTabs } from '../../lib/ui';
+import { Button, common, ErrorLine, SectionTabs, Skeleton } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Section = 'assignments' | 'daily' | 'upsolves' | 'saved';
@@ -126,6 +126,7 @@ export default function Practice() {
         <SavedPanel />
       ) : null}
       {section === 'daily' ? <>
+      {!potd && !goal && !error ? <Skeleton rows={3} /> : null}
       {potd ? <PotdCard data={potd} onChange={load} /> : null}
       {potd?.problem ? (
         <View style={common.card}>

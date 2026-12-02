@@ -187,6 +187,14 @@ export function ErrorLine({ message, onRetry }: { message: string; onRetry?: () 
   );
 }
 
+export function Skeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel="Loading" style={{ gap: 8 }}>
+      {Array.from({ length: rows }, (_, i) => <View key={i} style={styles.skeletonRow} />)}
+    </View>
+  );
+}
+
 export function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
     <Pressable
@@ -274,6 +282,7 @@ export const common = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  skeletonRow: { height: 56, borderRadius: 16, backgroundColor: theme.card2 },
   rating: { fontFamily: theme.font.monoBold, fontSize: 13 },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: theme.card2 },
   button: { height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },

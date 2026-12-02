@@ -5,7 +5,7 @@ import { LADDERS, ladderSummary, topicState } from 'shared/learn';
 import { LadderCode, Mark, openTopic, Stars, useLearn } from '../../lib/learn-cards';
 import { MyPlan } from '../../lib/learn-plan';
 import { Problems, type Filters } from '../../lib/learn-problems';
-import { Button, common, ErrorLine, SectionTabs, Toggle } from '../../lib/ui';
+import { Button, common, ErrorLine, SectionTabs, Skeleton, Toggle } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Tab = 'ladders' | 'problems' | 'plan';
@@ -67,7 +67,7 @@ export default function Learn() {
           </View>
           {summary.next ? <Button title={`Continue: ${summary.next.title}`} onPress={() => openTopic(summary.next!.id)} /> : null}
         </View>
-      ) : null}
+      ) : error ? null : <Skeleton rows={1} />}
       <View style={common.between}><Text style={common.bold}>Must-know only</Text><Toggle on={mustOnly} label="Must-know only" onChange={setMustOnly} /></View>
       <View style={common.between}><Text style={common.bold}>Hide done</Text><Toggle on={hideDone} label="Hide done" onChange={setHideDone} /></View>
       {mine ? (
@@ -83,7 +83,7 @@ export default function Learn() {
             </Pressable>
           )) : <Text style={common.muted}>Nothing to show with these filters.</Text>}
         </View>
-      ) : null}
+      ) : error ? null : <Skeleton rows={4} />}
       </>}
     </ScrollView>
   );

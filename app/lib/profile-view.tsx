@@ -10,7 +10,7 @@ import { contestResult, type ContestOutcome } from 'shared/reasons';
 import { formatIST, heatmapWeeks, solvesText } from 'shared/time';
 import { theme } from '../theme';
 import { api, type Me } from './api';
-import { Avatar, Button, CellMark, common, ErrorLine, Pill, platformColor, Rating, ScreenHeader, StandingTags } from './ui';
+import { Avatar, Button, CellMark, common, ErrorLine, Pill, platformColor, Rating, ScreenHeader, Skeleton, StandingTags } from './ui';
 
 type RatingPoint = { rating: number };
 type UserProfile = {
@@ -142,7 +142,7 @@ export function ProfileView({ id, own }: { id: number; own?: boolean }) {
   );
 
   if (error) return <View style={styles.page}><ErrorLine message={error} /></View>;
-  if (!profile) return null;
+  if (!profile) return <View style={styles.page}><ScreenHeader title="Profile" centred /><Skeleton rows={4} /></View>;
   const year = memberLabel(profile.kind, profile.batchYear, Date.now() / 1000);
   const total = profile.heatmap.reduce((sum, d) => sum + d.count, 0);
   const topCount = Math.max(1, ...profile.topTags.map((t) => t.count));

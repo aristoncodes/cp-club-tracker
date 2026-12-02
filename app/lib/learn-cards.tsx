@@ -5,7 +5,7 @@ import { JUDGES } from 'shared/judges';
 import { LADDERS, ladderSummary, ratingLabel, type Confidence, type LearnTopics, type TopicProgress, type TopicState } from 'shared/learn';
 import { theme } from '../theme';
 import { api } from './api';
-import { common, ProgressBar, Toggle } from './ui';
+import { common, ErrorLine, ProgressBar, Skeleton, Toggle } from './ui';
 
 export type LaddersData = { rating: number | null; ladder: number; progress: TopicProgress };
 export type TopicProblem = { platform: string; problemId: string; name: string; url: string; estRating: number | null; confidence: Confidence | null; stars: number; solved: number; saved: number };
@@ -86,10 +86,13 @@ export function ProblemRow({ problem }: { problem: TopicProblem }) {
 export function SavedPanel() {
   const [saved, setSaved] = useState<TopicProblem[] | null>(null);
   const [hideSolved, setHideSolved] = useState(false);
-  useFocusEffect(useCallback(() => {
-    api<TopicProblem[]>('/me/bookmarks').then(setSaved).catch(console.warn);
-  }, []));
-  if (!saved) return null;
+  const [error, setError] = useState('');
+  const load = useCallback(() => {
+    setError('');
+    api<TopicProblem[]>('/me/bookmarks').then(setSaved).catch((err: Error) => setError(err.message));
+  }, []);
+  useFocusEffect(load);
+  if (!saved) return error ? <ErrorLine message={error} onRetry={load} /> : <Skeleton rows={3} />;
   return (
     <View style={common.card}>
       <Text style={common.muted}>Problems you bookmarked from Learn, to come back to.</Text>

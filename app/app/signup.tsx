@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { MEMBER_CHOICES, memberChoice, memberFromChoice } from 'shared/batch';
 import { HANDLE_ORDER } from 'shared/judges';
 import { api, getSession, type Me } from '../lib/api';
-import { Button, common, HandleHelp, platformColor, PLATFORM_NAMES } from '../lib/ui';
+import { Button, common, HandleHelp, platformColor, PLATFORM_NAMES, Skeleton } from '../lib/ui';
 import { theme } from '../theme';
 
 const REQUIRED = ['cf', 'cc'];
@@ -48,7 +48,7 @@ export default function Signup() {
     return () => clearTimeout(timer);
   }, [username, me?.user.username]);
 
-  if (!ready) return null;
+  if (!ready) return <View style={styles.page}><Skeleton rows={4} /></View>;
   if (!signedIn) return <Redirect href="/login" />;
   const isAdmin = me?.user.role === 'admin';
   const student = memberFromChoice(year, Date.now() / 1000).kind === 'student';

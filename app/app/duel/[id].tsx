@@ -5,7 +5,7 @@ import { duelFinished, duelHeadline, duelLive, duelName, duelOutcome, formatCloc
 import { formatIST } from 'shared/time';
 import { api, type Me } from '../../lib/api';
 import { InviteCard } from '../../lib/duel-cards';
-import { Avatar, Button, common, ErrorLine, RatingChip, ScreenHeader } from '../../lib/ui';
+import { Avatar, Button, common, ErrorLine, RatingChip, ScreenHeader, Skeleton } from '../../lib/ui';
 import { theme } from '../../theme';
 
 const POLL_MS = 5000;
@@ -96,7 +96,7 @@ export default function Duel() {
   }
 
   const now = Math.floor(Date.now() / 1000);
-  if (!duel) return <View style={styles.page}><ScreenHeader title="Duel" />{error ? <ErrorLine message={error} onRetry={load} /> : null}</View>;
+  if (!duel) return <View style={styles.page}><ScreenHeader title="Duel" />{error ? <ErrorLine message={error} onRetry={load} /> : <Skeleton rows={2} />}</View>;
   const challenger = duelName(duel.challengerUsername, duel.challengerName);
   const opponent = duelName(duel.opponentUsername, duel.opponentName);
   const waiting = duel.players.challenger?.state === 'testing' ? challenger : opponent;

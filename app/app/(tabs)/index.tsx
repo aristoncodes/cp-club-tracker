@@ -11,7 +11,7 @@ import { Celebration } from '../../lib/badge-tile';
 import { GoalRing } from '../../lib/practice-cards';
 import { LadderCard } from '../../lib/learn-cards';
 import { registerPushToken } from '../../lib/push';
-import { AvatarButton, BellButton, Button, common, ErrorLine, openLink, RatingChip, StreakPill } from '../../lib/ui';
+import { AvatarButton, BellButton, Button, common, ErrorLine, openLink, RatingChip, Skeleton, StreakPill } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Contest = { id: number; platform: string; name: string; kind?: string; canRsvp?: number; startAt: number; rsvp: string | null; goingCount: number; participantCount: number };
@@ -209,7 +209,7 @@ export default function Home() {
     );
   }
 
-  if (!me) return null;
+  if (!me) return <View style={styles.page}><Skeleton rows={5} /></View>;
 
   const myIndex = weekRows.findIndex((row) => row.userId === me.user.id);
   const mine = weekRows[myIndex];

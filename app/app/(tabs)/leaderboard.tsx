@@ -7,7 +7,7 @@ import { solvesText } from 'shared/time';
 import { api, refresh, type Me } from '../../lib/api';
 import { BadgesPanel } from '../../lib/badges-panel';
 import { FeedPanel } from '../../lib/feed-panel';
-import { Avatar, AvatarButton, common, ErrorLine, initials, Rating, SectionTabs, StandingTags } from '../../lib/ui';
+import { Avatar, AvatarButton, common, ErrorLine, initials, Rating, SectionTabs, Skeleton, StandingTags } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Period = 'day' | 'week' | 'month' | 'season';
@@ -143,7 +143,7 @@ export default function Leaderboard() {
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}
         ListHeaderComponent={rows.length ? <Podium rows={rows} /> : undefined}
-        ListEmptyComponent={refreshing || error || rows.length ? undefined : <Text style={styles.empty}>{TABS.find((t) => t.id === period)?.empty}</Text>}
+        ListEmptyComponent={rows.length || error ? undefined : refreshing ? <Skeleton rows={5} /> : <Text style={styles.empty}>{TABS.find((t) => t.id === period)?.empty}</Text>}
         renderItem={({ item }) => {
           const isMe = item.userId === myId;
           return (

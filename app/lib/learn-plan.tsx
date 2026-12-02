@@ -10,7 +10,7 @@ import { theme } from '../theme';
 import { api } from './api';
 import type { LaddersData } from './learn-cards';
 import type { Filters } from './learn-problems';
-import { Button, common, ErrorLine, Pill, ProgressBar, SelectPill } from './ui';
+import { Button, common, ErrorLine, Pill, ProgressBar, SelectPill, Skeleton } from './ui';
 
 type Item = { day: number; platform: string; problemId: string; name: string | null; url: string | null; estRating: number | null; confidence: Confidence | null; topicId: string | null; kind: PlanKind; carried: number; done: number };
 type Day = {
@@ -183,7 +183,7 @@ export function MyPlan({ content, mine, onPractise }: { content: LearnTopics | n
       })
       .catch((e: Error) => setProblem(e.message));
   }, []));
-  if (!data || !content || !mine) return problem ? <ErrorLine message={problem} /> : null;
+  if (!data || !content || !mine) return problem ? <ErrorLine message={problem} /> : <Skeleton rows={4} />;
   const categories = new Map(content.categories.map((c) => [c.id, c.title]));
   const topicById = new Map(content.topics.map((t) => [t.id, t]));
   const topicTitle = (id: string) => {

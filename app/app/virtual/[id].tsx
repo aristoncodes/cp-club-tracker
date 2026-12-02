@@ -4,7 +4,7 @@ import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatClock } from 'shared/duel';
 import type { VirtualCell } from 'shared/virtual';
 import { api, type Me } from '../../lib/api';
-import { Button, common, ErrorLine, ScreenHeader } from '../../lib/ui';
+import { Button, common, ErrorLine, ScreenHeader, Skeleton } from '../../lib/ui';
 import { theme } from '../../theme';
 
 type Standings = {
@@ -73,7 +73,7 @@ export default function VirtualStandings() {
             </View>
           </ScrollView>
         </>
-      ) : null}
+      ) : error ? null : <Skeleton rows={4} />}
     </ScrollView>
   );
 }
