@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIST, heatLevel, heatmapWeeks, istDate, istDateStart, istDay, periodStart, solveStreak, timeAgo, weekStrip } from './time';
+import { formatIST, heatLevel, heatmapWeeks, istDate, istDateStart, istDay, pastFinalSince, periodStart, solveStreak, timeAgo, weekStrip } from './time';
 
 const ist = (month: number, day: number, hour = 0, minute = 0) =>
   Date.UTC(2026, month - 1, day, hour, minute) / 1000 - 19800;
@@ -21,6 +21,18 @@ describe('periodStart', () => {
   it('month works across month ends', () => {
     expect(periodStart('month', ist(11, 30, 23, 59))).toBe(ist(11, 1));
     expect(periodStart('month', ist(12, 1, 0, 1))).toBe(ist(12, 1));
+  });
+});
+
+describe('pastFinalSince', () => {
+  const day = istDateStart('2026-12-03');
+  it('is today 04:30 IST from then on', () => {
+    expect(pastFinalSince(day + 270 * 60)).toBe(day + 270 * 60);
+    expect(pastFinalSince(day + 23 * 3600)).toBe(day + 270 * 60);
+  });
+  it('is yesterday 04:30 IST before then', () => {
+    expect(pastFinalSince(day + 270 * 60 - 1)).toBe(day - 86400 + 270 * 60);
+    expect(pastFinalSince(day)).toBe(day - 86400 + 270 * 60);
   });
 });
 

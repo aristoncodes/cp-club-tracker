@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { PRACTICE_WINDOW_DAYS } from 'shared/divisions';
 import { CHALLENGE_MIN_RATING, CHALLENGE_TARGET } from 'shared/scoring';
-import { IST_OFFSET, istDay, periodStart, solveStreak } from 'shared/time';
+import { IST_OFFSET, istDay, pastFinalSince, periodStart, solveStreak } from 'shared/time';
 import type { Period } from 'shared/types';
 import { finishedAssignments } from './assignments';
 import { canFinishOnboarding, handleFromInput, normalizeUsername, usernameError } from './accounts';
@@ -10,10 +10,11 @@ import { pushUsers } from './push';
 import { adjustmentSum, trackedMember } from './records';
 import { getSettings } from './settings';
 import { remember } from './memo';
-import { recentSolves, standing } from './standing';
+import { standing } from './standing';
 import { approveHandle, AUTO_VERIFIED, startVerify, verifyHandle, VerifyError } from './verify';
 import { isTracked } from 'shared/batch';
 
+const DAY = 86400;
 const PLATFORMS = ['cf', 'cc', 'atcoder', 'leetcode', 'cses', 'spoj', 'vjudge', 'uva'];
 const MEMBER_KINDS = ['student', 'coach', 'alumni'];
 const REASON_TYPES = ['exams', 'travel', 'illness', 'clash', 'forgot', 'other'];
@@ -273,19 +274,38 @@ studentRoutes.post('/me/push-token', async (c) => {
   return c.json({ ok: true });
 });
 
+const UPCOMING = 10;
+const UPCOMING_KEPT = 20;
+const UPCOMING_SECONDS = 3600;
+
+// The contests and how many members can take part are the same for everyone: kept an hour (contest ingest and admin writes clear them), with spares so contests that
+// start meanwhile just drop off. The member's RSVP and the going count are read live.
 studentRoutes.get('/contests/upcoming', async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT c.id, c.platform, c.name, c.url, c.start_at AS startAt, c.end_at AS endAt, c.kind, c.mandatory, c.source, a.rsvp, a.claimed_at AS claimedAt,
-            (SELECT COUNT(*) FROM attendance x WHERE x.contest_id = c.id AND x.rsvp = 'yes') AS goingCount,
-            (SELECT COUNT(*) FROM users u WHERE u.active = 1 AND ${trackedMember('u')} AND (c.platform = 'other' OR EXISTS (SELECT 1 FROM handles h WHERE h.user_id = u.id AND h.platform = c.platform AND h.approved_at IS NOT NULL))) AS participantCount,
-            (SELECT ${trackedMember('m')} FROM users m WHERE m.id = ?1) AS canRsvp
-     FROM contests c LEFT JOIN attendance a ON a.contest_id = c.id AND a.user_id = ?1
-     WHERE (c.counts = 1 OR c.kind = 'virtual') AND c.start_at > unixepoch()
-     ORDER BY c.start_at LIMIT 10`,
-  )
-    .bind(c.get('user').id)
-    .all();
-  return c.json(results);
+  const db = c.env.DB;
+  const userId = c.get('user').id;
+  const now = Math.floor(Date.now() / 1000);
+  const kept = await remember(db, 'upcoming', now - UPCOMING_SECONDS, now, async () => {
+    const { results } = await db
+      .prepare(
+        `SELECT c.id, c.platform, c.name, c.url, c.start_at AS startAt, c.end_at AS endAt, c.kind, c.mandatory, c.source,
+                (SELECT COUNT(*) FROM users u WHERE u.active = 1 AND ${trackedMember('u')} AND (c.platform = 'other' OR EXISTS (SELECT 1 FROM handles h WHERE h.user_id = u.id AND h.platform = c.platform AND h.approved_at IS NOT NULL))) AS participantCount
+         FROM contests c WHERE (c.counts = 1 OR c.kind = 'virtual') AND c.start_at > ? ORDER BY c.start_at LIMIT ${UPCOMING_KEPT}`,
+      )
+      .bind(now)
+      .all<{ id: number; startAt: number }>();
+    return results;
+  });
+  const contests = kept.filter((contest) => contest.startAt > now).slice(0, UPCOMING);
+  const { results: mine } = await db
+    .prepare(
+      `SELECT j.value AS id, a.rsvp, a.claimed_at AS claimedAt, (SELECT COUNT(*) FROM attendance x WHERE x.contest_id = j.value AND x.rsvp = 'yes') AS goingCount,
+              (SELECT ${trackedMember('m')} FROM users m WHERE m.id = ?1) AS canRsvp
+       FROM json_each(?2) j LEFT JOIN attendance a ON a.contest_id = j.value AND a.user_id = ?1`,
+    )
+    .bind(userId, JSON.stringify(contests.map((contest) => contest.id)))
+    .all<{ id: number; rsvp: string | null; claimedAt: number | null; goingCount: number; canRsvp: number }>();
+  const byId = new Map(mine.map(({ id, ...row }) => [id, row]));
+  return c.json(contests.map((contest) => ({ ...contest, ...byId.get(contest.id) })));
 });
 
 studentRoutes.get('/contests/past', async (c) => {
@@ -373,27 +393,87 @@ async function boardWindow(db: D1Database, period: Period | 'season', now: numbe
   return season ? { start: season.startAt, previousStart: season.startAt } : null;
 }
 
-const currentSeason = (db: D1Database, now: number) =>
-  db.prepare('SELECT id, name, start_at AS startAt, end_at AS endAt FROM seasons WHERE frozen_at IS NULL AND start_at <= ?1 AND end_at > ?1 LIMIT 1').bind(now).first<{ id: number; name: string; startAt: number; endAt: number }>();
+type Season = { id: number; name: string; startAt: number; endAt: number };
 
-// Each query walks the members and adds up their scored solves in the window from the covering index, one read a solve (a GROUP BY over the whole window would also sort it, and count every row twice).
-function leaderboardQueries(db: D1Database, { start, previousStart }: PeriodWindow, batch: number | null, platform: string | null, now: number, activeCap: number) {
-  const forMembers = (b: number) => `WHERE u.active = 1 AND (?${b} IS NULL OR u.batch_year = ?${b}) GROUP BY u.id ORDER BY points DESC`;
-  return [
+// Seasons change only when an admin starts one or the midnight job freezes one, and both clear the kept list.
+const currentSeason = async (db: D1Database, now: number): Promise<Season | null> =>
+  (await remember(db, 'seasons', 0, now, async () => (await db.prepare('SELECT id, name, start_at AS startAt, end_at AS endAt FROM seasons WHERE frozen_at IS NULL ORDER BY start_at').all<Season>()).results)).find(
+    (season) => season.startAt <= now && season.endAt > now,
+  ) ?? null;
+
+type Sum = { userId: number; points: number; solves: number; hardest: number | null };
+type Tough = { userId: number; name: string; username: string | null; platform: string; problemId: string; problemName: string | null; rp: number; solvedAt: number };
+// One stretch of a board: each member's scored solves, the adjustments made in it (kept apart, since they count for anyone who solved anywhere in the period), points per year of study and the toughest solves.
+type Part = { sums: Sum[]; adjustments: [number, number][]; years: [number, number][]; toughest: Tough[] };
+
+// Walks the members and adds up their rows of daily_points for the days in [from, to), one read a member-day (a GROUP BY over the whole window would also sort it).
+// `from` and `to` are IST midnights: periods, seasons (they start at midnight) and today. The years and toughest lists are only for the sidebar (`extras`).
+async function boardPart(db: D1Database, from: number, to: number, batch: number | null, platform: string | null, extras: boolean): Promise<Part> {
+  if (from >= to) return { sums: [], adjustments: [], years: [], toughest: [] };
+  const [fromDay, toDay] = [istDay(from), istDay(to)];
+  const [sums, adjustments, years = { results: [] }, toughest = { results: [] }] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
-        `SELECT u.id AS userId, u.name, u.username, u.batch_year AS batchYear, u.kind, u.cf_rating AS cfRating, u.division_override AS divisionOverride, u.club_member AS clubMember, ${recentSolves(now, 'u.id', activeCap)} AS recent,
-                SUM(s.points) + ${adjustmentSum('u.id', '?1')} AS points, COUNT(*) AS solves, MAX(s.rp) AS hardest
-         FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?1 AND s.points > 0 AND (?3 IS NULL OR s.platform = ?3) ${forMembers(2)}`,
+        `SELECT u.id AS userId, SUM(d.points) AS points, SUM(d.solves) AS solves, MAX(d.hardest) AS hardest
+         FROM users u CROSS JOIN daily_points d ON d.user_id = u.id AND d.day >= ?1 AND d.day < ?2 AND (?4 IS NULL OR d.platform = ?4)
+         WHERE u.active = 1 AND (?3 IS NULL OR u.batch_year = ?3) GROUP BY u.id`,
       )
-      .bind(start, batch, platform),
-    db
-      .prepare(
-        `SELECT u.id AS userId, SUM(s.points) + ${adjustmentSum('u.id', '?1', '?2')} AS points
-         FROM users u CROSS JOIN solves s INDEXED BY solves_scored_by_user ON s.user_id = u.id AND s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND (?4 IS NULL OR s.platform = ?4) ${forMembers(3)}`,
-      )
-      .bind(previousStart, start, batch, platform),
-  ] as const;
+      .bind(fromDay, toDay, batch, platform),
+    db.prepare(`SELECT user_id AS userId, SUM(points) AS points FROM point_adjustments WHERE kind = 'adjust' AND undone_at IS NULL AND at >= ? AND at < ? GROUP BY user_id`).bind(from, to),
+    ...(extras
+      ? [
+          db
+            .prepare(
+              `SELECT u.batch_year AS batchYear, SUM(d.points) AS points FROM users u CROSS JOIN daily_points d ON d.user_id = u.id AND d.day >= ?1 AND d.day < ?2 AND (?3 IS NULL OR d.platform = ?3)
+               WHERE u.active = 1 AND u.batch_year IS NOT NULL GROUP BY u.batch_year`,
+            )
+            .bind(fromDay, toDay, platform),
+          db
+            .prepare(
+              `SELECT s.user_id AS userId, u.name, u.username, s.platform, s.problem_id AS problemId, p.name AS problemName, s.rp, s.solved_at AS solvedAt
+               FROM solves s JOIN users u ON u.id = s.user_id
+               LEFT JOIN problems p ON p.platform = s.platform AND p.problem_id = s.problem_id
+               WHERE s.solved_at >= ?1 AND s.solved_at < ?2 AND s.points > 0 AND u.active = 1 AND (?3 IS NULL OR s.platform = ?3)
+               ORDER BY s.rp DESC, s.solved_at DESC LIMIT ${TOP_EXTRAS}`,
+            )
+            .bind(from, to, platform),
+        ]
+      : []),
+  ]);
+  return {
+    sums: sums.results as Sum[],
+    adjustments: (adjustments.results as { userId: number; points: number }[]).map((row) => [row.userId, row.points]),
+    years: (years.results as { batchYear: number; points: number }[]).map((row) => [row.batchYear, row.points]),
+    toughest: toughest.results as Tough[],
+  };
+}
+
+// Days before today are final, so they are summed once and kept until PAST_FINAL_MINUTE (late solves for earlier days arrive by then; a backfill clears it).
+// Today is kept a minute and shared by every board that ends now: the day, week, month and season.
+const TODAY_SECONDS = 60;
+
+async function periodParts(db: D1Database, from: number, to: number, batch: number | null, platform: string | null, now: number, extras: boolean): Promise<Part[]> {
+  const today = Math.max(from, periodStart('day', now));
+  const key = JSON.stringify([batch, platform, extras]);
+  return Promise.all([
+    remember(db, `board-past:${from}:${Math.min(today, to)}:${key}`, pastFinalSince(now), now, () => boardPart(db, from, Math.min(today, to), batch, platform, extras)),
+    to > today ? remember(db, `board-today:${today}:${key}`, now - TODAY_SECONDS, now, () => boardPart(db, today, today + DAY, batch, platform, extras)) : boardPart(db, 0, 0, null, null, false),
+  ]);
+}
+
+// Adds the parts up per member, with adjustments counted only for members who solved in the period, highest first.
+function addUp(parts: Part[]): Sum[] {
+  const byUser = new Map<number, Sum>();
+  for (const sum of parts.flatMap((part) => part.sums)) {
+    const seen = byUser.get(sum.userId);
+    const hardest = seen?.hardest === null || seen?.hardest === undefined ? sum.hardest : sum.hardest === null ? seen.hardest : Math.max(seen.hardest, sum.hardest);
+    byUser.set(sum.userId, seen ? { ...seen, points: seen.points + sum.points, solves: seen.solves + sum.solves, hardest } : { ...sum });
+  }
+  for (const [userId, points] of parts.flatMap((part) => part.adjustments)) {
+    const seen = byUser.get(userId);
+    if (seen) seen.points += points;
+  }
+  return [...byUser.values()].map((sum) => ({ ...sum, points: Math.round(sum.points * 10) / 10 })).sort((a, b) => b.points - a.points);
 }
 
 function periodFrom(value: string | undefined): Period | 'season' | null {
@@ -401,33 +481,101 @@ function periodFrom(value: string | undefined): Period | 'season' | null {
 }
 
 const BOARD_SECONDS = 60;
-const BOARD_BEFORE_SECONDS = 600;
+// Names, years and ratings for the rows; admin and rating writes clear them, and a member's own name change shows within this time.
+const PEOPLE_SECONDS = 600;
+
+type Person = { userId: number; name: string; username: string | null; batchYear: number | null; kind: string; cfRating: number | null; divisionOverride: number | null; clubMember: number };
+type BoardRow = Sum & Person & { rank: number; moved: number | null };
+
+const boardPeople = (db: D1Database, now: number) =>
+  remember(db, 'board-people', now - PEOPLE_SECONDS, now, async () =>
+    (
+      await db
+        .prepare('SELECT id AS userId, name, username, batch_year AS batchYear, kind, cf_rating AS cfRating, division_override AS divisionOverride, club_member AS clubMember FROM users WHERE active = 1')
+        .all<Person>()
+    ).results,
+  );
+
+// The practice tag counts a member's solves in the last PRACTICE_WINDOW_DAYS, up to `cap`. The newest `cap` solve times before today are final (kept until PAST_FINAL_MINUTE)
+// and today's count is kept a minute, so the count is exact without rereading every member's month of solves.
+async function recentCounts(db: D1Database, now: number, cap: number): Promise<Map<number, number>> {
+  const today = periodStart('day', now);
+  const [before, todays] = await Promise.all([
+    remember(db, `board-recent:${today}:${cap}`, pastFinalSince(now), now, async () =>
+      (
+        await db
+          .prepare(
+            `SELECT u.id AS userId, (SELECT json_group_array(solved_at) FROM (SELECT solved_at FROM solves WHERE user_id = u.id AND solved_at >= ?1 AND solved_at < ?2 ORDER BY solved_at DESC LIMIT ?3)) AS times
+             FROM users u WHERE u.active = 1`,
+          )
+          .bind(today - PRACTICE_WINDOW_DAYS * DAY, today, cap)
+          .all<{ userId: number; times: string }>()
+      ).results.map((row): [number, number[]] => [row.userId, JSON.parse(row.times)]),
+    ),
+    remember(db, `board-recent-today:${today}`, now - TODAY_SECONDS, now, async () =>
+      (
+        await db
+          .prepare('SELECT u.id AS userId, COUNT(*) AS n FROM users u CROSS JOIN solves s INDEXED BY solves_by_user_time ON s.user_id = u.id AND s.solved_at >= ? WHERE u.active = 1 GROUP BY u.id')
+          .bind(today)
+          .all<{ userId: number; n: number }>()
+      ).results.map((row): [number, number] => [row.userId, row.n]),
+    ),
+  ]);
+  const todayCount = new Map(todays);
+  const since = now - PRACTICE_WINDOW_DAYS * DAY;
+  return new Map(before.map(([userId, times]) => [userId, Math.min(cap, times.filter((at) => at >= since).length + (todayCount.get(userId) ?? 0))]));
+}
+
+// The board as members see it, the same for everyone, so a burst of visits reads the database once. With today kept a minute, a solve shows within about 2 minutes (PRD 11.2).
+async function leaderboard(db: D1Database, period: Period | 'season', batch: number | null, platform: string | null, now: number): Promise<BoardRow[]> {
+  return remember(db, `board:${JSON.stringify([period, batch, platform])}`, now - BOARD_SECONDS, now, async () => {
+    const window = await boardWindow(db, period, now);
+    if (!window) return [];
+    const settings = await getSettings(db, now);
+    const [sums, before] = await Promise.all([
+      periodParts(db, window.start, now + DAY, batch, platform, now, false).then(addUp),
+      // The previous period is over, so its ranks are final too.
+      remember(db, `board-before:${window.previousStart}:${window.start}:${JSON.stringify([batch, platform])}`, pastFinalSince(now), now, async () =>
+        withRanks(addUp([await boardPart(db, window.previousStart, window.start, batch, platform, false)])).map((row): [number, number] => [row.userId, row.rank]),
+      ),
+    ]);
+    const [people, recent] = await Promise.all([
+      boardPeople(db, now),
+      recentCounts(db, now, Math.max(1, Math.floor(settings.inactive_solves_30d))),
+    ]);
+    const byId = new Map(people.map((person) => [person.userId, person]));
+    const earlier = new Map(before);
+    // A member who joined in the last few minutes waits for the next copy of `people`.
+    return withRanks(sums.filter((sum) => byId.has(sum.userId))).map((row) => {
+      const person = byId.get(row.userId)!;
+      const was = earlier.get(row.userId);
+      return { ...person, ...row, ...standing({ ...person, recent: recent.get(row.userId) ?? 0 }, settings.inactive_solves_30d), moved: was ? was - row.rank : null };
+    });
+  });
+}
+
+type WeekRanks = { ranked: { userId: number; name: string; username: string | null; points: number; rank: number }[]; before: { userId: number; rank: number }[] };
+
+// A week's ranks and the week before's, as the Sunday recap shows them. This week is the week board; an earlier week is over, so it is kept until PAST_FINAL_MINUTE.
+export async function weekRanks(db: D1Database, week: number, now: number): Promise<WeekRanks> {
+  if (week === periodStart('week', now)) {
+    const board = await leaderboard(db, 'week', null, null, now);
+    return { ranked: board, before: board.flatMap((row) => (row.moved === null ? [] : [{ userId: row.userId, rank: row.rank + row.moved }])) };
+  }
+  return remember(db, `recap-week:${week}`, pastFinalSince(now), now, async () => {
+    const [current, previous, people] = await Promise.all([boardPart(db, week, week + 7 * DAY, null, null, false), boardPart(db, week - 7 * DAY, week, null, null, false), boardPeople(db, now)]);
+    const names = new Map(people.map((person) => [person.userId, person]));
+    return {
+      ranked: withRanks(addUp([current])).map((row) => ({ ...row, name: names.get(row.userId)?.name ?? '', username: names.get(row.userId)?.username ?? null })),
+      before: withRanks(addUp([previous])).map(({ userId, rank }) => ({ userId, rank })),
+    };
+  });
+}
 
 studentRoutes.get('/leaderboard', async (c) => {
   const period = periodFrom(c.req.query('period'));
   if (!period) return c.json({ error: 'period must be day, week, month or season' }, 400);
-  const now = Math.floor(Date.now() / 1000);
-  const batch = Number(c.req.query('batch')) || null;
-  const platform = c.req.query('platform') || null;
-  const db = c.env.DB;
-  const key = JSON.stringify([period, batch, platform]);
-  // The same for every member, so a burst of visits reads the database once; the earlier period is final enough to keep for ten minutes.
-  return c.json(
-    await remember(`board:${key}`, BOARD_SECONDS, now, async () => {
-      const window = await boardWindow(db, period, now);
-      if (!window) return [];
-      const settings = await getSettings(db, now);
-      const [current, previous] = leaderboardQueries(db, window, batch, platform, now, settings.inactive_solves_30d);
-      const [{ results: rows }, before] = await Promise.all([
-        current.all<{ userId: number; points: number; cfRating: number | null; divisionOverride: number | null; clubMember: number; recent: number | null }>(),
-        remember(`board-before:${key}`, BOARD_BEFORE_SECONDS, now, async () => new Map(withRanks((await previous.all<{ userId: number; points: number }>()).results).map((row) => [row.userId, row.rank]))),
-      ]);
-      return withRanks(rows).map((row) => {
-        const earlier = before.get(row.userId);
-        return { ...row, ...standing(row, settings.inactive_solves_30d), moved: earlier ? earlier - row.rank : null };
-      });
-    }),
-  );
+  return c.json(await leaderboard(c.env.DB, period, Number(c.req.query('batch')) || null, c.req.query('platform') || null, Math.floor(Date.now() / 1000)));
 });
 
 studentRoutes.get('/leaderboard/extras', async (c) => {
@@ -438,29 +586,25 @@ studentRoutes.get('/leaderboard/extras', async (c) => {
   const now = Math.floor(Date.now() / 1000);
   const window = await boardWindow(db, period, now);
   if (!window) return c.json({ years: [], climbers: [], toughest: [] });
-  const [current, previous, years, toughest] = await db.batch<Record<string, unknown>>([
-    ...leaderboardQueries(db, window, null, platform, now, 1),
+  const [board, parts, adjusted] = await Promise.all([
+    leaderboard(db, period, null, platform, now),
+    periodParts(db, window.start, now + DAY, null, platform, now, true),
+    // Adjustments count for the whole year of study, also for members who didn't solve.
     db
-      .prepare(
-        `SELECT u.batch_year AS batchYear, SUM(s.points) + COALESCE((SELECT SUM(adj.points) FROM point_adjustments adj JOIN users v ON v.id = adj.user_id WHERE v.batch_year = u.batch_year AND adj.kind = 'adjust' AND adj.undone_at IS NULL AND adj.at >= ?1), 0) AS points
-         FROM solves s JOIN users u ON u.id = s.user_id
-         WHERE s.solved_at >= ?1 AND s.points > 0 AND u.active = 1 AND u.batch_year IS NOT NULL AND (?2 IS NULL OR s.platform = ?2)
-         GROUP BY u.batch_year`,
-      )
-      .bind(window.start, platform),
-    db
-      .prepare(
-        `SELECT s.user_id AS userId, u.name, u.username, s.platform, s.problem_id AS problemId, p.name AS problemName, s.rp
-         FROM solves s JOIN users u ON u.id = s.user_id
-         LEFT JOIN problems p ON p.platform = s.platform AND p.problem_id = s.problem_id
-         WHERE s.solved_at >= ?1 AND s.points > 0 AND u.active = 1 AND (?2 IS NULL OR s.platform = ?2)
-         ORDER BY s.rp DESC, s.solved_at DESC LIMIT ${TOP_EXTRAS}`,
-      )
-      .bind(window.start, platform),
+      .prepare(`SELECT v.batch_year AS batchYear, SUM(adj.points) AS points FROM point_adjustments adj JOIN users v ON v.id = adj.user_id WHERE adj.kind = 'adjust' AND adj.undone_at IS NULL AND adj.at >= ? GROUP BY v.batch_year`)
+      .bind(window.start)
+      .all<{ batchYear: number | null; points: number }>(),
   ]);
-  const ranked = withRanks(current.results as { userId: number; points: number; name: string; username: string | null }[]);
-  const before = withRanks(previous.results as { userId: number; points: number }[]);
-  return c.json({ years: years.results, climbers: biggestClimbers(ranked, before), toughest: toughest.results });
+  const years = new Map<number, number>();
+  for (const [batchYear, points] of parts.flatMap((part) => part.years)) years.set(batchYear, (years.get(batchYear) ?? 0) + points);
+  for (const row of adjusted.results) if (row.batchYear !== null && years.has(row.batchYear)) years.set(row.batchYear, years.get(row.batchYear)! + row.points);
+  const toughest = parts
+    .flatMap((part) => part.toughest)
+    .sort((a, b) => b.rp - a.rp || b.solvedAt - a.solvedAt)
+    .slice(0, TOP_EXTRAS)
+    .map(({ solvedAt, ...row }) => row);
+  const before = board.flatMap((row) => (row.moved === null ? [] : [{ userId: row.userId, rank: row.rank + row.moved }]));
+  return c.json({ years: [...years].map(([batchYear, points]) => ({ batchYear, points })), climbers: biggestClimbers(board, before), toughest });
 });
 
 studentRoutes.get('/seasons/current', async (c) => c.json(await currentSeason(c.env.DB, Math.floor(Date.now() / 1000))));
@@ -477,15 +621,33 @@ studentRoutes.get('/me/point-notices', async (c) => {
   return c.json(results);
 });
 
+// Qualifying solves (rated CHALLENGE_MIN_RATING or more, counted in daily_points) per member for the days in [from, to); both are IST midnights.
+const challengeCounts = async (db: D1Database, from: number, to: number) =>
+  (
+    await db
+      .prepare(`SELECT u.id AS userId, SUM(d.challenge) AS n FROM users u CROSS JOIN daily_points d ON d.user_id = u.id AND d.day >= ?1 AND d.day < ?2 WHERE u.active = 1 GROUP BY u.id`)
+      .bind(istDay(from), istDay(to))
+      .all<{ userId: number; n: number }>()
+  ).results.map((row): [number, number] => [row.userId, row.n]);
+
+// The week's days before today are final (kept until PAST_FINAL_MINUTE) and today is kept a minute; both are the same for everyone.
 studentRoutes.get('/challenge', async (c) => {
-  const row = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS solved, COUNT(CASE WHEN s.user_id = ?3 THEN 1 END) AS mine
-     FROM solves s JOIN users u ON u.id = s.user_id
-     WHERE s.solved_at >= ?1 AND s.rp >= ?2 AND s.points > 0 AND u.active = 1`,
-  )
-    .bind(periodStart('week', Math.floor(Date.now() / 1000)), CHALLENGE_MIN_RATING, c.get('user').id)
-    .first<{ solved: number; mine: number }>();
-  return c.json({ solved: row?.solved ?? 0, mine: row?.mine ?? 0, target: CHALLENGE_TARGET, minRating: CHALLENGE_MIN_RATING });
+  const db = c.env.DB;
+  const now = Math.floor(Date.now() / 1000);
+  const week = periodStart('week', now);
+  const today = periodStart('day', now);
+  const parts = await Promise.all([
+    remember(db, `challenge-past:${week}:${today}`, pastFinalSince(now), now, () => (today > week ? challengeCounts(db, week, today) : Promise.resolve([]))),
+    remember(db, `challenge-today:${today}`, now - TODAY_SECONDS, now, () => challengeCounts(db, today, today + DAY)),
+  ]);
+  const counts = parts.flat();
+  const me = c.get('user').id;
+  return c.json({
+    solved: counts.reduce((sum, [, n]) => sum + n, 0),
+    mine: counts.reduce((sum, [userId, n]) => sum + (userId === me ? n : 0), 0),
+    target: CHALLENGE_TARGET,
+    minRating: CHALLENGE_MIN_RATING,
+  });
 });
 
 studentRoutes.get('/search', async (c) => {
@@ -564,7 +726,24 @@ studentRoutes.get('/users/:id', async (c) => {
          GROUP BY t.value ORDER BY count ${order}, t.value LIMIT ${limit}`,
       )
       .bind(id);
-  const [handles, stats, days, topTags, weakTags, recent, attendance] = await db.batch([
+  // Days before today are final: the heatmap and the week and month sums up to today are kept until PAST_FINAL_MINUTE, under the member's own key. Today is read live.
+  const dayStart = periodStart('day', now);
+  const weekStart = periodStart('week', now);
+  const monthStart = periodStart('month', now);
+  const past = await remember(db, `profile-past:${id}:${dayStart}`, pastFinalSince(now), now, async () => {
+    const [sums, days] = await db.batch<Record<string, number>>([
+      db
+        .prepare(
+          `SELECT COALESCE(SUM(CASE WHEN solved_at >= ?1 THEN points END), 0) AS weekPoints, COUNT(CASE WHEN solved_at >= ?1 AND points > 0 THEN 1 END) AS weekSolves,
+                  COALESCE(SUM(CASE WHEN solved_at >= ?2 THEN points END), 0) AS monthPoints, COUNT(CASE WHEN solved_at >= ?2 AND points > 0 THEN 1 END) AS monthSolves, COUNT(*) AS totalSolves
+           FROM solves WHERE user_id = ?3 AND solved_at < ?4`,
+        )
+        .bind(weekStart, monthStart, id, dayStart),
+      db.prepare(`SELECT (solved_at + ${IST_OFFSET}) / 86400 AS day, COUNT(*) AS count FROM solves WHERE user_id = ? AND solved_at >= ? AND solved_at < ? GROUP BY day`).bind(id, now - HEATMAP_DAYS * 86400, dayStart),
+    ]);
+    return { sums: sums.results[0], days: days.results as { day: number; count: number }[] };
+  });
+  const [handles, stats, topTags, weakTags, recent, attendance] = await db.batch([
     db
       .prepare(
         `SELECT platform, handle, rating, approved_at IS NOT NULL AS approved FROM handles WHERE user_id = ?1 AND (?2 OR approved_at IS NOT NULL)`,
@@ -572,25 +751,12 @@ studentRoutes.get('/users/:id', async (c) => {
       .bind(id, seesPrivate ? 1 : 0),
     db
       .prepare(
-        `SELECT
-           COALESCE(SUM(CASE WHEN solved_at >= ?1 THEN points END), 0) + ${adjustmentSum('?4', '?1')} AS dayPoints,
-           COUNT(CASE WHEN solved_at >= ?1 AND points > 0 THEN 1 END) AS daySolves,
-           COALESCE(SUM(CASE WHEN solved_at >= ?2 THEN points END), 0) + ${adjustmentSum('?4', '?2')} AS weekPoints,
-           COUNT(CASE WHEN solved_at >= ?2 AND points > 0 THEN 1 END) AS weekSolves,
-           COALESCE(SUM(CASE WHEN solved_at >= ?3 THEN points END), 0) + ${adjustmentSum('?4', '?3')} AS monthPoints,
-           COUNT(CASE WHEN solved_at >= ?3 AND points > 0 THEN 1 END) AS monthSolves,
-           COUNT(*) AS totalSolves,
-           COUNT(CASE WHEN solved_at >= ?5 THEN 1 END) AS solves30d,
-           (SELECT COUNT(*) FROM logged_problems WHERE user_id = ?4) AS loggedSolves
-         FROM solves WHERE user_id = ?4`,
+        `SELECT COALESCE(SUM(points), 0) AS points, COUNT(CASE WHEN points > 0 THEN 1 END) AS solves, COUNT(*) AS total,
+                ${adjustmentSum('?4', '?1')} AS dayAdjust, ${adjustmentSum('?4', '?2')} AS weekAdjust, ${adjustmentSum('?4', '?3')} AS monthAdjust,
+                (SELECT COUNT(*) FROM logged_problems WHERE user_id = ?4) AS loggedSolves
+         FROM solves WHERE user_id = ?4 AND solved_at >= ?1`,
       )
-      .bind(periodStart('day', now), periodStart('week', now), periodStart('month', now), id, now - PRACTICE_WINDOW_DAYS * 86400),
-    db
-      .prepare(
-        `SELECT (solved_at + ${IST_OFFSET}) / 86400 AS day, COUNT(*) AS count
-         FROM solves WHERE user_id = ? AND solved_at >= ? GROUP BY day`,
-      )
-      .bind(id, now - HEATMAP_DAYS * 86400),
+      .bind(dayStart, weekStart, monthStart, id),
     tagQuery('DESC', TOP_TAGS),
     tagQuery('ASC', WEAK_TAGS),
     db
@@ -608,15 +774,26 @@ studentRoutes.get('/users/:id', async (c) => {
       )
       .bind(id),
   ]);
-  const heatmap = days.results as { day: number; count: number }[];
+  const live = stats.results[0] as { points: number; solves: number; total: number; dayAdjust: number; weekAdjust: number; monthAdjust: number; loggedSolves: number };
+  const heatmap = live.total ? [...past.days, { day: today, count: live.total }] : past.days;
   const { ratingHistory, divisionOverride, clubMember, ...rest } = profile;
-  const { solves30d, ...totals } = stats.results[0] as { solves30d: number };
+  const settings = await getSettings(db, now);
+  const recentCount = (await recentCounts(db, now, Math.max(1, Math.floor(settings.inactive_solves_30d)))).get(id) ?? 0;
   return c.json({
     ...rest,
-    ...standing({ cfRating: profile.cfRating, divisionOverride, clubMember, recent: solves30d }, (await getSettings(db, now)).inactive_solves_30d),
+    ...standing({ cfRating: profile.cfRating, divisionOverride, clubMember, recent: recentCount }, settings.inactive_solves_30d),
     ratingHistory: JSON.parse(ratingHistory ?? '[]'),
     handles: handles.results,
-    stats: totals,
+    stats: {
+      dayPoints: live.points + live.dayAdjust,
+      daySolves: live.solves,
+      weekPoints: past.sums.weekPoints + live.points + live.weekAdjust,
+      weekSolves: past.sums.weekSolves + live.solves,
+      monthPoints: past.sums.monthPoints + live.points + live.monthAdjust,
+      monthSolves: past.sums.monthSolves + live.solves,
+      totalSolves: past.sums.totalSolves + live.total,
+      loggedSolves: live.loggedSolves,
+    },
     streak: solveStreak(heatmap.map((d) => d.day), today),
     topTags: topTags.results,
     weakTags: weakTags.results,

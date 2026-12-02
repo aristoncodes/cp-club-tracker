@@ -4,6 +4,7 @@ import { adminWrite } from './admin-write';
 import { AT_RISK_VISIBLE } from './admin-jobs';
 import type { AppEnv } from './auth';
 import { coachScope } from './coach';
+import { remember } from './memo';
 import { pushUsers } from './push';
 import { trackedMember } from './records';
 import { getSettings } from './settings';
@@ -23,37 +24,42 @@ const PARTICIPANTS = `(SELECT COUNT(*) FROM users u WHERE u.active = 1 AND ${tra
 
 export const adminClubRoutes = new Hono<AppEnv>();
 
+// The same for every admin and slow to change, so it is kept for OVERVIEW_SECONDS (memo.ts); an admin's own writes clear it.
+const OVERVIEW_SECONDS = 900;
+
 adminClubRoutes.get('/overview', async (c) => {
   const db = c.env.DB;
   const now = clock();
-  const settings = await getSettings(db, now);
-  const week = periodStart('week', now);
-  const [attendance, active, potd, duels, handles, reasons, flags, trend, risk, upcoming, deletions] = await db.batch<Record<string, unknown>>([
-    db.prepare(`SELECT COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present, COUNT(CASE WHEN a.status IN ('present','absent') THEN 1 END) AS total FROM attendance a JOIN contests c ON c.id = a.contest_id WHERE c.counts = 1 AND c.start_at >= ?`).bind(now - 28 * DAY),
-    db.prepare('SELECT COUNT(*) AS active, (SELECT COUNT(*) FROM users WHERE active = 1) AS total FROM users u WHERE u.active = 1 AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND s.solved_at >= ?)').bind(week),
-    db.prepare('SELECT COUNT(DISTINCT user_id) AS solved FROM solves WHERE potd_division IS NOT NULL AND solved_at >= ?').bind(week),
-    db.prepare('SELECT COUNT(*) AS n FROM duels WHERE finished_at >= ?').bind(week),
-    db.prepare(`SELECT h.user_id AS userId, u.name, h.platform, h.handle FROM handles h JOIN users u ON u.id = h.user_id WHERE h.status = 'waiting' AND u.active = 1 ORDER BY u.name`),
-    db
-      .prepare(`SELECT a.contest_id AS contestId, a.user_id AS userId, u.name, c.name AS contest, c.end_at AS endAt FROM attendance a JOIN contests c ON c.id = a.contest_id JOIN users u ON u.id = a.user_id WHERE a.status = 'absent' AND a.reason_type IS NULL AND c.counts = 1 AND u.active = 1 AND c.end_at <= ? ORDER BY c.end_at DESC`)
-      .bind(now - settings.reason_inbox_days * DAY),
-    db.prepare(`SELECT f.id, f.user_id AS userId, u.name, f.rule, f.severity, f.day FROM fairness_flags f JOIN users u ON u.id = f.user_id WHERE f.status = 'open' ORDER BY f.day DESC`),
-    db.prepare(`SELECT c.id, c.name, COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present, COUNT(CASE WHEN a.status IN ('present','absent') THEN 1 END) AS total FROM contests c JOIN attendance a ON a.contest_id = c.id WHERE c.counts = 1 AND c.stage = 4 GROUP BY c.id ORDER BY c.start_at DESC LIMIT ${TREND}`),
-    db.prepare(`SELECT r.user_id AS userId, u.name, r.signals FROM at_risk r JOIN users u ON u.id = r.user_id WHERE ${AT_RISK_VISIBLE} ORDER BY json_extract(r.signals, '$.noSolveDays') DESC LIMIT ${RISK_PREVIEW}`).bind(now, settings.exam_grace_days),
-    db.prepare(`SELECT c.id, c.name, c.platform, c.start_at AS startAt, c.mandatory, ${RSVP_COUNTS}, ${PARTICIPANTS} FROM contests c WHERE (c.counts = 1 OR c.kind = 'virtual') AND c.start_at > ? ORDER BY c.start_at LIMIT 5`).bind(now),
-    db.prepare('SELECT d.user_id AS userId, u.name, u.email, d.reason, d.at FROM deletion_requests d JOIN users u ON u.id = d.user_id ORDER BY d.at'),
-  ]);
-  return c.json({
-    attendanceGoal: settings.attendance_goal,
-    attendance: attendance.results[0],
-    active: active.results[0],
-    potdSolvers: (potd.results[0] as { solved: number }).solved,
-    duels: (duels.results[0] as { n: number }).n,
-    inbox: { handles: handles.results, reasons: reasons.results, flags: flags.results, deletions: deletions.results },
-    trend: trend.results.reverse(),
-    atRisk: (risk.results as { signals: string }[]).map((row) => ({ ...row, signals: JSON.parse(row.signals) })),
-    upcoming: upcoming.results,
-  });
+  return c.json(await remember(db, 'admin-overview', now - OVERVIEW_SECONDS, now, async () => {
+    const settings = await getSettings(db, now);
+    const week = periodStart('week', now);
+    const [attendance, active, potd, duels, handles, reasons, flags, trend, risk, upcoming, deletions] = await db.batch<Record<string, unknown>>([
+      db.prepare(`SELECT COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present, COUNT(CASE WHEN a.status IN ('present','absent') THEN 1 END) AS total FROM attendance a JOIN contests c ON c.id = a.contest_id WHERE c.counts = 1 AND c.start_at >= ?`).bind(now - 28 * DAY),
+      db.prepare('SELECT COUNT(*) AS active, (SELECT COUNT(*) FROM users WHERE active = 1) AS total FROM users u WHERE u.active = 1 AND EXISTS (SELECT 1 FROM solves s WHERE s.user_id = u.id AND s.solved_at >= ?)').bind(week),
+      db.prepare('SELECT COUNT(DISTINCT user_id) AS solved FROM solves WHERE potd_division IS NOT NULL AND solved_at >= ?').bind(week),
+      db.prepare('SELECT COUNT(*) AS n FROM duels WHERE finished_at >= ?').bind(week),
+      db.prepare(`SELECT h.user_id AS userId, u.name, h.platform, h.handle FROM handles h JOIN users u ON u.id = h.user_id WHERE h.status = 'waiting' AND u.active = 1 ORDER BY u.name`),
+      db
+        .prepare(`SELECT a.contest_id AS contestId, a.user_id AS userId, u.name, c.name AS contest, c.end_at AS endAt FROM attendance a JOIN contests c ON c.id = a.contest_id JOIN users u ON u.id = a.user_id WHERE a.status = 'absent' AND a.reason_type IS NULL AND c.counts = 1 AND u.active = 1 AND c.end_at <= ? ORDER BY c.end_at DESC`)
+        .bind(now - settings.reason_inbox_days * DAY),
+      db.prepare(`SELECT f.id, f.user_id AS userId, u.name, f.rule, f.severity, f.day FROM fairness_flags f JOIN users u ON u.id = f.user_id WHERE f.status = 'open' ORDER BY f.day DESC`),
+      db.prepare(`SELECT c.id, c.name, COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present, COUNT(CASE WHEN a.status IN ('present','absent') THEN 1 END) AS total FROM contests c JOIN attendance a ON a.contest_id = c.id WHERE c.counts = 1 AND c.stage = 4 GROUP BY c.id ORDER BY c.start_at DESC LIMIT ${TREND}`),
+      db.prepare(`SELECT r.user_id AS userId, u.name, r.signals FROM at_risk r JOIN users u ON u.id = r.user_id WHERE ${AT_RISK_VISIBLE} ORDER BY json_extract(r.signals, '$.noSolveDays') DESC LIMIT ${RISK_PREVIEW}`).bind(now, settings.exam_grace_days),
+      db.prepare(`SELECT c.id, c.name, c.platform, c.start_at AS startAt, c.mandatory, ${RSVP_COUNTS}, ${PARTICIPANTS} FROM contests c WHERE (c.counts = 1 OR c.kind = 'virtual') AND c.start_at > ? ORDER BY c.start_at LIMIT 5`).bind(now),
+      db.prepare('SELECT d.user_id AS userId, u.name, u.email, d.reason, d.at FROM deletion_requests d JOIN users u ON u.id = d.user_id ORDER BY d.at'),
+    ]);
+    return {
+      attendanceGoal: settings.attendance_goal,
+      attendance: attendance.results[0],
+      active: active.results[0],
+      potdSolvers: (potd.results[0] as { solved: number }).solved,
+      duels: (duels.results[0] as { n: number }).n,
+      inbox: { handles: handles.results, reasons: reasons.results, flags: flags.results, deletions: deletions.results },
+      trend: trend.results.reverse(),
+      atRisk: (risk.results as { signals: string }[]).map((row) => ({ ...row, signals: JSON.parse(row.signals) })),
+      upcoming: upcoming.results,
+    };
+  }));
 });
 
 adminClubRoutes.get('/members', async (c) => {

@@ -18,6 +18,15 @@ export function periodStart(period: Period, now: number): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000 - IST_OFFSET;
 }
 
+// Solves for days before today are final once the nightly jobs are done (the daily judges start at 03:40 IST), so answers about them are kept until 04:30 IST.
+export const PAST_FINAL_MINUTE = 270;
+
+// The last time at or before `now` that IST clocks showed PAST_FINAL_MINUTE: a kept answer about earlier days made before then is stale.
+export function pastFinalSince(now: number): number {
+  const at = periodStart('day', now) + PAST_FINAL_MINUTE * 60;
+  return at <= now ? at : at - DAY;
+}
+
 export function formatIST(ts: number): string {
   const d = new Date((ts + IST_OFFSET) * 1000);
   const hour = d.getUTCHours() % 12 || 12;

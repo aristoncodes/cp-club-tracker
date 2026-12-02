@@ -40,7 +40,20 @@ function wrangler(args: string[]): void {
   execFileSync('pnpm', ['exec', 'wrangler', ...args, '--persist-to', dir], { cwd: process.cwd(), stdio: 'ignore', env: { ...process.env, CI: '1' } });
 }
 
-const sql = (command: string) => wrangler(['d1', 'execute', 'cp-tracker', '--local', '--command', command]);
+// A direct write skips what the API's own writes do: daily_points is emptied before it (so members can be deleted) and rebuilt from solves after, and the next request first clears the cache
+// (memo.ts) through the problemset ingest, which empties all of it.
+const REBUILD_DAILY_POINTS = `INSERT INTO daily_points (user_id, day, platform, points, solves, hardest, challenge)
+  SELECT user_id, (solved_at + 19800) / 86400, platform, SUM(points), COUNT(*), MAX(rp), COUNT(CASE WHEN rp >= 1400 THEN 1 END) FROM solves WHERE points > 0 GROUP BY 1, 2, 3`;
+let stale = false;
+const sql = (command: string) => {
+  wrangler(['d1', 'execute', 'cp-tracker', '--local', '--command', `DELETE FROM daily_points; ${command.trim().replace(/;$/, '')}; ${REBUILD_DAILY_POINTS}`]);
+  stale = true;
+};
+async function fresh(): Promise<void> {
+  if (!stale) return;
+  stale = false;
+  await fetch(`${BASE}/api/ingest/problemset`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: '{"rounds":[],"problems":[]}' });
+}
 
 function query<T>(command: string): T[] {
   const out = execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'cp-tracker', '--local', '--json', '--persist-to', dir, '--command', command], { cwd: process.cwd(), env: { ...process.env, CI: '1' } }).toString();
@@ -48,6 +61,7 @@ function query<T>(command: string): T[] {
 }
 
 async function call(user: number, path: string, method = 'GET', body?: unknown) {
+  await fresh();
   const token = await new SignJWT({ role: 'x' }).setProtectedHeader({ alg: 'HS256' }).setSubject(String(user)).setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
   const response = await fetch(`${BASE}/api${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await response.text();
@@ -61,12 +75,16 @@ async function call(user: number, path: string, method = 'GET', body?: unknown) 
 }
 
 async function ingest(path: string, body: unknown) {
+  await fresh();
   const response = await fetch(`${BASE}/api/ingest${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(body) });
   return response.status;
 }
 
-const learn = (rows: unknown[]) =>
-  fetch(`${BASE}/api/ingest/learn`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(rows) }).then((r) => r.json() as Promise<{ written: number }>);
+async function learn(rows: unknown[]) {
+  await fresh();
+  const response = await fetch(`${BASE}/api/ingest/learn`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': INGEST }, body: JSON.stringify(rows) });
+  return response.json() as Promise<{ written: number }>;
+}
 const row = (problemId: string, estRating: number, topics: string[], stars = 3, ladder = 1) => ({ platform: 'cf', problemId, name: problemId, url: 'https://codeforces.com', estRating, confidence: 'low', stars, ladder, topics: topics.map((id) => ({ id, essential: 1 })) });
 
 // Served as the website's /learn/topics.json: two categories, and a second DP topic that needs the first.
@@ -81,7 +99,10 @@ const TOPICS = {
 
 const learnRow = row;
 
-const tick = (at: number) => fetch(`${BASE}/cdn-cgi/handler/scheduled?time=${at * 1000}`);
+async function tick(at: number) {
+  await fresh();
+  return fetch(`${BASE}/cdn-cgi/handler/scheduled?time=${at * 1000}`);
+}
 
 async function until(check: () => Promise<boolean> | boolean, what: string): Promise<void> {
   for (let i = 0; i < 60; i += 1) {
@@ -254,7 +275,7 @@ describe('admin', { timeout: 120_000 }, () => {
       ['PATCH', `/admin/users/${BEN}`, { username: 'benny' }],
       ['PATCH', '/admin/contests/4', { mandatory: true, counts: true }],
       ['POST', '/admin/sessions', { title: 'Graphs', startAt: NOW + DAY, batches: [BATCH] }],
-      ['POST', '/admin/seasons', { name: 'Audit season', startAt: NOW - DAY, endAt: NOW + 30 * DAY }],
+      ['POST', '/admin/seasons', { name: 'Audit season', startAt: TODAY_START - DAY, endAt: NOW + 30 * DAY }],
       ['POST', '/admin/announcements', { title: 'Hi', body: 'There', audience: 'all' }],
     ];
     for (const [method, path, body] of writes) {

@@ -27,7 +27,7 @@ const LANES = ['cc', 'atcoder', 'leetcode'];
 const SOLVES_PER_DAY = 900;
 const CF_SHARE = 0.6;
 const NEW_SOLVES_PER_HOUR = 36;
-const LIMIT = 13_000;
+const LIMIT = 16_000;
 
 let dir: string;
 let rowsWritten = 0;
@@ -134,7 +134,7 @@ describe('sync writes', () => {
     return rowsWritten - before;
   }
 
-  it('a simulated day for 100 members writes under 13,000 rows', async () => {
+  it('a simulated day for 100 members writes under 16,000 rows', async () => {
     for (let hour = 0; hour < 3; hour += 1) await simulateHour(NEW_SOLVES_PER_HOUR); // First visits, first rating histories and first badges happen once, so they are not part of a normal hour.
     const warmUpSolves = (await env.DB.prepare('SELECT COUNT(*) AS n FROM solves WHERE problem_id NOT LIKE ?').bind('old%').first<{ n: number }>())?.n ?? 0;
     const idle = await simulateHour(0);

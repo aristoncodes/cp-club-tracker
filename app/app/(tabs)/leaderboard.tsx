@@ -4,7 +4,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 import { batchForStudyYear, memberLabel, STUDY_YEARS, type MemberKind } from 'shared/batch';
 import type { PracticeStatus } from 'shared/divisions';
 import { solvesText } from 'shared/time';
-import { api, type Me } from '../../lib/api';
+import { api, refresh, type Me } from '../../lib/api';
 import { BadgesPanel } from '../../lib/badges-panel';
 import { FeedPanel } from '../../lib/feed-panel';
 import { Avatar, AvatarButton, common, initials, Rating, SectionTabs, StandingTags } from '../../lib/ui';
@@ -141,7 +141,7 @@ export default function Leaderboard() {
         data={rows.slice(3)}
         keyExtractor={(row) => String(row.userId)}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}
         ListHeaderComponent={rows.length ? <Podium rows={rows} /> : undefined}
         ListEmptyComponent={refreshing || rows.length ? undefined : <Text style={styles.empty}>{TABS.find((t) => t.id === period)?.empty}</Text>}
         renderItem={({ item }) => {

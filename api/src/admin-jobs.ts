@@ -1,9 +1,10 @@
 import type { Settings } from 'shared/settings';
 import { IST_OFFSET, istDay, periodStart } from 'shared/time';
 import type { Bindings } from './auth';
+import { forgetAll } from './memo';
 import { carryOver } from './plan';
 import { pushUsers } from './push';
-import { trackedMember } from './records';
+import { rebuildDailyPointsDay, trackedMember } from './records';
 import { getSettings } from './settings';
 
 const DAY = 86400;
@@ -213,6 +214,7 @@ export async function freezeSeasons(env: Bindings, now: number): Promise<void> {
       })),
     );
   }
+  if (results.length) await forgetAll(db);
 }
 
 export async function sendSessionReminders(env: Bindings, now: number): Promise<void> {
@@ -241,6 +243,7 @@ export async function runAdminJobs(env: Bindings, now: number): Promise<void> {
   if (minute === CARRY_MINUTE) await carryOver(db, settings, now);
   if (minute === AT_RISK_MINUTE) await buildAtRisk(db, settings, now).run();
   if (minute === FAIRNESS_MINUTE) await db.batch(fairnessChecks(db, settings, now));
-  if (minute === STATS_MINUTE) await db.batch(buildStats(db, now));
+  // The shared cache (memo.ts) also loses rows older than a day here, so keys nobody asks for again don't pile up.
+  if (minute === STATS_MINUTE) await db.batch([...buildStats(db, now), ...rebuildDailyPointsDay(db, istDay(now) - 1), db.prepare('DELETE FROM cache WHERE at < ?').bind(now - DAY)]);
   if (minute === MOM_MINUTE && istDateOfMonth(now) === 1) await draftMemberOfMonth(db, settings, now);
 }

@@ -2,7 +2,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { api, getSession, type Announcement, type Me } from './api';
+import { api, forgetMe, getMe, getSession, type Announcement } from './api';
 import { WebNav } from './nav';
 import './index.css';
 import { AdminLayout } from './pages/admin';
@@ -37,7 +37,11 @@ import { Button, ErrorText, InboxList, Logo, SectionLayout, useLoad, type Sectio
 
 function Shell() {
   const { pathname } = useLocation();
-  const { data: me, error, reload } = useLoad(() => api<Me>('/me'), [pathname]);
+  const { data: me, error, reload: load } = useLoad(getMe, [pathname]);
+  const reload = () => {
+    forgetMe();
+    load();
+  };
 
   if (!getSession()) return <Navigate to="/login" replace />;
   if (error) return <div className="p-6"><ErrorText>{error}</ErrorText></div>;

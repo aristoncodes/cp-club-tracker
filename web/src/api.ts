@@ -3,6 +3,7 @@ import type { MemberKind } from 'shared/batch';
 
 const API_URL = import.meta.env.VITE_API_URL;
 const SESSION_KEY = 'session';
+const ME_REUSE_MS = 60_000;
 
 export type Handle = {
   platform: string;
@@ -107,8 +108,14 @@ export function getSession(): string | null {
 
 export function signOut(): void {
   setSession(null);
-  window.location.assign('/login');
+  void forgetSaved().finally(() => window.location.assign('/login'));
 }
+
+// The service worker keeps some GET answers (sw.js). These drop them: after any write, so a member's own action shows at once, on sign-out, and on a browser refresh.
+const API_CACHE = 'api';
+const forgetSaved = () => ('caches' in window ? caches.delete(API_CACHE) : Promise.resolve(false));
+const reloaded = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+const ready = reloaded ? forgetSaved() : Promise.resolve(false);
 
 export function setSession(token: string | null): void {
   try {
@@ -119,18 +126,40 @@ export function setSession(token: string | null): void {
   }
 }
 
+// 'no-cache' keeps the browser's own HTTP cache from answering, so only the service worker reuses answers.
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  await ready;
   const response = await fetch(`${API_URL}/api${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSession()}` },
     body: body === undefined ? undefined : JSON.stringify(body),
+    cache: 'no-cache',
   });
+  if (method !== 'GET') {
+    forgetMe();
+    await forgetSaved();
+  }
   const json = await response.json();
   if (response.status === 401 && getSession()) {
     signOut();
   }
   if (!response.ok) throw new Error(json.error ?? 'Something went wrong');
   return json;
+}
+
+// `/me` reads the database and the shell asks for it on every page change, so one answer is reused for a minute. Any write forgets it.
+let me: { at: number; value: Promise<Me> } | null = null;
+
+export function forgetMe(): void {
+  me = null;
+}
+
+export function getMe(): Promise<Me> {
+  if (!me || Date.now() - me.at >= ME_REUSE_MS) {
+    me = { at: Date.now(), value: api<Me>('/me') };
+    me.value.catch(forgetMe);
+  }
+  return me.value;
 }
 
 // Fetches a file with the session and saves it, since a plain link can't send the token.

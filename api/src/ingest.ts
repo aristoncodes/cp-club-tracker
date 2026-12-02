@@ -85,11 +85,15 @@ ingestRoutes.post('/contests', async (c) => {
       ),
     );
   }
+  // Upcoming contests are kept for everyone (memo.ts).
+  await forgetAll(c.env.DB);
   return c.json({ ok: true });
 });
 
 ingestRoutes.post('/solves', async (c) => {
   const solvers = await insertSolves(c.env.DB, await c.req.json<IngestSolve[]>());
+  // A backfill can add scored solves to earlier days, which are otherwise kept as final until 04:30 IST (memo.ts).
+  if (c.req.query('backfill')) await forgetAll(c.env.DB);
   c.executionCtx.waitUntil(checkBadges(c.env, solvers).catch((err) => console.error('Badge check failed:', err)));
   return c.json({ ok: true });
 });
@@ -156,6 +160,8 @@ ingestRoutes.post('/problemset', async (c) => {
       )
       .bind(body),
   ]);
+  // Problems lists and totals are kept until the problems change (memo.ts).
+  await forgetAll(db, true);
   return c.json({ ok: true });
 });
 
@@ -196,7 +202,7 @@ ingestRoutes.post('/learn', async (c) => {
       )
       .bind(body),
   ]);
-  forgetAll();
+  await forgetAll(c.env.DB, true);
   return c.json({ ok: true, written: results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0) });
 });
 
@@ -207,7 +213,7 @@ ingestRoutes.post('/assignments', async (c) => {
   const body = await c.req.json<AssignmentSync>();
   if (!Number.isInteger(body.startedAt)) return c.json({ error: 'startedAt is required' }, 400);
   const summary = await ingestAssignments(c.env, body, Math.floor(Date.now() / 1000));
-  forgetAll();
+  await forgetAll(c.env.DB, true);
   return c.json(summary ?? { recordedError: true });
 });
 
