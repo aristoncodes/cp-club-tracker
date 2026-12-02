@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BADGES, type BadgeId } from 'shared/badges';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
-import { Card, ErrorText, ProgressBar, Skeleton, useLoad } from '../ui';
+import { Card, ErrorText, ProgressBar, Skeleton, useDialog, useLoad } from '../ui';
 
 const ACCENTS: Record<string, string> = { lime: 'bg-lime', pink: 'bg-pink', sun: 'bg-sun', sky: 'bg-sky' };
 type BadgeRow = { id: BadgeId; goal: number; value: number; earnedAt: number | null };
@@ -24,8 +24,9 @@ const CONFETTI = [
 export function Celebration({ id, onDone }: { id: BadgeId; onDone: () => void }) {
   const badge = BADGES.find((b) => b.id === id)!;
   const next = BADGES.find((b) => b.stat === badge.stat && b.goal > badge.goal);
+  const box = useDialog(onDone);
   return (
-    <div role="dialog" aria-label={`New badge: ${badge.name}`} className="fixed inset-0 z-40 flex items-center justify-center bg-ink/80 p-4">
+    <div ref={box} role="dialog" aria-modal="true" aria-label={`New badge: ${badge.name}`} className="fixed inset-0 z-40 flex items-center justify-center bg-ink/80 p-4">
       <div className="relative flex w-full max-w-[420px] flex-col items-center gap-3 overflow-hidden rounded-[22px] border border-line bg-card p-8 text-center">
         {CONFETTI.map(([place, color], index) => <i key={index} aria-hidden className={`absolute h-3 w-2 ${place} ${color}`} />)}
         <p className="label">New badge</p>

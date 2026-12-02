@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatIST } from 'shared/time';
 import { api } from '../api';
-import { Avatar, ErrorText, Skeleton, useLoad, useMe } from '../ui';
+import { Avatar, ErrorText, Skeleton, useDialog, useLoad, useMe } from '../ui';
 
 export type Recap = {
   week: number;
@@ -36,17 +36,22 @@ function Highlight({ glyph, fill, label, value }: { glyph: string; fill: string;
 }
 
 export function RecapPage() {
-  const { me } = useMe();
-  const navigate = useNavigate();
   const { data, error, reload } = useLoad(() => api<Recap>('/recap'), []);
-  const [page, setPage] = useState(0);
   if (error) return <ErrorText onRetry={reload}>{error}</ErrorText>;
   if (!data) return <Skeleton />;
+  return <RecapStory data={data} />;
+}
+
+function RecapStory({ data }: { data: Recap }) {
+  const { me } = useMe();
+  const navigate = useNavigate();
+  const [page, setPage] = useState(0);
+  const box = useDialog(() => navigate('/'));
   const dates = `${formatIST(data.week).split(', ')[1].split(' · ')[0]} – ${formatIST(data.week + 6 * DAY).split(', ')[1].split(' · ')[0]}`;
   const headlines = [`Big week, ${me.user.name.split(' ')[0]}.`, 'Your highlights.', 'Around the club.'];
   const roundButton = 'lift flex size-12 cursor-pointer items-center justify-center rounded-full border border-line bg-card font-bold disabled:opacity-30 max-sm:hidden';
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center gap-4 overflow-y-auto bg-[#08080C] p-4">
+    <div ref={box} role="dialog" aria-modal="true" aria-label="Sunday recap" className="fixed inset-0 z-30 flex items-center justify-center gap-4 overflow-y-auto bg-[#08080C] p-4">
       <button aria-label="Previous" className={roundButton} disabled={page === 0} onClick={() => setPage(page - 1)}>←</button>
       <section className="flex min-h-[min(860px,100%)] w-full max-w-[460px] flex-col gap-4 rounded-[22px] bg-violet p-6 text-white">
         <div className="flex items-center gap-2">

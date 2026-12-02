@@ -8,7 +8,7 @@ import { ratingColor } from 'shared/rating-color';
 import { formatIST } from 'shared/time';
 import { problemLetter } from 'shared/upsolve';
 import { api } from '../api';
-import { Avatar, Button, Card, ErrorText, ProgressBar, RatingChip, Skeleton, Toggle, useLoad, useMe } from '../ui';
+import { Avatar, Button, Card, ErrorText, ProgressBar, RatingChip, Skeleton, Toggle, useDialog, useLoad, useMe } from '../ui';
 import { ProblemRow, useSaving, type TopicProblem } from './learn';
 
 export type Potd =
@@ -55,6 +55,20 @@ function timeLeft(until: number): string {
   return `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m`;
 }
 
+function RevealConfirm({ multiplier, error, onKeep, onReveal }: { multiplier: number; error: string; onKeep: () => void; onReveal: () => void }) {
+  const box = useDialog(onKeep);
+  return (
+    <div ref={box} role="dialog" aria-modal="true" aria-label="Reveal tags" className="flex flex-col gap-2 rounded-2xl bg-ink p-4 text-text">
+      <p className="font-bold">Reveal tags? You'll get normal points instead of {multiplier}×.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={onKeep}>Keep hidden</Button>
+        <Button variant="secondary" onClick={onReveal}>Reveal</Button>
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
+  );
+}
+
 export function PotdCard({ data, onChange, large }: { data: Potd; onChange: () => void; large?: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
@@ -97,14 +111,7 @@ export function PotdCard({ data, onChange, large }: { data: Potd; onChange: () =
       ) : !confirming ? (
         <button onClick={() => setConfirming(true)} className="min-h-11 cursor-pointer self-start rounded-full border-2 border-dashed border-ink px-4 text-xs font-bold">Reveal tags · {data.multiplier}× → {data.multiplierRevealed}×</button>
       ) : (
-        <div role="dialog" aria-label="Reveal tags" className="flex flex-col gap-2 rounded-2xl bg-ink p-4 text-text">
-          <p className="font-bold">Reveal tags? You'll get normal points instead of {data.multiplier}×.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setConfirming(false)}>Keep hidden</Button>
-            <Button variant="secondary" onClick={reveal}>Reveal</Button>
-          </div>
-          {error && <ErrorText>{error}</ErrorText>}
-        </div>
+        <RevealConfirm multiplier={data.multiplier} error={error} onKeep={() => setConfirming(false)} onReveal={reveal} />
       )}
       <div className="flex flex-wrap items-center gap-3">
         <a href={problem.url} target="_blank" rel="noreferrer" className="lift inline-flex h-11 items-center rounded-full bg-ink px-5 font-extrabold text-lime">{large ? `Open on ${judgeName(problem.platform)}` : 'Solve it'}</a>

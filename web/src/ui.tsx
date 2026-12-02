@@ -1,4 +1,4 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import { studyYearLabel } from 'shared/batch';
 import { divisionLabel, PRACTICE_LABELS, type PracticeStatus } from 'shared/divisions';
@@ -12,6 +12,37 @@ import type { Announcement, Contest, Me } from './api';
 export type ShellContext = { me: Me; reload: () => void };
 
 export const useMe = () => useOutletContext<ShellContext>();
+
+const FOCUSABLE = 'button:not([disabled]), input, textarea, select, a[href]';
+
+// Esc closes, Tab stays inside the box, focus moves in on open and back on close. Put the returned ref on the dialog box.
+export function useDialog(onClose: () => void) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const items = () => [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+    (items().find((el) => el.getAttribute('aria-label') !== 'Close') ?? items()[0])?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close.current();
+      if (event.key !== 'Tab') return;
+      const list = items();
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!box.current?.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      opener?.focus();
+    };
+  }, []);
+  return box;
+}
 
 export const PLATFORMS = [
   { id: 'cf', label: 'Codeforces', required: true },

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { useMe } from '../ui';
+import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useDialog, useMe } from '../ui';
 
 type AButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'void'; small?: boolean };
 
@@ -69,27 +69,7 @@ export function Segmented<T extends string | number>({ tabs, value, onChange, la
 }
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const focusable = () => [...(box.current?.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href]') ?? [])];
-    focusable()[1]?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-      if (event.key !== 'Tab') return;
-      const items = focusable();
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  const box = useDialog(onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[rgba(8,8,12,.75)] p-4">
       <div ref={box} role="dialog" aria-modal="true" aria-label={title} className={`flex w-full flex-col gap-3 rounded-[20px] border border-line bg-card p-6 ${wide ? 'max-w-[640px]' : 'max-w-[560px]'}`}>
