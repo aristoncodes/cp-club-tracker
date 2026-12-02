@@ -14,6 +14,6 @@ export async function adminWrite(c: Context<AppEnv>, entries: AuditEntry | Audit
   const log = db.prepare('INSERT INTO audit_log (admin_id, area, action, target, before, after, at) VALUES (?, ?, ?, ?, ?, ?, unixepoch())');
   const rows = [entries].flat().map((e) => log.bind(adminId, e.area, e.action, e.target ?? null, text(e.before), text(e.after)));
   const results = await db.batch([...statements, ...rows]);
-  forgetAll();
+  await forgetAll(db);
   return results.slice(0, statements.length);
 }

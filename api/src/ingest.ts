@@ -196,7 +196,7 @@ ingestRoutes.post('/learn', async (c) => {
       )
       .bind(body),
   ]);
-  forgetAll();
+  await forgetAll(c.env.DB);
   return c.json({ ok: true, written: results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0) });
 });
 
@@ -207,7 +207,7 @@ ingestRoutes.post('/assignments', async (c) => {
   const body = await c.req.json<AssignmentSync>();
   if (!Number.isInteger(body.startedAt)) return c.json({ error: 'startedAt is required' }, 400);
   const summary = await ingestAssignments(c.env, body, Math.floor(Date.now() / 1000));
-  forgetAll();
+  await forgetAll(c.env.DB);
   return c.json(summary ?? { recordedError: true });
 });
 

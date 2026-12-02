@@ -413,15 +413,16 @@ studentRoutes.get('/leaderboard', async (c) => {
   const key = JSON.stringify([period, batch, platform]);
   // The same for every member, so a burst of visits reads the database once; the earlier period is final enough to keep for ten minutes.
   return c.json(
-    await remember(`board:${key}`, BOARD_SECONDS, now, async () => {
+    await remember(db, `board:${key}`, now - BOARD_SECONDS, now, async () => {
       const window = await boardWindow(db, period, now);
       if (!window) return [];
       const settings = await getSettings(db, now);
       const [current, previous] = leaderboardQueries(db, window, batch, platform, now, settings.inactive_solves_30d);
-      const [{ results: rows }, before] = await Promise.all([
+      const [{ results: rows }, beforePairs] = await Promise.all([
         current.all<{ userId: number; points: number; cfRating: number | null; divisionOverride: number | null; clubMember: number; recent: number | null }>(),
-        remember(`board-before:${key}`, BOARD_BEFORE_SECONDS, now, async () => new Map(withRanks((await previous.all<{ userId: number; points: number }>()).results).map((row) => [row.userId, row.rank]))),
+        remember(db, `board-before:${key}`, now - BOARD_BEFORE_SECONDS, now, async () => withRanks((await previous.all<{ userId: number; points: number }>()).results).map((row): [number, number] => [row.userId, row.rank])),
       ]);
+      const before = new Map(beforePairs);
       return withRanks(rows).map((row) => {
         const earlier = before.get(row.userId);
         return { ...row, ...standing(row, settings.inactive_solves_30d), moved: earlier ? earlier - row.rank : null };

@@ -113,7 +113,7 @@ type Filter = ReturnType<typeof problemFilter>;
 const LIST_SECONDS = 300;
 
 const problemList = (db: D1Database, filter: Filter, order: string, now: number): Promise<number[]> =>
-  remember(`problems:${JSON.stringify([filter.where, filter.binds.slice(2), order])}`, LIST_SECONDS, now, async () => {
+  remember(db, `problems:${JSON.stringify([filter.where, filter.binds.slice(2), order])}`, now - LIST_SECONDS, now, async () => {
     const { results } = await db.prepare(`SELECT p.rowid AS id FROM problems p WHERE ${filter.where} ORDER BY ${order}`).bind(...filter.binds).all<{ id: number }>();
     return results.map((r) => r.id);
   });
@@ -192,7 +192,7 @@ learnRoutes.get('/learn/picks', async (c) => {
   };
   const [essentialsLeft, inAssignment] = await Promise.all([count({ ladder: String(me.ladder), essential: '1', status: 'unsolved' }), count({ assignment: '1' })]);
   // The same for everyone and slow to change, and counting it reads every problem.
-  const totals = await remember('problem-totals', TOTALS_SECONDS, now, async () => (await db.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT platform) AS judges FROM problems WHERE est_rating IS NOT NULL').first<{ n: number; judges: number }>())!);
+  const totals = await remember(db, 'problem-totals', now - TOTALS_SECONDS, now, async () => (await db.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT platform) AS judges FROM problems WHERE est_rating IS NOT NULL').first<{ n: number; judges: number }>())!);
   return c.json({ ladder: me.ladder, min: me.min, max: me.max, essentialsLeft, inAssignment, total: totals.n, judges: totals.judges });
 });
 
