@@ -131,16 +131,40 @@ export class ApiError extends Error {
 
 export const getSession = () => SecureStore.getItemAsync(SESSION_KEY);
 export const setSession = (token: string) => SecureStore.setItemAsync(SESSION_KEY, token);
-export const clearSession = () => SecureStore.deleteItemAsync(SESSION_KEY);
+// GET answers the API marks `private, max-age=N` are reused for N seconds, so moving between tabs doesn't fetch them again.
+// Any write drops them all, so a member's own action shows at once; so do sign-out and pull-to-refresh (`forgetSaved`).
+const SAVED_MAX = 100;
+const saved = new Map<string, { until: number; value: unknown }>();
+export const forgetSaved = () => saved.clear();
+
+// Pull-to-refresh: fetch again without the saved copies.
+export function refresh(load: () => unknown): void {
+  forgetSaved();
+  load();
+}
+
+export const clearSession = () => {
+  forgetSaved();
+  return SecureStore.deleteItemAsync(SESSION_KEY);
+};
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const hit = method === 'GET' ? saved.get(path) : undefined;
+  if (hit && hit.until > Date.now()) return hit.value as T;
   const token = await getSession();
   const response = await fetch(`${API_URL}/api${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (method !== 'GET') forgetSaved();
   const json = await response.json();
   if (!response.ok) throw new ApiError(json.error ?? 'Something went wrong', response.status);
+  const seconds = Number(/max-age=(\d+)/.exec(response.headers.get('Cache-Control') ?? '')?.[1] ?? 0);
+  if (method === 'GET' && seconds > 0) {
+    saved.delete(path);
+    if (saved.size >= SAVED_MAX) saved.delete(saved.keys().next().value!);
+    saved.set(path, { until: Date.now() + seconds * 1000, value: json });
+  }
   return json;
 }

@@ -27,6 +27,20 @@ const app = new Hono<AppEnv>().basePath('/api');
 
 app.use('*', (c, next) => cors({ origin: c.env.WEB_ORIGIN })(c, next));
 
+// Per-member pages may be reused by the website's service worker and the app's API client for a short time (60 s for slow-changing pages); any write the member
+// makes drops the saved copies. Live screens (auth, /me with handle verification, duels, contest check-ins and attendance, virtuals) and admin pages are never kept.
+const KEPT_PAGES: [RegExp, number][] = [
+  [/^\/api\/(leaderboard|challenge|recap|badges|seasons\/current|users\/|learn\/(ladders|problems|picks|topic|plan))/, 60],
+  [/^\/api\/(feed|announcements|search|contests\/(upcoming|past)|practice\/(potd|upsolves|goal|assignments)|me\/(rival|bookmarks|upsolve-goals|point-notices|note))/, 30],
+];
+
+app.use('*', async (c, next) => {
+  await next();
+  if (c.req.method !== 'GET' || c.res.status !== 200 || c.res.headers.has('Cache-Control')) return;
+  const seconds = KEPT_PAGES.find(([pattern]) => pattern.test(c.req.path))?.[1];
+  c.res.headers.set('Cache-Control', seconds ? `private, max-age=${seconds}` : 'no-store');
+});
+
 app.onError((err, c) => {
   if (err instanceof SyntaxError) return c.json({ error: 'Invalid JSON' }, 400);
   console.error(err);

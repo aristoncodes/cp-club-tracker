@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { contestResult, type ContestOutcome } from 'shared/reasons';
 import { formatIST } from 'shared/time';
-import { api, type Contest } from '../../lib/api';
+import { api, refresh, type Contest } from '../../lib/api';
 import { DuelsPanel } from '../../lib/duels-panel';
 import { CellMark, common, ContestRow, SectionTabs } from '../../lib/ui';
 import { theme } from '../../theme';
@@ -56,7 +56,7 @@ export default function Compete() {
       <Text style={common.title}>Compete</Text>
       <SectionTabs tabs={SECTIONS} value={section} onChange={setSection} />
       {section === 'duels' ? <DuelsPanel /> : (
-        <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}>
+        <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}>
           {error ? <Text style={common.error}>{error}</Text> : null}
           {section === 'contests' ? (
             <>

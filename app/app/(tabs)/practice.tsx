@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GOAL_RATINGS, GOAL_TARGETS } from 'shared/goal';
-import { api, type Goal, type Me, type Potd } from '../../lib/api';
+import { api, refresh, type Goal, type Me, type Potd } from '../../lib/api';
 import { AssignmentsPanel } from '../../lib/assignments-panel';
 import { SavedPanel } from '../../lib/learn-cards';
 import { GoalRing, PotdCard } from '../../lib/practice-cards';
@@ -117,7 +117,7 @@ export default function Practice() {
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}>
+    <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}>
       <Text style={common.title}>Practice</Text>
       <SectionTabs tabs={SECTIONS} value={section} onChange={setSection} />
       {error ? <Text style={common.error}>{error}</Text> : null}

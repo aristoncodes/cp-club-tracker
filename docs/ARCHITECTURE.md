@@ -225,6 +225,8 @@ Every push checks its own preference column: reminder `notify_hour`, RSVP `notif
 
 Auth: `Authorization: Bearer <session JWT>`. The session is an HS256 JWT with `{ sub: userId, role }`, signed with `SESSION_SECRET`, valid for 30 days.
 
+Saved copies (`KEPT_PAGES` in `api/src/index.ts`): a successful GET of a per-member page answers `Cache-Control: private, max-age=60` (leaderboard, challenge, recap, badges, current season, profiles, Learn ladders, topics, problems, picks and plan) or `max-age=30` (feed, announcements, search, upcoming and past contests, Practice potd, upsolves, goal and assignments, rival, bookmarks, upsolve goals, point notices, note); every other response says `no-store`, so live screens (auth, `/me` with handle verification, duels, contest check-ins and attendance, virtuals) and admin pages are never kept. The website's service worker (`web/public/sw.js`) reuses a kept answer for max-age, then shows it while it fetches a fresh one (stale-while-revalidate); `api()` in `web/src/api.ts` sends `cache: 'no-cache'` so the browser's HTTP cache never answers, and drops every saved copy after any write, on sign-out and on a browser refresh. The app's `api()` (`app/lib/api.ts`) keeps the same answers in memory for max-age (at most 100), dropped after any write, on sign-out and on pull-to-refresh (`refresh`).
+
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | POST | /auth/google | none | `{ idToken }`. Verified with `jose` against Google's keys (audience = web + Android client ids). Creates the user on first sign-in; role `admin` if the email is in `ADMIN_EMAILS`. Returns `{ token, user }` |

@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { duelName, duelOutcome, formatClock, type DuelHub } from 'shared/duel';
-import { api, type Me } from './api';
+import { api, refresh, type Me } from './api';
 import { InviteCard } from './duel-cards';
 import { Button, common } from './ui';
 import { theme } from '../theme';
@@ -37,7 +37,7 @@ export function DuelsPanel() {
 
   const openDuel = (id: number) => router.push({ pathname: '/duel/[id]', params: { id: String(id) } });
   return (
-    <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}>
+    <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}>
       {error ? <Text style={common.error}>{error}</Text> : null}
       {hub && me ? (
         <>

@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { timeAgo } from 'shared/time';
 import { theme } from '../theme';
-import { api } from './api';
+import { api, refresh } from './api';
 import { Avatar, Rating } from './ui';
 
 type FeedItem = {
@@ -80,7 +80,7 @@ export function FeedPanel() {
         data={items}
         contentContainerStyle={styles.list}
         keyExtractor={(item) => (item.kind === 'duel' ? `duel-${item.id}` : `${item.userId}-${item.platform}-${item.problemId}`)}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.lime} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(load)} tintColor={theme.lime} />}
         onEndReached={loadMore}
         ListEmptyComponent={refreshing ? undefined : <Text style={styles.muted}>No solves yet. Be the first on the board.</Text>}
         renderItem={({ item }) => item.kind === 'assignment' ? (
