@@ -3,7 +3,7 @@ import { JUDGES } from 'shared/judges';
 import { LADDERS } from 'shared/learn';
 import { ratingColor } from 'shared/rating-color';
 import { api } from '../api';
-import { Avatar, Button, ErrorText, RatingChip, useLoad } from '../ui';
+import { Avatar, Button, ErrorText, RatingChip, Toggle, useLoad } from '../ui';
 import { JudgeChip, Stars, useLearn, useSaving, type TopicProblem } from './learn';
 
 type Item = TopicProblem & { topics: string[]; essential: number; assignment: number; club: number; solvers: { id: number; name: string }[] };
@@ -126,10 +126,7 @@ export function Problems() {
             {summary.length > 0 && <button className="ml-2 cursor-pointer font-bold text-lime" onClick={() => { setFilters({ ...START, sort: f.sort, seed: f.seed }); setPick(''); }}>Clear all</button>}
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <button aria-pressed={hideRatings} onClick={() => setHideRatings(!hideRatings)} className="flex cursor-pointer items-center gap-2 font-bold text-muted">
-              <span className={`relative h-5 w-9 rounded-full ${hideRatings ? 'bg-lime' : 'bg-line'}`}><span className={`absolute top-0.5 size-4 rounded-full ${hideRatings ? 'left-[18px] bg-ink' : 'left-0.5 bg-muted'}`} /></span>
-              Hide ratings
-            </button>
+            <div className="flex items-center gap-3"><Toggle on={hideRatings} label="Hide ratings" onChange={setHideRatings} /><span className="font-bold">Hide ratings</span></div>
             <label className="flex items-center gap-2 text-muted">
               <span className="label">Sort</span>
               <select value={f.sort} onChange={(e) => set({ sort: e.target.value, seed: '' })} className="h-9 cursor-pointer rounded-full border border-line bg-card-2 px-3 text-sm font-bold text-text outline-none">
