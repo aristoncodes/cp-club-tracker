@@ -1,4 +1,4 @@
-import { brokenHandle, cfSolves, type CfSubmission } from 'shared/cf';
+import { brokenHandle, cfSeenUpTo, cfSolves, type CfSubmission } from 'shared/cf';
 import type { Bindings } from './auth';
 import { checkBadges } from './badges';
 import { CfError, fetchContestStatus, fetchRatingHistory, fetchUserInfo, fetchUserStatus } from './cf';
@@ -11,7 +11,6 @@ const SOLVE_SYNC_HANDLES = 16;
 const QUEUE_BUDGET_MS = 48_000;
 const FIRST_SYNC_SUBMISSIONS = 50;
 const RECENT_SUBMISSIONS = 10;
-const JUDGING_MARGIN = 600;
 const DUEL_READ_SUBMISSIONS = 30;
 const IDLE_WAIT_MS = 2000;
 const HISTORY_SAMPLE = 8;
@@ -25,7 +24,7 @@ async function reportIfBroken(env: Bindings, err: unknown): Promise<boolean> {
 type CfHandleRow = { userId: number; handle: string; lastSeen: number | null };
 
 // A handle's first fetch also reads its rating, so its first solves score correctly.
-// `handles` is written only when a newer submission appears. Rating history is read on a first fetch and on about one visit in HISTORY_SAMPLE
+// `handles` is written only when the read-up-to time moves, and only solves after it are sent, so an idle visit runs no solve queries. Rating history is read on a first fetch and on about one visit in HISTORY_SAMPLE
 // (roughly hourly), and written only when it changed.
 async function syncCfHandle(env: Bindings, row: CfHandleRow, now: number): Promise<CfSubmission[]> {
   const db = env.DB;
@@ -37,16 +36,15 @@ async function syncCfHandle(env: Bindings, row: CfHandleRow, now: number): Promi
       await forgetAll(db);
     }
     const submissions = await fetchUserStatus(row.handle, first ? FIRST_SYNC_SUBMISSIONS : RECENT_SUBMISSIONS);
-    const since = (row.lastSeen ?? 0) - JUDGING_MARGIN;
-    const solves = cfSolves(row.handle, submissions).filter((solve) => solve.solvedAt >= since);
+    const solves = cfSolves(row.handle, submissions).filter((solve) => row.lastSeen === null || solve.solvedAt > row.lastSeen);
     if (solves.length) await checkBadges(env, await insertSolves(db, solves));
     if (first || (row.userId + Math.floor(now / 60)) % HISTORY_SAMPLE === 0) {
       const history = JSON.stringify((await fetchRatingHistory(row.handle)).map((c) => ({ at: c.ratingUpdateTimeSeconds, rating: c.newRating, contestId: c.contestId, delta: c.newRating - c.oldRating })));
       await db.prepare('UPDATE users SET cf_rating_history = ?1 WHERE id = ?2 AND cf_rating_history IS NOT ?1').bind(history, row.userId).run();
     }
-    const newest = Math.max(0, ...submissions.map((s) => s.creationTimeSeconds));
-    if (first || newest > (row.lastSeen ?? 0)) {
-      await db.prepare(`UPDATE handles SET last_seen_submission = ? WHERE user_id = ? AND platform = 'cf'`).bind(newest, row.userId).run();
+    const seen = cfSeenUpTo(submissions, row.lastSeen);
+    if (seen !== row.lastSeen) {
+      await db.prepare(`UPDATE handles SET last_seen_submission = ? WHERE user_id = ? AND platform = 'cf'`).bind(seen, row.userId).run();
     }
     return submissions;
   } catch (err) {
