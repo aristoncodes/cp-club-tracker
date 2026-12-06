@@ -21,6 +21,14 @@ export function brokenHandle(comment: string): string | null {
   return comment.match(/^handles?: User with handle (\S+) not found/)?.[1] ?? null;
 }
 
+// How far a handle's submissions are fully read: the newest one, or just before the oldest still being judged, so the next visit reads its verdict.
+// Only solves after this are new, so a visit with nothing new sends nothing.
+export function cfSeenUpTo(submissions: CfSubmission[], lastSeen: number | null): number {
+  const newest = Math.max(lastSeen ?? 0, ...submissions.map((s) => s.creationTimeSeconds));
+  const judging = submissions.filter((s) => !s.verdict || s.verdict === 'TESTING').map((s) => s.creationTimeSeconds);
+  return judging.length ? Math.min(newest, Math.min(...judging) - 1) : newest;
+}
+
 export function cfSolves(handle: string, submissions: CfSubmission[]): IngestSolve[] {
   return submissions.flatMap(({ problem, verdict, creationTimeSeconds, ...rest }) => {
     if (verdict !== 'OK' || !problem.contestId) return [];
