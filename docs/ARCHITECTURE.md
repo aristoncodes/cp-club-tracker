@@ -784,7 +784,7 @@ UPDATE assignments SET bonus = CASE WHEN bonus > 0 THEN 1.5 ELSE 1 END; -- `bonu
 - **Notes:**
   - `solves.potd_bonus` and `solves.assignment_bonus` keep the *extra points* (decimals; INTEGER affinity keeps non-integral values, tested). `potd_division IS NOT NULL` is what streaks, badges and the engagement KPIs now read, because a revealed solve has an extra of 0.
   - The old band rows of `potd` and `potd_reveals` are dropped: only today's picks and reveals were ever read back. The 90-day repeat check starts from the first new pick.
-  - `insertSolves` calls `potdSolves` (which solves are in the member's unlocked chain, reading the day's picks, members' divisions, earlier chain solves and reveals in four statements), then `bonusExtras(normal, { potd, assignment })` decides which single extra is stored.
+  - `insertSolves` first looks up which incoming solves are already stored (by primary key, about a row each); syncs send those again and they are ignored at insert, so only the new ones go to the bonus checks, and a batch with none new skips them. It then calls `potdSolves` (which solves are in the member's unlocked chain, reading the day's picks, members' divisions, earlier chain solves and reveals in four statements), then `bonusExtras(normal, { potd, assignment })` decides which single extra is stored.
   - The Active / Inactive tag and division are returned by `/leaderboard`, `/users/:id` and `/admin/students` through `api/src/standing.ts`: one `LEFT JOIN (SELECT user_id, COUNT(*) ... GROUP BY user_id)` over `solves` in the window per list, never a count per row.
   - Learn problems share the `problems` table: a problem of the day is a row with `est_rating`, on `cf` or `atcoder`, with a name and URL.
 

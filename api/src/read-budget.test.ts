@@ -288,4 +288,14 @@ describe('rows read', () => {
     }
     vi.useRealTimers();
   }, 300_000);
+
+  // Syncs send solves already stored again (Codeforces margin, the other judges' 48-hour window); those must not run the bonus checks.
+  it('a solve sent again runs no bonus checks', async () => {
+    phase = 'resend';
+    const solve = { platform: 'atcoder', handle: 'atcoder6', problemId: 'abc1A', name: 'p', rating: 1400, solvedAt: START + DAY + 11 * 3600, live: false };
+    await ingestRoutes.request('/solves', { method: 'POST', headers: { 'X-Ingest-Secret': 's', 'Content-Type': 'application/json' }, body: JSON.stringify([solve]) }, env, ctx);
+    const ran = [...(tallies.get('resend') ?? new Map<string, Tally>()).keys()];
+    expect(ran.some((sql) => sql.includes('AS key FROM json_each(?) j JOIN solves s'))).toBe(true);
+    expect(ran.filter((sql) => sql.includes('JOIN potd d') || sql.includes('JOIN assignment_problems ap'))).toEqual([]);
+  });
 });
