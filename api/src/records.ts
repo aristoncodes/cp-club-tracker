@@ -97,8 +97,20 @@ export async function insertSolves(db: D1Database, solves: IngestSolve[]): Promi
     const owner = byHandle.get(`${s.platform}:${s.handle.toLowerCase()}`);
     return owner && s.solvedAt >= owner.approvedAt ? [{ userId: owner.userId, platform: s.platform, problemId: s.problemId, solvedAt: s.solvedAt, via: s.via }] : [];
   });
-  const potd = await potdSolves(db, owned.filter((solve) => !solve.via));
-  const assignment = await assignmentBonuses(db, owned, Math.floor(Date.now() / 1000));
+  // Syncs send solves already stored again. Those are ignored at insert, so only new ones need the bonus checks, which read hundreds of rows each.
+  const { results: stored } = owned.length
+    ? await db
+        .prepare(
+          `SELECT s.user_id || ':' || s.platform || ':' || s.problem_id AS key FROM json_each(?) j
+           JOIN solves s ON s.user_id = j.value ->> '$[0]' AND s.platform = j.value ->> '$[1]' AND s.problem_id = j.value ->> '$[2]'`,
+        )
+        .bind(JSON.stringify(owned.map((s) => [s.userId, s.platform, s.problemId])))
+        .all<{ key: string }>()
+    : { results: [] };
+  const storedKeys = new Set(stored.map((row) => row.key));
+  const fresh = owned.filter((s) => !storedKeys.has(`${s.userId}:${s.platform}:${s.problemId}`));
+  const potd = await potdSolves(db, fresh.filter((solve) => !solve.via));
+  const assignment = await assignmentBonuses(db, fresh, Math.floor(Date.now() / 1000));
   const solvers: (number | null)[] = [];
   const days: (number | null)[] = [];
   const statements = oldestFirst.flatMap((s) => {
